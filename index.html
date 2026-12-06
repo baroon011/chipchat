@@ -10662,9 +10662,22 @@ var BB_I18N = {
     return out.sort(function(a,b){return new Date(a.s.at)-new Date(b.s.at)});
   }
   function bbIso(t){var q=zp(t),p=function(n){return (n<10?'0':'')+n};return q.y+'-'+p(q.mo)+'-'+p(q.d)}
-  /* الشاشة الأولى للزائر: بحث بالتاريخ والساعة والفرع والحلاق */
+  /* الشاشة الأولى للزائر: يختار الخدمات أولاً، ثم التاريخ والوقت والفرع والحلاق، ثم يبحث النظام عن موعد متاح */
+  function svcPickHtml(id){
+    var list=D[id].services||[];
+    if(!list.length)return '<div class="bb-note">'+fl(_tx('لم يضف الصالون خدماته بعد.'),'No services yet.')+'</div>';
+    return '<div class="bb-sec">'+fl(_tx('الخدمات'),'Services')+' <small>('+needMin(id)+' '+fl(_tx('دقيقة'),'min')+')</small></div>'
+      +list.map(function(s){var on=BK.svc.indexOf(s.id)>-1;
+        return '<button class="bb-svc'+(on?' on':'')+'" data-svc="'+s.id+'"><span><b>'+esc(s.name)+'</b><small>'+s.duration_min+' '+fl(_tx('دقيقة'),'min')+'</small></span><span class="bb-price">'+money(s.price)+'</span></button>'}).join('');
+  }
+  function saveSearchFields(){
+    if(!ov)return;
+    var g=function(sel){var e=ov.querySelector(sel);return e?e.value:''};
+    BK.search={date:g('#bsDate')||bbIso(Date.now()),from:g('#bsFrom'),branch:g('#bsBr')||'*',staff:g('#bsSt')||'*'};
+  }
   function stepDay(id){
     var name=nameOf(id), brs0=D[id].branches||[];
+    BK.svc=BK.svc||[];
     BK.search=BK.search||{date:bbIso(Date.now()),from:'',branch:'*',staff:'*'};
     var ss=BK.search, hours='';
     for(var h=6;h<=22;h++)hours+='<option value="'+h+'"'+(String(ss.from)===String(h)?' selected':'')+'>'+(h<10?'0':'')+h+':00</option>';
@@ -10674,80 +10687,69 @@ var BB_I18N = {
       stOpts+='<option value="'+esc(x.id)+'"'+(String(ss.staff||'*')===String(x.id)?' selected':'')+'>'+esc(x.name)+'</option>'})});
     var lbl='display:block;margin:14px 0 6px;font-size:13px;opacity:.85';
     var inp='width:100%;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:inherit;padding:0 12px;font:inherit;box-sizing:border-box';
-    var body=(D[id].is_owner?'<button class="bb-cta" data-scan style="width:100%;height:50px;margin-bottom:12px">📷 '+fl(_tx('مسح باركود الحجز'),'Scan booking QR')+'</button><div class="bb-two" style="margin-bottom:12px"><button class="bb-ghost" style="margin-top:0" data-manage="'+id+'">⚙ '+fl(_tx('إدارة الصالون'),'Salon admin')+'</button><button class="bb-ghost" style="margin-top:0" data-agenda="'+id+'">📋 '+fl(_tx('الحجوزات والمواعيد'),'Bookings & slots')+'</button></div>':'')+steps(1)+'<h2 class="bb-h">'+fl(_tx('ابحث عن موعد'),'Find an appointment')+'</h2>'
-      +'<p class="bb-sub">'+fl(_tx('اختر التاريخ والساعة والفرع والحلاق، وسنبحث لك عن موعد مناسب.'),'Pick a date, time, branch and barber and we will look for a slot.')+'</p>'
+    var body=(D[id].is_owner?'<button class="bb-cta" data-scan style="width:100%;height:50px;margin-bottom:12px">📷 '+fl(_tx('مسح باركود الحجز'),'Scan booking QR')+'</button><div class="bb-two" style="margin-bottom:12px"><button class="bb-ghost" style="margin-top:0" data-manage="'+id+'">⚙ '+fl(_tx('إدارة الصالون'),'Salon admin')+'</button><button class="bb-ghost" style="margin-top:0" data-agenda="'+id+'">📋 '+fl(_tx('الحجوزات والمواعيد'),'Bookings & slots')+'</button></div>':'')
+      +steps(1)+'<h2 class="bb-h">'+fl(_tx('احجز موعدك'),'Book your appointment')+'</h2>'
+      +'<p class="bb-sub">'+fl(_tx('اختر الخدمات، ثم اليوم والوقت، وسنبحث لك عن موعد متاح.'),'Pick services, then a day and time, and we will find an available slot.')+'</p>'
+      +svcPickHtml(id)
       +'<label style="'+lbl+'">'+fl(_tx('التاريخ'),'Date')+'</label><input type="date" id="bsDate" value="'+ss.date+'" min="'+bbIso(Date.now())+'" style="'+inp+'">'
       +'<label style="'+lbl+'">'+fl(_tx('من الساعة'),'From')+'</label><select id="bsFrom" style="'+inp+'"><option value="">'+fl(_tx('أي وقت'),'Any time')+'</option>'+hours+'</select>'
       +'<label style="'+lbl+'">'+fl(_tx('الفرع'),'Branch')+'</label><select id="bsBr" style="'+inp+'">'+brOpts+'</select>'
       +'<label style="'+lbl+'">'+fl(_tx('الحلاق'),'Barber')+'</label><select id="bsSt" style="'+inp+'">'+stOpts+'</select>'
-      +'<button class="bb-cta" id="bsGo" style="width:100%;height:54px;margin-top:18px">'+fl(_tx('ابحث'),'Search')+'</button>'
+      +'<button class="bb-cta" id="bsGo" style="width:100%;height:54px;margin-top:18px">'+fl(_tx('ابحث عن موعد'),'Find a time')+'</button>'
       +'<button class="bb-ghost" data-back-svc>'+fl(_tx('رجوع'),'Back')+'</button>';
     open(shell(id,name,body));
+    on('[data-svc]',function(b){saveSearchFields();var i=BK.svc.indexOf(b.dataset.svc);if(i>-1)BK.svc.splice(i,1);else BK.svc.push(b.dataset.svc);stepDay(id)});
     on('#bsGo',function(){
-      BK.search={date:ov.querySelector('#bsDate').value||bbIso(Date.now()),from:ov.querySelector('#bsFrom').value,branch:ov.querySelector('#bsBr').value,staff:ov.querySelector('#bsSt').value};
+      saveSearchFields();
+      if(!BK.svc.length)return toast(_tx('اختر خدمة واحدة على الأقل'));
       stepPlace(id);
     });
     on('[data-back-svc]',function(){back()});
     on('[data-scan]',function(){scanBooking(id)});
     on('[data-agenda]',function(b){openAgenda(b.dataset.agenda)});
   }
-  /* نتيجة البحث: مطابقة تامة، أو بدائل (نفس الحلاق، أو حلاق آخر في نفس الوقت)، أو قائمة الانتظار */
-  function stepPlace(id){
+  /* نتيجة البحث: أوقات متاحة يحسبها الخادم حسب ساعات الفرع والخدمات المختارة والحجوزات القائمة */
+  async function stepPlace(id){
     var name=nameOf(id), ss=BK.search||{date:bbIso(Date.now()),from:'',branch:'*',staff:'*'};
-    var all=freeSlots(id,0);
-    var fromH=(ss.from===''||ss.from==null)?null:+ss.from;
-    var reqMin=fromH===null?null:fromH*60;
-    var brIdx=ss.branch==='*'?null:+ss.branch;
-    var stf=ss.staff||'*';
-    var minOf=function(o){var q=zp(o.s.at);return q.h*60+q.m};
-    var inDay=function(o){return bbIso(o.s.at)===ss.date};
-    var okBr=function(o){return brIdx===null||o.bi===brIdx};
-    var okFrom=function(o){return reqMin===null||minOf(o)>=reqMin};
-    var okStaff=function(o){return stf==='*'||o.s.staff_id===stf};
-    var staffOf=function(o){var r=null;(o.b.staff||[]).forEach(function(x){if(x.id===o.s.staff_id)r=x});return r};
-    var closeness=function(o){return reqMin===null?0:Math.abs(minOf(o)-reqMin)};
-    var byCloseness=function(a,b){return closeness(a)-closeness(b)||new Date(a.s.at)-new Date(b.s.at)};
-    var timeBtn=function(o,withDate){var st=staffOf(o);
-      return '<button class="bb-time" data-slot="'+o.s.id+'" data-bi="'+o.bi+'">'+(withDate?esc(full(o.s.at)):hm(o.s.at))
-        +'<small>'+esc(o.b.name)+(st?' • '+esc(st.name):'')+'</small></button>'};
-    var section=function(title,list,withDate){return '<section class="bb-card"><h3>'+esc(title)+'</h3><div class="bb-times">'+list.map(function(o){return timeBtn(o,withDate)}).join('')+'</div></section>'};
-    var exact=all.filter(function(o){return inDay(o)&&okBr(o)&&okFrom(o)&&okStaff(o)});
+    var brs=D[id].branches||[];
+    var bis=ss.branch==='*'?brs.map(function(_,i){return i}):[+ss.branch];
+    var stf=(ss.staff&&ss.staff!=='*')?ss.staff:null;
+    open(shell(id,name,steps(2)+'<h2 class="bb-h">'+fl(_tx('جارٍ البحث…'),'Searching…')+'</h2>'));
+    var found=[];
+    for(var k=0;k<bis.length;k++){
+      var b=brs[bis[k]]; if(!b)continue;
+      var r=await act('barber_find_free',{p_channel:id,p_branch:b.id,p_day:ss.date,p_staff:stf,p_services:BK.svc},null);
+      (r||[]).forEach(function(x){
+        var q=zp(x.at);
+        if(ss.from!==''&&ss.from!=null&&q.h<+ss.from)return;
+        found.push({bi:bis[k],b:b,at:x.at,staff_id:x.staff_id,min:q.h*60+q.m});
+      });
+    }
+    found.sort(function(x,y){return new Date(x.at)-new Date(y.at)});
     var body='';
-    if(exact.length){
+    if(found.length){
       var groups={};
-      exact.forEach(function(o){(groups[o.bi]=groups[o.bi]||{b:o.b,list:[]}).list.push(o)});
+      found.forEach(function(o){(groups[o.bi]=groups[o.bi]||{b:o.b,list:[]}).list.push(o)});
       body=Object.keys(groups).map(function(bi){var g=groups[bi];
         return '<section class="bb-card"><h3>'+esc(g.b.name)+'</h3><p>📍 '+esc(g.b.address||'')+'</p><div class="bb-times">'
-          +g.list.sort(byCloseness).map(function(o){return timeBtn(o,false)}).join('')+'</div></section>'}).join('');
+          +g.list.map(function(o){
+            var st=o.staff_id?(g.b.staff||[]).filter(function(x){return x.id===o.staff_id})[0]:null;
+            return '<button class="bb-time" data-at="'+esc(o.at)+'" data-bi="'+o.bi+'" data-staff="'+esc(o.staff_id||'')+'">'+hm(o.at)
+              +'<small>'+(st?esc(st.name):fl(_tx('أي حلاق متاح'),'Any barber'))+'</small></button>'}).join('')
+          +'</div></section>'}).join('');
     }else{
-      body='<div class="bb-note">'+fl(_tx('لا يوجد موعد يطابق بحثك في هذا التاريخ والوقت.'),'No slot matches your search at this date and time.')+'</div>';
-      if(stf!=='*'){
-        var stName='';(D[id].branches||[]).forEach(function(b){(b.staff||[]).forEach(function(x){if(x.id===stf)stName=x.name})});
-        /* 1) حلاقون آخرون في نفس اليوم والوقت (أو أقرب وقت) */
-        var others=all.filter(function(o){return o.s.staff_id!==stf&&inDay(o)&&okBr(o)&&okFrom(o)}).sort(byCloseness).slice(0,6);
-        if(others.length)body+=section(fl(_tx('متاح لدى حلاق آخر في نفس اليوم والوقت'),'Available with another barber at this day and time'),others,false);
-        /* 2) نفس الحلاق في أيام قريبة */
-        var same=all.filter(function(o){return o.s.staff_id===stf&&okBr(o)&&bbIso(o.s.at)>=ss.date}).sort(function(a,b){return new Date(a.s.at)-new Date(b.s.at)}).slice(0,6);
-        if(same.length)body+=section(fl(_tx('مواعيد ')+stName+_tx(' في أيام قريبة'),'Times with '+stName+' on nearby days'),same,true);
-        if(!others.length&&!same.length)body+='<div class="bb-empty">'+fl(_tx('لا توجد مواعيد قادمة لهذا الحلاق.'),'No upcoming times for this barber.')+'</div>';
-      }else{
-        var alts=all.filter(function(o){return bbIso(o.s.at)>=ss.date&&okBr(o)}).sort(function(a,b){return new Date(a.s.at)-new Date(b.s.at)}).slice(0,6);
-        body+=alts.length?section(fl(_tx('أقرب المواعيد المتاحة'),'Nearest available times'),alts,true)
-          :'<div class="bb-empty">'+fl(_tx('لا توجد مواعيد قادمة حاليًا.'),'No upcoming slots right now.')+'</div>';
-      }
-      body+=wlBlock(id);
+      body='<div class="bb-note">'+fl(_tx('لا يوجد موعد متاح بهذه الخدمات في هذا اليوم والوقت. جرّب يوماً آخر أو حلاقاً آخر.'),'No time is available for these services at this day and time. Try another day or barber.')+'</div>';
     }
-    body=steps(2)+'<h2 class="bb-h">'+fl(_tx('اختر الموعد'),'Choose a time')+'</h2><p class="bb-sub">'+esc(ss.date)+'</p>'+body
+    body=steps(2)+'<h2 class="bb-h">'+fl(_tx('اختر الموعد'),'Choose a time')+'</h2><p class="bb-sub">'+esc(ss.date)+' • '+needMin(id)+' '+fl(_tx('دقيقة'),'min')+'</p>'+body
       +'<button class="bb-ghost" data-back-day>'+fl(_tx('تعديل البحث'),'Change search')+'</button>';
     open(shell(id,name,body));
     on('[data-back-day]',function(){stepDay(id)});
-    on('[data-slot]',function(b){BK.svc=[];BK.slot={bi:+b.dataset.bi,id:b.dataset.slot};stepSvc(id)});
+    on('[data-at]',function(b){BK.pick={bi:+b.dataset.bi,at:b.dataset.at,staff:b.dataset.staff||null};stepConfirm(id)});
   }
   async function stepConfirm(id){
     var po=(await act('barber_payment_option',{p_channel:id},null))||{pay_after:true};
-    var name=nameOf(id), bi=BK.slot.bi, br=D[id].branches[bi], sl=(br.slots||[]).filter(function(s){return s.id===BK.slot.id})[0];
-    if(!sl||sl.booked){toast(_tx('هذا الموعد لم يعد متاحًا'));stepPlace(id);return}
-    var pol=D[id].policy||{}, st=sl.staff_id?(br.staff||[]).filter(function(x){return x.id===sl.staff_id})[0]:null;
+    var name=nameOf(id), pk=BK.pick, br=D[id].branches[pk.bi];
+    var pol=D[id].policy||{}, st=pk.staff?(br.staff||[]).filter(function(x){return x.id===pk.staff})[0]:null;
     var lines=BK.svc.map(function(sid){var s=svcOf(id,sid);return '<div><span>'+esc(s.name)+'</span><b>'+money(s.price)+'</b></div>'}).join('');
     var note=(pol.cancel_hours!=null||pol.cancel_note)?_tx('<div class="bb-note"><b>سياسة الإلغاء:</b> ')+(pol.cancel_hours!=null?_tx('يمكن الإلغاء حتى ')+pol.cancel_hours+_tx(' ساعة قبل الموعد. '):'')+esc(pol.cancel_note||'')+'</div>':'';
     var payPay=po.pay_after!==false;
@@ -10759,27 +10761,25 @@ var BB_I18N = {
     var payBlock='<div class="bb-sum"><div style="display:block"><span>'+fl(_tx('طريقة الدفع'),'Payment')+'</span></div>'+prOpts
       +'<small style="display:block;opacity:.75;margin-top:6px">'+fl(_tx('الدفع الإلكتروني الفعلي يُفعَّل بعد ربط مزوّد الدفع، واختيارك يُسجَّل مع الحجز.'),'Online payment activates once the payment provider is connected. Your choice is saved with the booking.')+'</small></div>';
     var body=steps(4)+_tx('<h2 class="bb-h">مراجعة الحجز</h2>')
-      +_tx('<div class="bb-sum"><div><span>الموعد</span><b>')+full(sl.at)+_tx('</b></div><div><span>الفرع</span><b>')+esc(br.name)+_tx('</b></div><div><span>العنوان</span><b>')+esc(br.address)+_tx('</b></div><div><span>الحلاق</span><b>')+(st?esc(st.name):_tx('أي حلاق متاح'))+'</b></div></div>'
+      +_tx('<div class="bb-sum"><div><span>الموعد</span><b>')+full(pk.at)+_tx('</b></div><div><span>الفرع</span><b>')+esc(br.name)+_tx('</b></div><div><span>العنوان</span><b>')+esc(br.address||'')+_tx('</b></div><div><span>الحلاق</span><b>')+(st?esc(st.name):_tx('أي حلاق متاح'))+'</b></div></div>'
       +'<div class="bb-sum">'+lines+_tx('<div><span>الإجمالي</span><b>')+money(totalOf(id))+'</b></div></div>'
       +note
       +payBlock
       +_tx('<button class="bb-ghost" data-back-place>رجوع</button>')
       +_tx('<div class="bb-bar"><div class="bb-tot"><small>الإجمالي</small><b>')+money(totalOf(id))+_tx('</b></div><button class="bb-cta" id="bbOk">تأكيد الحجز</button></div>');
     open(shell(id,name,body));
-    on('[data-back-place]',function(){stepSvc(id)});
-    on('#bbOk',function(){var c=ov.querySelector('input[name=bbTm]:checked');confirmBook(id,sl.id,name,c?c.value:'after')});
+    on('[data-back-place]',function(){stepPlace(id)});
+    on('#bbOk',function(){var c=ov.querySelector('input[name=bbTm]:checked');confirmBook(id,br,pk,name,c?c.value:'after')});
   }
-  async function confirmBook(id,slotId,name,tm){
-    var r=await act('barber_book',{p_slot:slotId,p_services:BK.svc,p_nick:me()},null);
+  async function confirmBook(id,br,pk,name,tm){
+    var r=await act('barber_book_at',{p_channel:id,p_branch:br.id,p_staff:pk.staff||null,p_starts:pk.at,p_services:BK.svc,p_nick:me()},null);
     if(!r)return;
     await act('barber_set_timing',{p_booking:r.booking_id,p_timing:tm||'after'},null);
     if(tm==='now')toast(fl(_tx('سُجّل اختيار الدفع الآن. الدفع الإلكتروني يُفعَّل بعد ربط المزوّد'),'Pay-now recorded. Online payment activates once the provider is connected'));
-    var sl=null,br=null;
-    (D[id].branches||[]).forEach(function(b){(b.slots||[]).forEach(function(s){if(s.id===slotId){sl=s;br=b}})});
-    Net.send({id:uid(),room:'ch:'+id,type:'sys',text:'📅 '+me()+_tx(' — حجز موعدًا في ')+(br?br.name:'')+' • '+(sl?full(sl.at):'')+_tx(' • رقم الحجز ')+r.code,nick:me(),at:Date.now()});
+    Net.send({id:uid(),room:'ch:'+id,type:'sys',text:'📅 '+me()+_tx(' — حجز موعدًا في ')+br.name+' • '+full(pk.at)+_tx(' • رقم الحجز ')+r.code,nick:me(),at:Date.now()});
     BK=null;
     await load(id);
-    ticket(id,{booking_id:r.booking_id,code:r.code,total:r.total,slot:sl,branch:br});
+    ticket(id,{booking_id:r.booking_id,code:r.code,total:r.total,slot:{at:pk.at,staff_id:pk.staff||null},branch:br});
     renderRooms();
   }
   /* ---------- حجوزاتي: قائمة حجوزات الزبون في هذه القناة ---------- */
@@ -10881,6 +10881,11 @@ var BB_I18N = {
   }
 
   /* =================== الصالون: الإدارة =================== */
+  /* خدمات جاهزة كاقتراحات: الأساسية 30 دقيقة، والإضافية 15 دقيقة، والصالون يحدد السعر والمدة */
+  var SVC_PRESETS=[
+    ['قص شعر',30],['لحية',30],['حلاقة',30],
+    ['منشفة ساخنة',15],['مساج الرأس',15],['غسيل الشعر',15],['حلاقة الرقبة بالموسى',15],['حمام زيت',15],['ماسك للوجه',15],['سنفرة للوجه',15],['صبغ الشعر',15],['تغطية الشيب',15],['تمليس الشعر',15],['تشذيب الحواجب',15]
+  ];
   async function manage(id){ROOT=id;SUB=true;
     var d=await load(id); if(!d||!d.is_owner)return;
     var name=nameOf(id), BR=d.branches||[], SV=d.services||[], pol=d.policy||{};
@@ -10939,11 +10944,12 @@ var BB_I18N = {
       +(BR.length?'<form class="bb-form" id="bbSt"><div class="bb-two"><select id="bbStB">'+branchOpts+_tx('</select><input id="bbStN" placeholder="اسم الحلاق" maxlength="24"></div><button>➕ إضافة حلاق</button></form>'):_tx('<div class="bb-empty" style="padding:12px 0">أضف فرعًا أولًا</div>'))
       +BR.map(function(b){return (b.staff||[]).map(function(st){return '<div class="bb-row"><div><b>'+esc(st.name)+'</b><small>'+esc(b.name)+'</small></div><button class="bb-x" data-delstaff="'+st.id+'">✕</button></div>'}).join('')}).join('')
     );
+    var presetHtml='<div class="bb-two" style="gap:6px;flex-wrap:wrap;margin:6px 0">'+SVC_PRESETS.map(function(p,i){return '<button type="button" class="bb-ghost" style="margin-top:0" data-preset="'+i+'">'+esc(p[0])+'</button>'}).join('')+'</div>';
     var setup=!BR.length?_tx('<div class="bb-note"><b>ابدأ هنا:</b> أضف فرعك الأول أدناه، ثم حلاقيك، ثم خدماتك وأسعارها، ثم المواعيد.</div>'):'';
     open(shell(id,name,setup+branchTop+wlH+payH+renH+schedHold+'<div class="bb-two" style="margin-bottom:6px"><button class="bb-ghost" style="margin-top:0" data-agenda="'+id+_tx('">📋 جدول اليوم</button><button class="bb-ghost" style="margin-top:0" data-report="')+id+_tx('">📊 الكشف والأرشيف</button>')+'<button class="bb-ghost" style="margin-top:0" data-salonedit="'+id+'">'+fl('🏪 Salon page','🏪 صفحة الصالون')+'</button></div>'+
 _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>')
       +SV.map(function(s){return '<div class="bb-row"><div><b>'+esc(s.name)+'</b><small>'+s.duration_min+_tx(' دقيقة • ')+money(s.price)+'</small></div><button class="bb-x" data-delsvc="'+s.id+'">✕</button></div>'}).join('')
-      +_tx('<form class="bb-form" id="bbSv"><input id="bbSvN" placeholder="اسم الخدمة (مثال: لحية، تمليس، سنفرة، ماسك، حمام زيت، سيشوار)" maxlength="40"><div class="bb-two"><input id="bbSvP" type="number" min="0" placeholder="السعر بالكرونة"><input id="bbSvM" type="number" min="5" step="5" placeholder="المدة بالدقائق"></div><button>➕ إضافة الخدمة</button></form>')
+      +presetHtml+_tx('<form class="bb-form" id="bbSv"><input id="bbSvN" placeholder="اسم الخدمة (مثال: لحية، تمليس، سنفرة، ماسك، حمام زيت، سيشوار)" maxlength="40"><div class="bb-two"><input id="bbSvP" type="number" min="0" placeholder="السعر بالكرونة"><input id="bbSvM" type="number" min="5" step="5" placeholder="المدة بالدقائق"></div><button>➕ إضافة الخدمة</button></form>')
       +_tx('<div class="bb-sec">سياسة الإلغاء</div>')
       +_tx('<form class="bb-form" id="bbPol"><input id="bbPh" type="number" min="0" placeholder="مهلة الإلغاء بالساعات قبل الموعد" value="')+(pol.cancel_hours!=null?pol.cancel_hours:'')+_tx('"><textarea id="bbPn" placeholder="ملاحظة الإلغاء والاسترداد تظهر للزبون قبل الدفع">')+esc(pol.cancel_note||'')+_tx('</textarea><button>حفظ السياسة</button></form>')
       +_tx('<div class="bb-sec">المواعيد القادمة</div>')
@@ -10952,6 +10958,7 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
       +'<button class="bb-ghost" data-back-public="'+id+_tx('">عرض القناة كما يراها الزبون</button>')
     ));
     on('[data-back-public]',function(b){openBook(b.dataset.backPublic)});
+    on('[data-preset]',function(b){var p=SVC_PRESETS[+b.dataset.preset];ov.querySelector('#bbSvN').value=p[0];ov.querySelector('#bbSvM').value=p[1];});
     on('[data-agenda]',function(b){openAgenda(b.dataset.agenda)});
     on('[data-renew-branch]',async function(b){if(await act('barber_renew_branch',{p_branch:b.dataset.renewBranch},_tx('تم التجديد')))manage(id)});
     on('[data-staff-off]',async function(b){var inp=ov.querySelector('#so_'+b.dataset.staffOff);var v=inp&&inp.value;if(!v)return toast(_tx('اختر التاريخ'));if(await act('barber_set_staff_off',{p_staff:b.dataset.staffOff,p_day:v,p_on:true},_tx('تمت إضافة الإجازة')))manage(id)});
