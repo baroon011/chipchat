@@ -20394,6 +20394,7 @@ function openShop(type) {
     msg.textContent = 'تم تفعيل القناة "' + name + '" حتى ' + exp;
     codeIn.value = '';
     nameIn.value = '';
+    loadCommercial();
   });
   const entCode = field(t('shop.channelCode'));
   const entBtn = el('button', 'st-btn', t('shop.enter'));
@@ -20423,18 +20424,36 @@ const chansPage = document.getElementById('chansPage');
 const chanList = document.getElementById('chanList');
 const chanEmpty = document.getElementById('chanEmpty');
 const myChannels = []; // قنوات المؤسسات تأتي من الخادم عبر ccInstRows
+let commercialChans = []; // القنوات التجارية التي يملكها المستخدم، من الخادم
+// جلب القنوات التجارية من الخادم ثم عرضها
+async function loadCommercial() {
+  try {
+    const { data, error } = await sbClient.rpc('commercial_my_channels');
+    if (!error && Array.isArray(data)) commercialChans = data;
+  } catch (e) {}
+  renderChans();
+}
 function renderChans() {
   const barberRows = window.ccBBChanRows ? window.ccBBChanRows() : [];
   const instRows = window.ccInstRows ? window.ccInstRows() : [];
-  chanList.replaceChildren(...barberRows, ...instRows, ...myChannels.map((c) => {
+  const commRows = commercialChans.map((c) => {
+    const row = document.createElement('div');
+    row.className = 'chan-row';
+    const exp = c.expires_at ? new Date(c.expires_at) : null;
+    const live = Boolean(exp && exp > new Date());
+    row.textContent = c.name + ' · ' + (live ? 'حتى ' + exp.toLocaleDateString('ar') : 'منتهية');
+    return row;
+  });
+  chanList.replaceChildren(...barberRows, ...instRows, ...commRows, ...myChannels.map((c) => {
     const row = document.createElement('div');
     row.className = 'chan-row';
     row.textContent = c.name;
     row.addEventListener('click', () => { closeChansPage(); openChanView(c); });
     return row;
   }));
-  chanEmpty.hidden = myChannels.length > 0 || barberRows.length > 0 || instRows.length > 0;
-  document.getElementById('pfNCh').textContent = String(myChannels.length + barberRows.length + instRows.length);
+  const total = myChannels.length + barberRows.length + instRows.length + commRows.length;
+  chanEmpty.hidden = total > 0;
+  document.getElementById('pfNCh').textContent = String(total);
 }
 window.ccRenderChans = () => renderChans();
 // إجراءات عامة من أزرار قناة المؤسسات (البريد والإشعارات والأصدقاء وماي كود)
@@ -20450,6 +20469,7 @@ function openChansPage() {
   renderChans();
   if (window.ccNRSync) window.ccNRSync();
   loadMyChannels();
+  loadCommercial();
   chansPage.hidden = false;
   requestAnimationFrame(() => chansPage.classList.add('open'));
 }
