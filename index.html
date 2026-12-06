@@ -20375,8 +20375,25 @@ function openShop(type) {
   const nameIn = field(t('shop.namePh'));
   const actBtn = el('button', 'st-btn', t('shop.activate'));
   actBtn.type = 'button';
-  actBtn.addEventListener('click', () => {
-    msg.textContent = codeIn.value.trim() ? t('shop.serverLater') : '';
+  // أخطاء الخادم بالعربية
+  const shopErrText = (m) => {
+    const keys = { license_not_found: 'الكود غير صحيح', license_used: 'هذا الكود مستخدم من قبل', license_revoked: 'هذا الكود ملغى', bad_name: 'اسم القناة غير صالح', denied: 'سجّل الدخول أولاً' };
+    const k = Object.keys(keys).find((x) => (m || '').includes(x));
+    return k ? keys[k] : 'تعذّر التفعيل: ' + (m || '');
+  };
+  actBtn.addEventListener('click', async () => {
+    const code = codeIn.value.trim();
+    const name = nameIn.value.trim();
+    if (!code) { msg.textContent = ''; return; }
+    if (!name) { msg.textContent = 'اكتب اسم القناة أولاً'; return; }
+    actBtn.disabled = true;
+    const { data, error } = await sbClient.rpc('license_create_channel', { p_code: code, p_name: name });
+    actBtn.disabled = false;
+    if (error) { msg.textContent = shopErrText(error.message); return; }
+    const exp = data && data.expires_at ? new Date(data.expires_at).toLocaleDateString('ar') : '';
+    msg.textContent = 'تم تفعيل القناة "' + name + '" حتى ' + exp;
+    codeIn.value = '';
+    nameIn.value = '';
   });
   const entCode = field(t('shop.channelCode'));
   const entBtn = el('button', 'st-btn', t('shop.enter'));
