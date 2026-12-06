@@ -11972,8 +11972,10 @@ function nrTickHtml(anns){
       +'<button class="it" data-nrp="yearly"><span>'+esc(fl(_tx('سنوي'),'Yearly'))+'</span></button>');
     document.querySelectorAll('#bbOv [data-nrp]').forEach(function(b){b.onclick=async function(){
       var nm=document.getElementById('nrcName').value.trim(); if(nm.length<2)return toast(fl(_tx('أدخل اسم الروضة'),'Enter the nursery name'));
-      var id='c'+uid(); var exp=await chBuy(id,b.dataset.nrp,myNick()); if(!exp)return;
-      var all=chans(); all[id]={id:id,name:nm,type:'nursery',icon:'🧸',owner:myNick(),code:genCode(),members:[myNick()],pending:[],auto:true,at:Date.now(),plan:b.dataset.nrp,exp:exp};
+      if(b.dataset.nrp!=='trial')return toast(fl(_tx('الاشتراك المدفوع قريباً'),'Paid plans coming soon'));
+      var r=await window.ccSb.rpc('nursery_create_channel',{p_name:nm,p_plan:'trial'}); if(r.error)return toast(r.error.message);
+      var id=r.data.id, all=chans();
+      all[id]={id:id,name:nm,type:'nursery',icon:'🧸',owner:myNick(),code:r.data.code,members:[myNick()],pending:[],auto:true,at:Date.now(),plan:'trial',exp:Date.parse(r.data.ends_at)};
       chSave(all); renderRooms(); closeSheet();
       toast(fl(_tx('تم إنشاء قناة الروضة ✔'),'Nursery channel created ✔'));
     }});
