@@ -4551,6 +4551,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
           <button class="sb-item" type="button" data-admin="shop" data-i18n="admin.subPrices"></button>
           <button class="sb-item" type="button" data-admin="earn" data-i18n="admin.payments"></button>
           <button class="sb-item" type="button" data-admin="adOrders" data-i18n="admin.adOrders"></button>
+          <button class="sb-item" type="button" data-admin="licenses">🎟 رخص التفعيل</button>
           </div>
         </div>
         <div class="st-card">
@@ -14202,6 +14203,84 @@ function atPresence() {
 }
 
 
+// رخص تفعيل القنوات المدفوعة: إصدار (تجارية / غير تجارية) ومتابعة وإلغاء غير المستخدمة
+function atLicenses() {
+  const box = atEl('div', 'at-box');
+  const msg = atEl('p', 'app-note');
+  const fresh = atEl('div', 'at-list');
+  const list = atEl('div', 'at-list');
+  let kind = 'commercial';
+  let days = 30;
+  const KIND = [['commercial', 'تجارية'], ['noncommercial', 'غير تجارية']];
+  const DAYS = [['30', 'شهر'], ['90', '3 أشهر'], ['365', 'سنة']];
+  const countIn = atInput('1', 'number');
+  const noteIn = atInput('', 'text');
+  const staffIn = atInput('', 'number');
+  const minIn = atInput('', 'number');
+  const kindLabel = (k) => (k === 'commercial' ? 'تجارية' : 'غير تجارية');
+  const limitsLabel = (s, m) => (s ? s + ' موظف' : 'موظفون: بلا حد') + ' · ' + (m ? m + ' دقيقة مكالمات' : 'مكالمات: بلا حد');
+  const copy = (s) => {
+    try { navigator.clipboard.writeText(s).catch(() => {}); } catch (e) {}
+    msg.textContent = 'تم النسخ';
+  };
+
+  async function drawList() {
+    const { data, error } = await sbClient.rpc('admin_license_list');
+    if (error) return atNoteErr(list, error);
+    const rows = Array.isArray(data) ? data : [];
+    if (!rows.length) { list.replaceChildren(atEmpty()); return; }
+    list.replaceChildren(...rows.map((r) => {
+      const state = r.revoked ? 'ملغاة' : (r.redeemed_at ? 'مستخدمة · ' + (r.redeemed_channel || '') : 'متاحة');
+      const acts = [];
+      if (!r.revoked && !r.redeemed_at) {
+        acts.push(atBtn('إلغاء', 'chip at-danger', async () => {
+          const { error: e } = await sbClient.rpc('admin_license_revoke', { p_code: r.code });
+          if (e) return atNoteErr(list, e);
+          drawList();
+        }));
+      }
+      const small = kindLabel(r.kind) + ' · ' + r.days + ' يوم · ' + limitsLabel(r.max_staff, r.max_call_minutes) + ' · ' + state + (r.note ? ' · ' + r.note : '');
+      return atRow(r.code, small, acts);
+    }));
+  }
+
+  const issue = atBtn('إصدار الرخص', 'st-btn', async () => {
+    const n = Math.floor(+countIn.value || 0);
+    if (n < 1 || n > 100) { msg.textContent = 'العدد يجب أن يكون بين 1 و 100'; return; }
+    msg.textContent = '';
+    const { data, error } = await sbClient.rpc('admin_license_issue', {
+      p_kind: kind, p_days: days, p_count: n, p_note: noteIn.value.trim(),
+      p_max_staff: staffIn.value ? Math.floor(+staffIn.value) : null,
+      p_max_minutes: minIn.value ? Math.floor(+minIn.value) : null,
+    });
+    if (error) { msg.textContent = t('at.common.failed') + ' · ' + error.message; return; }
+    const codes = (data || []).map(String);
+    fresh.replaceChildren(
+      atSec('الرموز الجديدة'),
+      ...codes.map((c) => atRow(c, kindLabel(kind) + ' · ' + days + ' يوم · ' + limitsLabel(staffIn.value, minIn.value), [atBtn('نسخ', 'chip', () => copy(c))])),
+      atBtn('نسخ الكل', 'st-btn', () => copy(codes.join('\n'))),
+    );
+    drawList();
+  });
+
+  box.append(
+    atSec('إصدار رخص جديدة'),
+    atField('النوع', atSeg(KIND, kind, (v) => { kind = v; })),
+    atField('المدة', atSeg(DAYS, String(days), (v) => { days = +v; })),
+    atField('الحد الأقصى للموظفين (فارغ = بلا حد)', staffIn),
+    atField('الحد الأقصى لدقائق المكالمات (فارغ = بلا حد)', minIn),
+    atField('العدد (حتى 100)', countIn),
+    atField('ملاحظة داخلية (اختياري)', noteIn),
+    issue,
+    msg,
+    fresh,
+    atSec('كل الرخص'),
+    list,
+  );
+  drawList();
+  return box;
+}
+
 const AT_TOOLS = {
   announce: atAnnounce,
   clearRoom: atClearRoom,
@@ -14221,6 +14300,7 @@ const AT_TOOLS = {
   shop: atShop,
   earn: atEarn,
   presence: atPresence,
+  licenses: atLicenses,
 };
 
 // يرجّع شاشة الأداة، أو null لو الأداة لسه ما اتبنت
