@@ -11080,9 +11080,11 @@ var BB_I18N = {
       +_tx('<button class="bb-ghost" data-close>إلغاء</button></div>')));
     on('[data-pl]',async function(b){
       var nm=ov.querySelector('#bbName').value.trim(); if(nm.length<2)return toast(_tx('اسم القناة قصير'));
-      var id='c'+uid(); var exp=await chBuy(id,b.dataset.pl,myNick()); if(!exp)return;
-      var all=chans(); all[id]={id:id,name:nm,type:'barber',icon:'💈',owner:myNick(),code:genCode(),members:[myNick()],pending:[],auto:true,pubs:[],slots:3,at:Date.now(),plan:b.dataset.pl,exp:exp};
-      chSave(all); renderRooms(); act('barber_set_code',{p_channel:id,p_code:all[id].code},null); manage(id);
+      if(b.dataset.pl!=='trial')return toast(_tx('الاشتراك المدفوع قريباً'));
+      var r=await act('barber_create_channel',{p_name:nm,p_plan:'trial'},null); if(!r)return;
+      var id=r.id, all=chans();
+      all[id]={id:id,name:nm,type:'barber',icon:'💈',owner:myNick(),code:r.code,members:[myNick()],pending:[],auto:true,pubs:[],slots:3,at:Date.now(),plan:'trial',exp:Date.parse(r.ends_at)};
+      chSave(all); renderRooms(); manage(id);
     });
   }
 
