@@ -11062,10 +11062,15 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
       var acts=r.status==='confirmed'
         ?'<div class="bb-two" style="margin-top:10px"><button class="bb-ghost" style="margin-top:0" data-mk="attended" data-bk="'+r.booking_id+_tx('">✔ حضر</button><button class="bb-ghost" style="margin-top:0" data-mk="no_show" data-bk="')+r.booking_id+_tx('">✖ لم يحضر</button></div><button class="bb-ghost" data-cx="')+r.booking_id+_tx('">إلغاء الحجز</button>')
         :'';
+      var pay=(r.status==='confirmed'||r.status==='attended')
+        ?'<div class="bb-two" style="margin-top:8px"><button class="bb-ghost" style="margin-top:0" data-pay="cash" data-pbk="'+r.booking_id+'">💵 '+fl(_tx('نقداً'),'Cash')+'</button>'
+          +'<button class="bb-ghost" style="margin-top:0" data-pay="terminal" data-pbk="'+r.booking_id+'">💳 '+fl(_tx('جهاز البطاقات'),'Card terminal')+'</button>'
+          +'<button class="bb-ghost" style="margin-top:0" data-pay="swish" data-pbk="'+r.booking_id+'">📱 '+fl(_tx('سويش'),'Swish')+'</button></div>'
+        :'';
       return '<section class="bb-card"><div style="display:flex;justify-content:space-between;gap:8px"><h3>'+hm(r.at)+' — '+esc(r.customer)+'</h3><b style="color:#ff7ad9">'+(stName[r.status]||r.status)+'</b></div>'
         +'<p>'+esc(r.branch)+' • '+esc(r.staff||_tx('بدون حلاق'))+' • '+r.duration_min+_tx(' دقيقة</p>')
         +'<p>'+svc+'</p>'
-        +_tx('<p>الإجمالي: ')+money(r.total)+_tx(' • رقم الحجز: ')+esc(r.code)+' • '+esc(r.invoice_no||'')+'</p>'+acts+'</section>';
+        +_tx('<p>الإجمالي: ')+money(r.total)+_tx(' • رقم الحجز: ')+esc(r.code)+' • '+esc(r.invoice_no||'')+'</p>'+acts+pay+'</section>';
     }).join(''):_tx('<div class="bb-empty">لا توجد حجوزات في هذا اليوم.</div>');
     open(shell(id,nameOf(id),
       _tx('<h2 class="bb-h">جدول اليوم</h2>')
@@ -11079,6 +11084,8 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
       if(await act('barber_mark',{p_booking:b.dataset.bk,p_status:b.dataset.mk},_tx('تم التحديث')))openAgenda(id,d)}});
     ov.querySelectorAll('[data-cx]').forEach(function(b){b.onclick=async function(){
       if(await act('barber_cancel',{p_booking:b.dataset.cx},_tx('تم الإلغاء')))openAgenda(id,d)}});
+    ov.querySelectorAll('[data-pay]').forEach(function(b){b.onclick=async function(){
+      if(await act('barber_mark_paid',{p_booking:b.dataset.pbk,p_method:b.dataset.pay},fl(_tx('تم تسجيل الدفع'),'Payment recorded')))openAgenda(id,d)}});
   }
 
   /* =================== الكشف والأرشيف للمالك =================== */
