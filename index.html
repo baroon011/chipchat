@@ -10565,7 +10565,16 @@ var BB_I18N = {
   function close(){if(ov){ov.classList.remove('on');ov.innerHTML=''}}
   var ROOT=null,SUB=false;
   /* ✕ على صفحة الحجز الرئيسية يغادر القناة، وعلى الصفحات الفرعية يرجع لصفحة الحجز */
-  function back(){if(SUB&&ROOT)return openBook(ROOT);leave()}
+  function back(){
+    if(SUB&&ROOT){
+      if(D[ROOT]&&!D[ROOT].is_owner){
+        if(!BK||BK.id!==ROOT)BK={id:ROOT,svc:[],day:null,staff:'*',slot:null};
+        SUB=false;stepDay(ROOT);return;
+      }
+      return openBook(ROOT);
+    }
+    leave();
+  }
   function leave(){close();var was=ROOT;ROOT=null;SUB=false;var cb=document.getElementById('cBack');if(was&&cb)cb.click()}
   function paint(){
     ov.querySelectorAll('*').forEach(function(el){
@@ -10611,14 +10620,16 @@ var BB_I18N = {
   async function openBook(id,preview){ROOT=id;SUB=false;BB_PREVIEW=!!preview;
     if(!S.user)return toast(_tx('سجّل الدخول أولًا'));
     if(!BK||BK.id!==id)BK={id:id,svc:[],day:null,staff:'*',slot:null};
-    try{await rpc('barber_refresh',{p_channel:id})}catch(e){}
-    var d=await load(id); if(!d)return;
+    var refreshP=(D[id]&&D[id].is_owner)?quietRpc('barber_refresh',{p_channel:id}):Promise.resolve(null);
+    var dP=load(id), ntP=quietRpc('barber_notices_mine',{p_channel:id}), wsP=quietRpc('barber_waitlist_status',{p_channel:id});
+    await refreshP;
+    var d=await dP; if(!d)return;
     var cc=chans()[id];
     if(!d.is_owner&&cc&&cc.exp&&!(new Date(cc.exp).getTime()>Date.now())){
       open(shell(id,cc.name||'',_tx('<div class="bb-create"><h2>انتهى الاشتراك</h2><p class="bb-sub">هذه القناة غير متاحة للحجز حالياً. تواصل مع صاحب الصالون.</p></div>')));return}
-    var nt=await quietRpc('barber_notices_mine',{p_channel:id});
+    var nt=await ntP;
     if(nt&&nt.length){toast(fl(_tx('فُتح موعد جديد في الصالون'),'A new appointment opened at the salon'));quietRpc('barber_notices_read',{p_channel:id})}
-    WLS.joined=!!(await quietRpc('barber_waitlist_status',{p_channel:id}));
+    WLS.joined=!!(await wsP);
     if(d.is_owner&&chans()[id]&&chans()[id].code)quietRpc('barber_set_code',{p_channel:id,p_code:chans()[id].code});
     if(d.is_owner&&!BB_PREVIEW){
       var hasSlots=(d.branches||[]).some(function(b){return (b.slots||[]).length>0});
