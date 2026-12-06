@@ -10605,13 +10605,16 @@ var BB_I18N = {
     if(nt&&nt.length){toast(fl(_tx('فُتح موعد جديد في الصالون'),'A new appointment opened at the salon'));quietRpc('barber_notices_read',{p_channel:id})}
     WLS.joined=!!(await quietRpc('barber_waitlist_status',{p_channel:id}));
     if(d.is_owner&&chans()[id]&&chans()[id].code)quietRpc('barber_set_code',{p_channel:id,p_code:chans()[id].code});
-    var hasSlots=(d.branches||[]).some(function(b){return (b.slots||[]).length>0});
-    if(!hasSlots){
-      open(shell(id,nameOf(id),'<div class="bb-empty">'+(d.is_owner?_tx('القناة ما زالت فارغة.<br>ابدأ بإضافة فرعك، ثم حلاقيك، ثم خدماتك، ثم المواعيد.'):_tx('لم يُضف الصالون مواعيده بعد.<br>تابع القناة وستظهر المواعيد قريبًا.'))+'</div>'
-        +(d.is_owner?'<button class="bb-cta" style="width:100%;height:54px;margin-top:14px" data-manage="'+id+_tx('">فتح إعدادات الصالون</button>'):'')+(d.is_owner?'':wlBlock(id))));
-      return;
+    if(d.is_owner){
+      var hasSlots=(d.branches||[]).some(function(b){return (b.slots||[]).length>0});
+      if(!hasSlots){
+        open(shell(id,nameOf(id),'<div class="bb-empty">'+_tx('القناة ما زالت فارغة.<br>ابدأ بإضافة فرعك، ثم حلاقيك، ثم خدماتك، ثم المواعيد.')+'</div>'
+          +'<button class="bb-cta" style="width:100%;height:54px;margin-top:14px" data-manage="'+id+_tx('">فتح إعدادات الصالون</button>')));
+        return;
+      }
+      return openAgenda(id);
     }
-    if(d.is_owner)return openAgenda(id);
+    /* الزبون: يبحث عن موعد متاح مباشرة، ولا يعتمد على مواعيد جاهزة */
     stepDay(id);
   }
   /* ---------- قائمة الانتظار: تُفتح لما لا توجد مواعيد متاحة ---------- */
@@ -10739,6 +10742,7 @@ var BB_I18N = {
           +'</div></section>'}).join('');
     }else{
       body='<div class="bb-note">'+fl(_tx('لا يوجد موعد متاح بهذه الخدمات في هذا اليوم والوقت. جرّب يوماً آخر أو حلاقاً آخر.'),'No time is available for these services at this day and time. Try another day or barber.')+'</div>';
+      body+=wlBlock(id);
     }
     body=steps(2)+'<h2 class="bb-h">'+fl(_tx('اختر الموعد'),'Choose a time')+'</h2><p class="bb-sub">'+esc(ss.date)+' • '+needMin(id)+' '+fl(_tx('دقيقة'),'min')+'</p>'+body
       +'<button class="bb-ghost" data-back-day>'+fl(_tx('تعديل البحث'),'Change search')+'</button>';
