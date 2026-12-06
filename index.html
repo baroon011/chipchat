@@ -10503,6 +10503,21 @@ var BB_I18N = {
     })();
     return true;
   };
+  /* دخول الزبون بالكود من أي جهاز: الخادم يتحقق من الكود، وإن لم يكن كود حلاقين يُكمل التطبيق البحث العادي */
+  window.ccBBJoinAsync=async function(code){
+    if(!S.user)return {handled:false};
+    var r;
+    try{r=await rpc('barber_join',{p_code:code})}catch(e){return {handled:false}}
+    if(!r)return {handled:false};
+    var id=typeof r==='string'?r:(r.id||r.channel||r.p_channel||r.channel_id);
+    if(!id)return {handled:false};
+    var CC=chans();
+    if(!CC[id])CC[id]={id:id,name:(r.name||fl(_tx('قناة الحلاقين'),'Barber channel')),type:'barber',icon:'💈',code:code,members:[me()],owner:'',pending:[],pubs:[],slots:3};
+    chSave(CC);
+    try{renderRooms()}catch(e){}
+    openBook(id);
+    return {handled:true,ok:true,msg:fl(_tx('تم الانضمام إلى قناة الحلاقين'),'Joined the barber channel')};
+  };
   function me(){return S.user?myNick():''}
   function money(n){return (n||0)+_tx(' كرونة')}
 
@@ -10560,7 +10575,7 @@ var BB_I18N = {
     });
   }
   function shell(id,name,body,mode){
-    var own=isOwnerOf(id);
+    var own=isOwnerOf(id)&&!BB_PREVIEW;
     var cls='<button class="bb-x" data-close aria-label="close">✕</button>';
     var css='<style>.bb-x{width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:inherit;font-size:15px;cursor:pointer;flex:none}'
       +'.bb-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:flex-start}'
@@ -10589,11 +10604,11 @@ var BB_I18N = {
   }
 
   /* =================== الزبون: تدفق الحجز =================== */
-  var BK=null;
+  var BK=null; var BB_PREVIEW=false;
   function nameOf(id){var c=chans()[id];return c?c.name:''}
   /* استدعاءات اختيارية: فشلها لا يمنع فتح القناة */
   async function quietRpc(name,args){try{return await rpc(name,args)}catch(e){return null}}
-  async function openBook(id){ROOT=id;SUB=false;
+  async function openBook(id,preview){ROOT=id;SUB=false;BB_PREVIEW=!!preview;
     if(!S.user)return toast(_tx('سجّل الدخول أولًا'));
     if(!BK||BK.id!==id)BK={id:id,svc:[],day:null,staff:'*',slot:null};
     try{await rpc('barber_refresh',{p_channel:id})}catch(e){}
@@ -10605,7 +10620,7 @@ var BB_I18N = {
     if(nt&&nt.length){toast(fl(_tx('فُتح موعد جديد في الصالون'),'A new appointment opened at the salon'));quietRpc('barber_notices_read',{p_channel:id})}
     WLS.joined=!!(await quietRpc('barber_waitlist_status',{p_channel:id}));
     if(d.is_owner&&chans()[id]&&chans()[id].code)quietRpc('barber_set_code',{p_channel:id,p_code:chans()[id].code});
-    if(d.is_owner){
+    if(d.is_owner&&!BB_PREVIEW){
       var hasSlots=(d.branches||[]).some(function(b){return (b.slots||[]).length>0});
       if(!hasSlots){
         open(shell(id,nameOf(id),'<div class="bb-empty">'+_tx('القناة ما زالت فارغة.<br>ابدأ بإضافة فرعك، ثم حلاقيك، ثم خدماتك، ثم المواعيد.')+'</div>'
@@ -10690,7 +10705,7 @@ var BB_I18N = {
       stOpts+='<option value="'+esc(x.id)+'"'+(String(ss.staff||'*')===String(x.id)?' selected':'')+'>'+esc(x.name)+'</option>'})});
     var lbl='display:block;margin:14px 0 6px;font-size:13px;opacity:.85';
     var inp='width:100%;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:inherit;padding:0 12px;font:inherit;box-sizing:border-box';
-    var body=(D[id].is_owner?'<button class="bb-cta" data-scan style="width:100%;height:50px;margin-bottom:12px">📷 '+fl(_tx('مسح باركود الحجز'),'Scan booking QR')+'</button><div class="bb-two" style="margin-bottom:12px"><button class="bb-ghost" style="margin-top:0" data-manage="'+id+'">⚙ '+fl(_tx('إدارة الصالون'),'Salon admin')+'</button><button class="bb-ghost" style="margin-top:0" data-agenda="'+id+'">📋 '+fl(_tx('الحجوزات والمواعيد'),'Bookings & slots')+'</button></div>':'')
+    var body=(D[id].is_owner&&!BB_PREVIEW?'<button class="bb-cta" data-scan style="width:100%;height:50px;margin-bottom:12px">📷 '+fl(_tx('مسح باركود الحجز'),'Scan booking QR')+'</button><div class="bb-two" style="margin-bottom:12px"><button class="bb-ghost" style="margin-top:0" data-manage="'+id+'">⚙ '+fl(_tx('إدارة الصالون'),'Salon admin')+'</button><button class="bb-ghost" style="margin-top:0" data-agenda="'+id+'">📋 '+fl(_tx('الحجوزات والمواعيد'),'Bookings & slots')+'</button></div>':'')
       +steps(1)+'<h2 class="bb-h">'+fl(_tx('احجز موعدك'),'Book your appointment')+'</h2>'
       +'<p class="bb-sub">'+fl(_tx('اختر الخدمات، ثم اليوم والوقت، وسنبحث لك عن موعد متاح.'),'Pick services, then a day and time, and we will find an available slot.')+'</p>'
       +svcPickHtml(id)
@@ -10961,7 +10976,7 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
       +subH+offH+agenda
       +'<button class="bb-ghost" data-back-public="'+id+_tx('">عرض القناة كما يراها الزبون</button>')
     ));
-    on('[data-back-public]',function(b){openBook(b.dataset.backPublic)});
+    on('[data-back-public]',function(b){openBook(b.dataset.backPublic,true)});
     on('[data-preset]',function(b){var p=SVC_PRESETS[+b.dataset.preset];ov.querySelector('#bbSvN').value=p[0];ov.querySelector('#bbSvM').value=p[1];});
     on('[data-agenda]',function(b){openAgenda(b.dataset.agenda)});
     on('[data-renew-branch]',async function(b){if(await act('barber_renew_branch',{p_branch:b.dataset.renewBranch},_tx('تم التجديد')))manage(id)});
@@ -22082,6 +22097,10 @@ async function chanJoinByCode(code) {
   if (window.ccInstJoin) {
     const ir = await window.ccInstJoin(c);
     if (ir.handled) { discSay(ir.msg); if (ir.ok) renderChans(); return; }
+  }
+  if (window.ccBBJoinAsync) {
+    const br = await window.ccBBJoinAsync(c);
+    if (br.handled) { discSay(br.msg); renderChans(); return; }
   }
   const { data: found } = await sbClient.from('chans').select('id,name,code').eq('code', c).limit(1);
   if (!found || !found.length) { discSay(t('chan.badCode')); return; }
