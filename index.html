@@ -10931,15 +10931,17 @@ var BB_I18N = {
     var payH='<button class="bb-ghost" style="margin-top:0;margin-bottom:8px" data-payopt="'+(po2.pay_after!==false?'1':'0')+'">'+(po2.pay_after!==false
       ?fl(_tx('الدفع النقدي بعد الحلاقة: ظاهر للزبائن ✔ (اضغط للإخفاء)'),'Cash after haircut: shown to customers ✔ (tap to hide)')
       :fl(_tx('الدفع النقدي بعد الحلاقة: مخفي (اضغط للإظهار)'),'Cash after haircut: hidden (tap to show)'))+'</button>';
-    var setup=!BR.length?_tx('<div class="bb-note"><b>ابدأ هنا:</b> أضف فرعك الأول أدناه، ثم حلاقيك، ثم خدماتك وأسعارها، ثم المواعيد.</div>'):'';
-    open(shell(id,name,setup+wlH+payH+renH+schedHold+'<div class="bb-two" style="margin-bottom:6px"><button class="bb-ghost" style="margin-top:0" data-agenda="'+id+_tx('">📋 جدول اليوم</button><button class="bb-ghost" style="margin-top:0" data-report="')+id+_tx('">📊 الكشف والأرشيف</button>')+'<button class="bb-ghost" style="margin-top:0" data-salonedit="'+id+'">'+fl('🏪 Salon page','🏪 صفحة الصالون')+'</button></div>'+
+    var branchTop=(
       _tx('<div class="bb-sec">الفروع (')+BR.length+')</div>'
       +(BR.length?BR.map(function(b){return '<div class="bb-row"><div><b>'+esc(b.name)+'</b><small>'+esc(b.address)+_tx('</small><small>الكود: ')+esc(b.join_code||'')+'</small></div></div>'}).join(''):_tx('<div class="bb-empty" style="padding:12px 0">أضف فرعك الأول</div>'))
       +_tx('<form class="bb-form" id="bbBr"><div class="bb-two"><input id="bbBn" placeholder="اسم الفرع" maxlength="30"><input id="bbBa" placeholder="العنوان"></div><button>➕ إضافة الفرع</button></form>')
       +_tx('<div class="bb-sec">الحلاقون</div>')
       +(BR.length?'<form class="bb-form" id="bbSt"><div class="bb-two"><select id="bbStB">'+branchOpts+_tx('</select><input id="bbStN" placeholder="اسم الحلاق" maxlength="24"></div><button>➕ إضافة حلاق</button></form>'):_tx('<div class="bb-empty" style="padding:12px 0">أضف فرعًا أولًا</div>'))
       +BR.map(function(b){return (b.staff||[]).map(function(st){return '<div class="bb-row"><div><b>'+esc(st.name)+'</b><small>'+esc(b.name)+'</small></div><button class="bb-x" data-delstaff="'+st.id+'">✕</button></div>'}).join('')}).join('')
-      +_tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>')
+    );
+    var setup=!BR.length?_tx('<div class="bb-note"><b>ابدأ هنا:</b> أضف فرعك الأول أدناه، ثم حلاقيك، ثم خدماتك وأسعارها، ثم المواعيد.</div>'):'';
+    open(shell(id,name,setup+branchTop+wlH+payH+renH+schedHold+'<div class="bb-two" style="margin-bottom:6px"><button class="bb-ghost" style="margin-top:0" data-agenda="'+id+_tx('">📋 جدول اليوم</button><button class="bb-ghost" style="margin-top:0" data-report="')+id+_tx('">📊 الكشف والأرشيف</button>')+'<button class="bb-ghost" style="margin-top:0" data-salonedit="'+id+'">'+fl('🏪 Salon page','🏪 صفحة الصالون')+'</button></div>'+
+_tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>')
       +SV.map(function(s){return '<div class="bb-row"><div><b>'+esc(s.name)+'</b><small>'+s.duration_min+_tx(' دقيقة • ')+money(s.price)+'</small></div><button class="bb-x" data-delsvc="'+s.id+'">✕</button></div>'}).join('')
       +_tx('<form class="bb-form" id="bbSv"><input id="bbSvN" placeholder="اسم الخدمة (مثال: لحية، تمليس، سنفرة، ماسك، حمام زيت، سيشوار)" maxlength="40"><div class="bb-two"><input id="bbSvP" type="number" min="0" placeholder="السعر بالكرونة"><input id="bbSvM" type="number" min="5" step="5" placeholder="المدة بالدقائق"></div><button>➕ إضافة الخدمة</button></form>')
       +_tx('<div class="bb-sec">سياسة الإلغاء</div>')
