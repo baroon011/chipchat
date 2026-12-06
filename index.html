@@ -10990,7 +10990,7 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
       +_tx('<form class="bb-form" id="bbPol"><input id="bbPh" type="number" min="0" placeholder="مهلة الإلغاء بالساعات قبل الموعد" value="')+(pol.cancel_hours!=null?pol.cancel_hours:'')+_tx('"><textarea id="bbPn" placeholder="ملاحظة الإلغاء والاسترداد تظهر للزبون قبل الدفع">')+esc(pol.cancel_note||'')+_tx('</textarea><button>حفظ السياسة</button></form>')
       +_tx('<div class="bb-sec">المواعيد القادمة</div>')
       +(BR.length?'<form class="bb-form" id="bbSl"><div class="bb-two"><select id="bbSb">'+branchOpts+_tx('</select><select id="bbSs"><option value="">بدون حلاق</option>')+staffOpts+_tx('</select></div><div class="bb-two"><input type="datetime-local" id="bbSt2"><select id="bbSm"><option value="30">30 دقيقة</option><option value="45">45 دقيقة</option><option value="60" selected>60 دقيقة</option></select></div><button>➕ إضافة الموعد</button></form>'):'')
-      +subH+offH+agenda
+      +subH+offH+'<details class="it" style="display:block;padding:10px 12px"><summary style="cursor:pointer;font-weight:800">📅 '+esc(_tx('المواعيد القادمة (30 يوماً)'))+'</summary>'+agenda+'</details>'
       +'<button class="bb-ghost" data-back-public="'+id+_tx('">عرض القناة كما يراها الزبون</button>')
     ));
     on('[data-back-public]',function(b){openBook(b.dataset.backPublic,true)});
@@ -11052,12 +11052,20 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
       +h.map(function(x){return '<th style="text-align:start;padding:6px;color:#ff9be6;font-weight:700">'+x+'</th>'}).join('')
       +'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+h.length+_tx('" style="padding:8px;color:#e3cdf0">لا توجد بيانات</td></tr>'))+'</tbody></table></div>';
   }
-  async function openAgenda(id,day){navScreen(function(){openAgenda(id,day)},'openAgenda:'+id+'|'+day);ROOT=id;SUB=true;
+  async function openAgenda(id,day,span){navScreen(function(){openAgenda(id,day,span)},'openAgenda:'+id+'|'+day+'|'+span);ROOT=id;SUB=true;
     var d=day||ymd(new Date());
-    var rows=await act('barber_owner_day',{p_channel:id,p_day:d},null); if(!rows)return;
+    var N=span||(day?1:30);
+    var days=[];for(var k=0;k<N;k++){var t0=new Date(d+'T12:00:00');t0.setDate(t0.getDate()+k);days.push(ymd(t0))}
+    var parts=await Promise.all(days.map(function(dd){return act('barber_owner_day',{p_channel:id,p_day:dd},null)}));
+    if(parts.some(function(p){return !p}))return;
+    var rows=[];parts.forEach(function(p,i){(p||[]).forEach(function(r){rows.push(Object.assign({_day:days[i]},r))})});
+    /* الحجز المنتهي يُؤرشف تلقائياً: يخرج من الجدول، ويبقى في الكشف والأرشيف حسب تاريخه */
+    var nowT=Date.now();
+    rows=rows.filter(function(r){return new Date(r.at).getTime()+(r.duration_min||30)*60000>nowT});
     var tot=rows.reduce(function(a,r){return a+((r.status==='confirmed'||r.status==='attended')?r.total:0)},0);
     var stName={confirmed:_tx('مؤكد'),attended:_tx('حضر'),no_show:_tx('لم يحضر'),cancelled:_tx('ملغى')};
-    var list=rows.length?rows.map(function(r){
+    var list=rows.length?rows.map(function(r,ix){
+      var head=(N>1&&(ix===0||rows[ix-1]._day!==r._day))?'<div class="bb-sec">'+esc(r._day)+'</div>':'';
       var svc=(r.services||[]).map(function(x){return esc(x.name)+' ('+money(x.price)+')'}).join(_tx('، '));
       var acts=r.status==='confirmed'
         ?'<div class="bb-two" style="margin-top:10px"><button class="bb-ghost" style="margin-top:0" data-mk="attended" data-bk="'+r.booking_id+_tx('">✔ حضر</button><button class="bb-ghost" style="margin-top:0" data-mk="no_show" data-bk="')+r.booking_id+_tx('">✖ لم يحضر</button></div><button class="bb-ghost" data-cx="')+r.booking_id+_tx('">إلغاء الحجز</button>')
@@ -11067,7 +11075,7 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
           +'<button class="bb-ghost" style="margin-top:0" data-pay="terminal" data-pbk="'+r.booking_id+'">💳 '+fl(_tx('جهاز البطاقات'),'Card terminal')+'</button>'
           +'<button class="bb-ghost" style="margin-top:0" data-pay="swish" data-pbk="'+r.booking_id+'">📱 '+fl(_tx('سويش'),'Swish')+'</button></div>'
         :'';
-      return '<section class="bb-card"><div style="display:flex;justify-content:space-between;gap:8px"><h3>'+hm(r.at)+' — '+esc(r.customer)+'</h3><b style="color:#ff7ad9">'+(stName[r.status]||r.status)+'</b></div>'
+      return head+'<section class="bb-card"><div style="display:flex;justify-content:space-between;gap:8px"><h3>'+hm(r.at)+' — '+esc(r.customer)+'</h3><b style="color:#ff7ad9">'+(stName[r.status]||r.status)+'</b></div>'
         +'<p>'+esc(r.branch)+' • '+esc(r.staff||_tx('بدون حلاق'))+' • '+r.duration_min+_tx(' دقيقة</p>')
         +'<p>'+svc+'</p>'
         +_tx('<p>الإجمالي: ')+money(r.total)+_tx(' • رقم الحجز: ')+esc(r.code)+' • '+esc(r.invoice_no||'')+'</p>'+acts+pay+'</section>';
@@ -11075,10 +11083,13 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
     open(shell(id,nameOf(id),
       _tx('<h2 class="bb-h">جدول اليوم</h2>')
       +'<form class="bb-form"><input type="date" id="bbDayIn" value="'+d+'"></form>'
+      +'<div class="bb-two" style="margin-bottom:10px"><button class="bb-ghost" style="margin-top:0" data-report-arch="1">🗂 '+fl(_tx('الأرشيف'),'Archive')+'</button><button class="bb-ghost" style="margin-top:0" data-span="1">'+fl(_tx('اليوم'),'Today')+'</button><button class="bb-ghost" style="margin-top:0" data-span="7">'+fl(_tx('7 أيام'),'7 days')+'</button><button class="bb-ghost" style="margin-top:0" data-span="30">'+fl(_tx('30 يوماً'),'30 days')+'</button></div>'
       +'<div class="bb-note"><b>'+rows.length+_tx('</b> حجز • الإيراد المتوقع: <b>')+money(tot)+'</b></div>'
       +list
       +'<button class="bb-ghost" data-back-manage="'+id+_tx('">رجوع للإعدادات</button>')));
-    ov.querySelector('#bbDayIn').onchange=function(e){openAgenda(id,e.target.value)};
+    ov.querySelector('#bbDayIn').onchange=function(e){openAgenda(id,e.target.value,1)};
+    ov.querySelectorAll('[data-span]').forEach(function(b){b.onclick=function(){openAgenda(id,d,+b.dataset.span)}});
+    ov.querySelectorAll('[data-report-arch]').forEach(function(b){b.onclick=function(){openReport(id)}});
     on('[data-back-manage]',function(){manage(id)});
     ov.querySelectorAll('[data-mk]').forEach(function(b){b.onclick=async function(){
       if(await act('barber_mark',{p_booking:b.dataset.bk,p_status:b.dataset.mk},_tx('تم التحديث')))openAgenda(id,d)}});
