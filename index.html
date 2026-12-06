@@ -10552,6 +10552,8 @@ var BB_I18N = {
     if(!ov){ov=document.createElement('div');ov.id='bbOv';document.body.appendChild(ov)}
     ov.innerHTML=html; ov.classList.add('on'); ov.classList.remove('nrMode'); ov.scrollTop=0; paint();
     on('[data-close]',back);
+    on('[data-back-step]',back);
+    on('[data-home]',function(){leave()});
     on('[data-scan]',function(b){scanBooking(b.dataset.scan)});
     on('[data-agenda]',function(b){openAgenda(b.dataset.agenda)});
     on('[data-manage]',function(b){manage(b.dataset.manage)});
@@ -10564,17 +10566,21 @@ var BB_I18N = {
   function on(sel,fn){ov.querySelectorAll(sel).forEach(function(b){b.onclick=function(e){e.stopPropagation();fn(b)}})}
   function close(){if(ov){ov.classList.remove('on');ov.innerHTML=''}}
   var ROOT=null,SUB=false;
-  /* ✕ على صفحة الحجز الرئيسية يغادر القناة، وعلى الصفحات الفرعية يرجع لصفحة الحجز */
-  function back(){
-    if(SUB&&ROOT){
-      if(D[ROOT]&&!D[ROOT].is_owner){
-        if(!BK||BK.id!==ROOT)BK={id:ROOT,svc:[],day:null,staff:'*',slot:null};
-        SUB=false;stepDay(ROOT);return;
-      }
-      return openBook(ROOT);
-    }
-    leave();
+  /* سجل التنقل داخل القناة: ← يرجع خطوة، وعند الشاشة الأولى يصبح ⌂ للخروج إلى قنواتي */
+  var NAV=[],NAV_CUR=null,NAV_BACK=false;
+  function navScreen(fn,key){
+    if(NAV_CUR&&NAV_CUR.key===key){NAV_CUR.fn=fn;return}
+    if(!NAV_BACK&&NAV_CUR)NAV.push(NAV_CUR);
+    NAV_CUR={fn:fn,key:key};
   }
+  function navBack(){
+    if(!NAV.length)return false;
+    var prev=NAV.pop(); NAV_CUR=prev; NAV_BACK=true;
+    try{prev.fn()}finally{NAV_BACK=false}
+    return true;
+  }
+  /* ✕ على صفحة الحجز الرئيسية يغادر القناة، وعلى الصفحات الفرعية يرجع لصفحة الحجز */
+  function back(){ if(!navBack())leave(); }
   function leave(){close();var was=ROOT;ROOT=null;SUB=false;var cb=document.getElementById('cBack');if(was&&cb)cb.click()}
   function paint(){
     ov.querySelectorAll('*').forEach(function(el){
@@ -10585,7 +10591,7 @@ var BB_I18N = {
   }
   function shell(id,name,body,mode){
     var own=isOwnerOf(id)&&!BB_PREVIEW;
-    var cls='<button class="bb-x" data-close aria-label="close">✕</button>';
+    var cls=NAV.length?'<button class="bb-x" data-back-step aria-label="back">←</button>':'<button class="bb-x" data-home aria-label="home">⌂</button>';
     var css='<style>.bb-x{width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:inherit;font-size:15px;cursor:pointer;flex:none}'
       +'.bb-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:flex-start}'
       +'.bb-go2{height:42px;padding:0 14px;border-radius:21px;border:1px solid rgba(255,122,217,.45);background:linear-gradient(160deg,rgba(255,122,217,.25),rgba(124,29,255,.35));color:inherit;font:inherit;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap}</style>';
@@ -10617,7 +10623,7 @@ var BB_I18N = {
   function nameOf(id){var c=chans()[id];return c?c.name:''}
   /* استدعاءات اختيارية: فشلها لا يمنع فتح القناة */
   async function quietRpc(name,args){try{return await rpc(name,args)}catch(e){return null}}
-  async function openBook(id,preview){ROOT=id;SUB=false;BB_PREVIEW=!!preview;
+  async function openBook(id,preview){ROOT=id;SUB=false;BB_PREVIEW=!!preview;NAV=[];NAV_CUR=null;
     if(!S.user)return toast(_tx('سجّل الدخول أولًا'));
     if(!BK||BK.id!==id)BK={id:id,svc:[],day:null,staff:'*',slot:null};
     var refreshP=(D[id]&&D[id].is_owner)?quietRpc('barber_refresh',{p_channel:id}):Promise.resolve(null);
@@ -10704,7 +10710,7 @@ var BB_I18N = {
     var g=function(sel){var e=ov.querySelector(sel);return e?e.value:''};
     BK.search={date:g('#bsDate')||bbIso(Date.now()),from:g('#bsFrom'),branch:g('#bsBr')||'*',staff:g('#bsSt')||'*'};
   }
-  function stepDay(id){
+  function stepDay(id){navScreen(function(){stepDay(id)},'stepDay:'+id);
     var name=nameOf(id), brs0=D[id].branches||[];
     BK.svc=BK.svc||[];
     BK.search=BK.search||{date:bbIso(Date.now()),from:'',branch:'*',staff:'*'};
@@ -10738,7 +10744,7 @@ var BB_I18N = {
     on('[data-agenda]',function(b){openAgenda(b.dataset.agenda)});
   }
   /* نتيجة البحث: أوقات متاحة يحسبها الخادم حسب ساعات الفرع والخدمات المختارة والحجوزات القائمة */
-  async function stepPlace(id){
+  async function stepPlace(id){navScreen(function(){stepPlace(id)},'stepPlace:'+id);
     var name=nameOf(id), ss=BK.search||{date:bbIso(Date.now()),from:'',branch:'*',staff:'*'};
     var brs=D[id].branches||[];
     var bis=ss.branch==='*'?brs.map(function(_,i){return i}):[+ss.branch];
@@ -10776,7 +10782,7 @@ var BB_I18N = {
     on('[data-back-day]',function(){stepDay(id)});
     on('[data-at]',function(b){BK.pick={bi:+b.dataset.bi,at:b.dataset.at,staff:b.dataset.staff||null};stepConfirm(id)});
   }
-  async function stepConfirm(id){
+  async function stepConfirm(id){navScreen(function(){stepConfirm(id)},'stepConfirm:'+id);
     var po=(await act('barber_payment_option',{p_channel:id},null))||{pay_after:true};
     var name=nameOf(id), pk=BK.pick, br=D[id].branches[pk.bi];
     var pol=D[id].policy||{}, st=pk.staff?(br.staff||[]).filter(function(x){return x.id===pk.staff})[0]:null;
@@ -10807,7 +10813,7 @@ var BB_I18N = {
     await act('barber_set_timing',{p_booking:r.booking_id,p_timing:tm||'after'},null);
     if(tm==='now')toast(fl(_tx('سُجّل اختيار الدفع الآن. الدفع الإلكتروني يُفعَّل بعد ربط المزوّد'),'Pay-now recorded. Online payment activates once the provider is connected'));
     Net.send({id:uid(),room:'ch:'+id,type:'sys',text:'📅 '+me()+_tx(' — حجز موعدًا في ')+br.name+' • '+full(pk.at)+_tx(' • رقم الحجز ')+r.code,nick:me(),at:Date.now()});
-    BK=null;
+    BK=null;NAV=[];NAV_CUR=null;
     await load(id);
     ticket(id,{booking_id:r.booking_id,code:r.code,total:r.total,slot:{at:pk.at,staff_id:pk.staff||null},branch:br});
     renderRooms();
@@ -10815,7 +10821,7 @@ var BB_I18N = {
   /* ---------- حجوزاتي: قائمة حجوزات الزبون في هذه القناة ---------- */
   var MYB={id:null,list:[],d:null};
   var MYST={confirmed:['مؤكد','Confirmed'],cancelled:['ملغى','Cancelled'],attended:['تم الحضور','Attended'],no_show:['لم يحضر','No-show']};
-  async function openMyBookings(id){ROOT=id;SUB=true;
+  async function openMyBookings(id){navScreen(function(){openMyBookings(id)},'openMyBookings:'+id);ROOT=id;SUB=true;
     var d=await load(id); if(!d)return;
     var r=await act('barber_my_bookings',{p_channel:id},null); if(!r)return;
     MYB={id:id,list:r||[],d:d};
@@ -10857,7 +10863,7 @@ var BB_I18N = {
 
   /* ---------- مسح باركود الحجز (للمالك/الحلاق) ---------- */
   var SCAN={stop:null};
-  function scanBooking(id){
+  function scanBooking(id){navScreen(function(){scanBooking(id)},'scanBooking:'+id);
     if(SCAN.stop)SCAN.stop();
     var inp='width:100%;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:inherit;padding:0 12px;font:inherit;box-sizing:border-box;margin-top:10px';
     open(shell(id,nameOf(id),'<h2 class="bb-h">'+fl(_tx('مسح باركود الحجز'),'Scan booking QR')+'</h2>'
@@ -10916,7 +10922,7 @@ var BB_I18N = {
     ['قص شعر',30],['لحية',30],['حلاقة',30],
     ['منشفة ساخنة',15],['مساج الرأس',15],['غسيل الشعر',15],['حلاقة الرقبة بالموسى',15],['حمام زيت',15],['ماسك للوجه',15],['سنفرة للوجه',15],['صبغ الشعر',15],['تغطية الشيب',15],['تمليس الشعر',15],['تشذيب الحواجب',15]
   ];
-  async function manage(id){ROOT=id;SUB=true;
+  async function manage(id){navScreen(function(){manage(id)},'manage:'+id);ROOT=id;SUB=true;
     var d=await load(id); if(!d||!d.is_owner)return;
     var name=nameOf(id), BR=d.branches||[], SV=d.services||[], pol=d.policy||{};
     var branchOpts=BR.map(function(b,i){return '<option value="'+i+'">'+esc(b.name)+'</option>'}).join('');
@@ -11046,7 +11052,7 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
       +h.map(function(x){return '<th style="text-align:start;padding:6px;color:#ff9be6;font-weight:700">'+x+'</th>'}).join('')
       +'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+h.length+_tx('" style="padding:8px;color:#e3cdf0">لا توجد بيانات</td></tr>'))+'</tbody></table></div>';
   }
-  async function openAgenda(id,day){ROOT=id;SUB=true;
+  async function openAgenda(id,day){navScreen(function(){openAgenda(id,day)},'openAgenda:'+id+'|'+day);ROOT=id;SUB=true;
     var d=day||ymd(new Date());
     var rows=await act('barber_owner_day',{p_channel:id,p_day:d},null); if(!rows)return;
     var tot=rows.reduce(function(a,r){return a+((r.status==='confirmed'||r.status==='attended')?r.total:0)},0);
@@ -11076,7 +11082,7 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
   }
 
   /* =================== الكشف والأرشيف للمالك =================== */
-  function openReport(id){
+  function openReport(id){navScreen(function(){openReport(id)},'openReport:'+id);
     var t=new Date();
     renderReport(id,ymd(new Date(t.getFullYear(),t.getMonth(),1)),ymd(t),'day');
   }
@@ -11196,7 +11202,7 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
       img.src=url;
     });
   }
-  function salonPage(id,tab){
+  function salonPage(id,tab){navScreen(function(){salonPage(id,tab)},'salonPage:'+id+'|'+tab);
     ROOT=id;SUB=true;
     SP={id:id,tab:tab||'works',stars:null,comment:null,pub:null};
     reloadSalon();
@@ -11264,7 +11270,7 @@ _tx('<div class="bb-sec">الخدمات الإضافية وأسعارها</div>'
   }
 
   /* ---------- تعديل صفحة الصالون (المالك) ---------- */
-  async function openSalonEdit(id){
+  async function openSalonEdit(id){navScreen(function(){openSalonEdit(id)},'openSalonEdit:'+id);
     ROOT=id;SUB=true;
     var d=await load(id); if(!d||!d.is_owner)return;
     var pub=await act('barber_public',{p_channel:id}); if(!pub)return;
