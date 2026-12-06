@@ -7355,6 +7355,7 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onRep
     close: closeInbox,
     openChat,
     openPersonMenu,
+    openPerson,
     // بيتنادى لما الداتا توصل من السيرفر
     setItems(next) {
       inbox = next;
@@ -11378,46 +11379,14 @@ function nrBindBar(id){
   if(b=q('[data-nrcopy]'))b.onclick=function(){var code=chans()[id].code;try{navigator.clipboard.writeText(code)}catch(e){}toast(fl(_tx('تم نسخ الكود'),'Code copied'))};
 }
 async function nrOpenOfficial(id){
+  /* الزر يفتح الصفحة الشخصية لصاحب الحساب الذي يملك الروضة (كما هي للجميع) */
   var NBS=window.ccSb;
-  var r=await NBS.rpc('nursery_public',{p_chan:id});
-  var uid=r&&r.data&&r.data.owner_uid;
+  var r=await NBS.rpc('nursery_owner_of',{p_chan:id});
+  var uid=r&&!r.error?r.data:null;
   if(!uid)return toast(fl(_tx('الصفحة الرسمية غير متاحة'),'Official page unavailable'));
-  var pr=await NBS.rpc('nursery_profile',{p_uid:uid});
-  var d=pr&&pr.data;
-  if(!d||!d.channel_id)return toast(fl(_tx('الصفحة الرسمية غير متاحة'),'Official page unavailable'));
-  var cid=d.channel_id, ch=chans()[cid];
-  var nm=ch?ch.name:fl(_tx('الروضة الرسمية'),'Official nursery');
-  var posts=d.posts||[], cards='';
-  for(var n=0;n<posts.length;n++){
-    var p=posts[n], url=null;
-    if(p.path){
-      try{var sg=await NBS.storage.from('nursery-public').createSignedUrl(p.path,3600);url=sg&&sg.data&&sg.data.signedUrl||null}catch(e){url=null}
-      if(!url){try{var pu=NBS.storage.from('nursery-public').getPublicUrl(p.path);url=pu&&pu.data&&pu.data.publicUrl||null}catch(e){url=null}}
-    }
-    var media=!url?'<small>⚠ '+esc(fl(_tx('تعذّر عرض الملف'),'Could not show the file'))+'</small>'
-      :(p.kind==='video'?'<video controls playsinline preload="metadata" src="'+esc(url)+'" style="width:100%;border-radius:12px"></video>'
-      :'<img src="'+esc(url)+'" alt="" style="width:100%;border-radius:12px">');
-    cards+='<div class="it" style="display:block">'+media
-      +(p.caption?'<div style="margin-top:6px">'+esc(p.caption)+'</div>':'')
-      +'<small>'+esc(new Date(p.at).toLocaleDateString())+'</small></div>';
-  }
-  window.nrCur=id; window.nrIsHome=false;
-  nrShow('<div class="sec">🧸 '+esc(nm)+'</div>'
-    +'<div class="it"><span>'+esc(String(d.followers||0))+' '+esc(fl(_tx('متابع'),'followers'))+'</span>'
-    +'<button class="go" id="nrFollowBtn" type="button" style="flex:0 0 auto">'+(d.following?'✓ '+esc(fl(_tx('متابَع'),'Following')):'+ '+esc(fl(_tx('متابعة'),'Follow')))+'</button></div>'
-    +'<button class="it" id="nrGoCh" type="button"><span>💬 '+esc(fl(_tx('قناة الروضة'),'Nursery channel'))+'</span></button>'
-    +(cards||'<div class="it soon">'+esc(fl(_tx('لا توجد فعاليات بعد'),'No events yet'))+'</div>'));
-  var fb=document.querySelector('#bbOv #nrFollowBtn');
-  if(fb)fb.onclick=async function(){
-    var rr=await NBS.rpc('nursery_follow',{p_chan:cid,p_on:!d.following});
-    if(rr&&rr.error)return toast('⚠ '+String(rr.error.message||'').slice(0,80));
-    nrOpenOfficial(id);
-  };
-  var gc=document.querySelector('#bbOv #nrGoCh');
-  if(gc)gc.onclick=function(){
-    if(!chans()[cid])return toast(fl(_tx('انضم للقناة أولاً بالكود'),'Join the channel first with the code'));
-    nrGoChannel(cid);
-  };
+  if(window.ccBBClose)window.ccBBClose();
+  var ch=chans()[id];
+  if(typeof dm!=='undefined'&&dm.openPerson)dm.openPerson({id:uid,name:ch?ch.name:''});
 }
 /* تثبيت قنوات الروضة: فقاعة عائمة قابلة للسحب داخل التطبيق فقط */
 function nrPins(){try{return JSON.parse(localStorage.getItem('cc_nr_pins')||'[]')}catch(e){return []}}
