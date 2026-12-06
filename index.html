@@ -3090,8 +3090,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .ca-mini { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 55; display: flex; gap: 10px; align-items: center; padding: 8px 16px; border: 0; border-radius: 999px; cursor: pointer; color: #fff; background: #16a34a; font-weight: 700; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
 .ca-mini[hidden] { display: none; }
 .ca-mini span:last-child { font-variant-numeric: tabular-nums; opacity: .9; }
-.ca-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; gap: 8px; }
-.ca-grid[data-n="2"], .ca-grid[data-n="3"], .ca-grid[data-n="4"] { grid-template-columns: 1fr 1fr; }
+.ca-grid { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 8px; }
 .ca-tile { position: relative; min-height: 0; overflow: hidden; border-radius: 16px; background: #1a0b33; }
 .ca-tile video { width: 100%; height: 100%; object-fit: cover; }
 .ca-tile video.ca-mirror { transform: scaleX(-1); }
@@ -3150,6 +3149,8 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 /* رسالة الميكروفون: تظهر فوق حقل الكتابة عند تعذر التسجيل */
 .dm-mic-note { margin: 0; padding: 8px 14px; text-align: center; font-size: 13px; color: #f43f5e; background: var(--surface); }
 .dm-mic-note[hidden] { display: none; }
+/* قائمة الشخص (إضافة صديق / إبلاغ / الملف الشخصي) تظهر فوق نافذة المحادثة الخاصة */
+#personMenu { z-index: 9000; }
 
 /* زر تبديل الكاميرا في منتصف الشاشة أفقياً، فوق زر الالتقاط */
 .cam-row { position: relative; justify-content: center; }
@@ -3797,7 +3798,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
     <div class="intro-logo welcome-logo" id="welcomeLogo"></div>
     <div class="welcome-title" id="welcomeTitle"></div>
   </div>
-  <main id="auth" class="auth-wrap">
+  <main id="auth" class="auth-wrap" hidden>
     <section class="auth-card">
 
       <div class="lang">
@@ -8340,7 +8341,7 @@ var BB_I18N = {
   "اختر التاريخ والساعة والفرع والحلاق، وسنبحث لك عن موعد مناسب.": "Pick a date, time, branch and barber, and we’ll find a suitable slot.",
   "اختر الموعد": "Choose a time",
   "ادفع الآن بالبطاقة أو Swish": "Pay now by card or Swish",
-  "ادفع نقداً بعد الحلاقة (في الصالون)": "Pay cash after the cut (at the salon)",
+  "الدفع بعد الحلاقة": "Pay after the haircut",
   "التالي": "Next",
   "الحجوزات والمواعيد": "Bookings & slots",
   "انضم لقائمة الانتظار": "Join the waitlist",
@@ -8623,7 +8624,7 @@ var BB_I18N = {
   "اختر التاريخ والساعة والفرع والحلاق، وسنبحث لك عن موعد مناسب.": "Välj datum, tid, filial och frisör så hittar vi en passande tid.",
   "اختر الموعد": "Välj tid",
   "ادفع الآن بالبطاقة أو Swish": "Betala nu med kort eller Swish",
-  "ادفع نقداً بعد الحلاقة (في الصالون)": "Betala kontant efter klippningen (i salongen)",
+  "الدفع بعد الحلاقة": "Betala efter klippningen",
   "التالي": "Nästa",
   "الحجوزات والمواعيد": "Bokningar och tider",
   "انضم لقائمة الانتظار": "Gå med i väntelistan",
@@ -8906,7 +8907,7 @@ var BB_I18N = {
   "اختر التاريخ والساعة والفرع والحلاق، وسنبحث لك عن موعد مناسب.": "Choisissez la date, l’heure, la succursale et le coiffeur, et nous trouverons un créneau adapté.",
   "اختر الموعد": "Choisir le créneau",
   "ادفع الآن بالبطاقة أو Swish": "Payer maintenant par carte ou Swish",
-  "ادفع نقداً بعد الحلاقة (في الصالون)": "Payer en espèces après la coupe (au salon)",
+  "الدفع بعد الحلاقة": "Payer après la coupe",
   "التالي": "Suivant",
   "الحجوزات والمواعيد": "Réservations et créneaux",
   "انضم لقائمة الانتظار": "Rejoindre la liste d’attente",
@@ -9189,7 +9190,7 @@ var BB_I18N = {
   "اختر التاريخ والساعة والفرع والحلاق، وسنبحث لك عن موعد مناسب.": "选择日期、时间、分店和理发师，我们会为您找到合适的时段。",
   "اختر الموعد": "选择时段",
   "ادفع الآن بالبطاقة أو Swish": "现在用银行卡或 Swish 支付",
-  "ادفع نقداً بعد الحلاقة (في الصالون)": "理发后现金支付（在店内）",
+  "الدفع بعد الحلاقة": "理发后付款",
   "التالي": "下一步",
   "الحجوزات والمواعيد": "预约与时段",
   "انضم لقائمة الانتظار": "加入排队",
@@ -9472,7 +9473,7 @@ var BB_I18N = {
   "اختر التاريخ والساعة والفرع والحلاق، وسنبحث لك عن موعد مناسب.": "Wähle Datum, Uhrzeit, Filiale und Friseur, dann suchen wir einen passenden Termin.",
   "اختر الموعد": "Termin wählen",
   "ادفع الآن بالبطاقة أو Swish": "Jetzt mit Karte oder Swish zahlen",
-  "ادفع نقداً بعد الحلاقة (في الصالون)": "Bar nach dem Schnitt (im Salon)",
+  "الدفع بعد الحلاقة": "Nach dem Schnitt bezahlen",
   "التالي": "Weiter",
   "الحجوزات والمواعيد": "Buchungen & Termine",
   "انضم لقائمة الانتظار": "Warteliste beitreten",
@@ -9755,7 +9756,7 @@ var BB_I18N = {
   "اختر التاريخ والساعة والفرع والحلاق، وسنبحث لك عن موعد مناسب.": "Elige diem, horam, filiam et tonsorem; tempus aptum inveniemus.",
   "اختر الموعد": "Tempus elige",
   "ادفع الآن بالبطاقة أو Swish": "Solve nunc card vel Swish",
-  "ادفع نقداً بعد الحلاقة (في الصالون)": "Numerario post tonsuram (in salone)",
+  "الدفع بعد الحلاقة": "Solutio post tonsuram",
   "التالي": "Proximus",
   "الحجوزات والمواعيد": "Reservationes et tempora",
   "انضم لقائمة الانتظار": "Indici exspectationis adhaere",
@@ -10038,7 +10039,7 @@ var BB_I18N = {
   "اختر التاريخ والساعة والفرع والحلاق، وسنبحث لك عن موعد مناسب.": "तारीख, समय, शाखा और नाई चुनें, हम उपयुक्त समय खोज देंगे।",
   "اختر الموعد": "समय चुनें",
   "ادفع الآن بالبطاقة أو Swish": "अभी कार्ड या Swish से भुगतान करें",
-  "ادفع نقداً بعد الحلاقة (في الصالون)": "कटिंग के बाद नकद भुगतान (सैलून में)",
+  "الدفع بعد الحلاقة": "कटिंग के बाद भुगतान",
   "التالي": "आगे",
   "الحجوزات والمواعيد": "बुकिंग और समय",
   "انضم لقائمة الانتظار": "प्रतीक्षा सूची में जुड़ें",
@@ -10290,6 +10291,15 @@ var BB_I18N = {
   var S={get user(){return true}};
   // الترجمة: النص الأصلي عربي، ويُستبدل بالإنجليزي عند اختيار English فقط
   function _tx(s){var d=(typeof BB_I18N!=='undefined')&&BB_I18N[(document.documentElement.lang||'ar').slice(0,2)];return (d&&d[s])||s}
+  // ترجمة كل النصوص المعروضة (ما لم يمرّ على _tx) حسب لغة التطبيق
+  function localizeDom(root){
+    var l=(document.documentElement.lang||'ar').slice(0,2);
+    var d=(typeof BB_I18N!=='undefined')&&BB_I18N[l];
+    if(!d||!root)return;
+    var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),n;
+    while((n=w.nextNode())){var k=n.nodeValue.trim();if(k&&d[k]!==undefined)n.nodeValue=n.nodeValue.replace(k,d[k])}
+    root.querySelectorAll('[placeholder]').forEach(function(e){var k=e.getAttribute('placeholder');if(d[k])e.setAttribute('placeholder',d[k])});
+  }
   function fl(ar,en){var l=(document.documentElement.lang||'ar').slice(0,2);return (l==='en'&&en)?en:ar}
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function myNick(){return (typeof myNickVal!=='undefined'&&myNickVal)||''}
@@ -10550,7 +10560,7 @@ var BB_I18N = {
   var ov=null;
   function open(html){
     if(!ov){ov=document.createElement('div');ov.id='bbOv';document.body.appendChild(ov)}
-    ov.innerHTML=html; ov.classList.add('on'); ov.classList.remove('nrMode'); ov.scrollTop=0; paint();
+    ov.innerHTML=html; localizeDom(ov); ov.classList.add('on'); ov.classList.remove('nrMode'); ov.scrollTop=0; paint();
     on('[data-close]',back);
     on('[data-back-step]',back);
     on('[data-home]',function(){leave()});
@@ -10791,7 +10801,7 @@ var BB_I18N = {
     var payPay=po.pay_after!==false;
     var prLbl='display:block;padding:8px 0;cursor:pointer';
     var prOpts=payPay
-      ?'<label style="'+prLbl+'"><input type="radio" name="bbTm" value="after" checked> '+fl(_tx('ادفع نقداً بعد الحلاقة (في الصالون)'),'Pay cash after the haircut (at the salon)')+'</label>'
+      ?'<label style="'+prLbl+'"><input type="radio" name="bbTm" value="after" checked> '+fl(_tx('الدفع بعد الحلاقة'),'Pay after the haircut')+'</label>'
         +'<label style="'+prLbl+'"><input type="radio" name="bbTm" value="now"> '+fl(_tx('ادفع الآن بالبطاقة أو Swish'),'Pay now by card or Swish')+'</label>'
       :'<label style="'+prLbl+'"><input type="radio" name="bbTm" value="now" checked> '+fl(_tx('ادفع الآن بالبطاقة أو Swish'),'Pay now by card or Swish')+'</label>';
     var payBlock='<div class="bb-sum"><div style="display:block"><span>'+fl(_tx('طريقة الدفع'),'Payment')+'</span></div>'+prOpts
@@ -14626,6 +14636,21 @@ async function caMedia(video) {
   }
 }
 
+// ترتيب المشاركين: مربعات متناسقة، عمود واحد لشخصين، ثم شبكة تتوسّط الصف الأخير عند الأعداد الفردية
+function caLayout() {
+  const grid = document.getElementById('caGrid');
+  if (!grid) return;
+  const tiles = Array.from(grid.querySelectorAll('.ca-tile'));
+  if (grid.closest('.bc-mode')) { tiles.forEach((t) => { t.style.width = ''; t.style.height = ''; }); return; }
+  const n = tiles.length;
+  if (!n) return;
+  const cols = n <= 2 ? 1 : (n <= 4 ? 2 : 3);
+  const rows = Math.ceil(n / cols);
+  const gap = 8;
+  const size = Math.max(0, Math.floor(Math.min((grid.clientWidth - gap * (cols - 1)) / cols, (grid.clientHeight - gap * (rows - 1)) / rows)));
+  tiles.forEach((t) => { t.style.width = size + 'px'; t.style.height = size + 'px'; });
+}
+
 function caTile(id, stream, mine) {
   if (!caCall) return;
   const grid = document.getElementById('caGrid');
@@ -14651,6 +14676,7 @@ function caTile(id, stream, mine) {
   }
   if (v.play) v.play().catch(() => {});
   grid.dataset.n = String(Object.keys(caCall.tiles).length);
+  caLayout();
 }
 
 // مستوى صوت الطرف الآخر: عادي، ثم أعلى مرتين، ثم أعلى أربع مرات (عبر تضخيم الصوت في المتصفح)
@@ -14761,6 +14787,7 @@ function caDrop(n) {
   if (tile) tile.remove();
   delete caCall.tiles[n];
   document.getElementById('caGrid').dataset.n = String(Object.keys(caCall.tiles).length);
+  caLayout();
   if (caBc) {
     caBc.vid.delete(n);
     caBc.spk.delete(n);
@@ -14893,7 +14920,7 @@ async function caStart(room, title, video, to = '*') {
     const st = await caMedia(video);
     const v = st.getVideoTracks().length > 0;
     caBegin(room, title, v, st);
-    caSend(room, to, 'ring', { title, video: v });
+    caSend(room, to, 'ring', { title, video: v, nick: caNickOf() });
   } catch (e) {
     window.alert(t('call.noMic'));
   }
@@ -15020,7 +15047,7 @@ function caRing() {
 
 function caShowInc(m) {
   caInc = { room: m.room, from: m.from, title: (m.data && m.data.title) || '', video: !!(m.data && m.data.video), speak: !!(m.data && m.data.speak), meet: !!(m.data && m.data.meet) };
-  document.getElementById('caIncName').textContent = caInc.title;
+  document.getElementById('caIncName').textContent = (m.data && m.data.nick) || caInc.title || '';
   caInc.live = m.kind === 'live';
   document.getElementById('caIncKind').textContent = caInc.live ? t('live.incoming') : t(caInc.video ? 'call.incomingVideo' : 'call.incomingVoice');
   document.getElementById('callInc').hidden = false;
@@ -15370,6 +15397,7 @@ function setMeetOptions({ getMembers, isMeetMember }) {
 
 function initCall({ music, getRoom, getFriends = () => [], isFriend = () => false, getNick = () => '' }) {
   caNickOf = getNick;
+  window.addEventListener('resize', caLayout);
   const bi = document.getElementById('bcInput');
   if (bi) bi.addEventListener('submit', (e) => { e.preventDefault(); const inp = document.getElementById('bcText'); bcSend(inp.value); inp.value = ''; });
   const bl = document.getElementById('bcLike');
@@ -20913,7 +20941,11 @@ const SB_URL = 'https://mecdderydilajzzoqali.supabase.co';
 const SB_KEY = 'sb_publishable_VdHobwIJXQy6Yhb74CW0uQ_XoeiHopD';
 const sbClient = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 // إذا كانت الجلسة محفوظة من قبل يدخل المستخدم مباشرة
-sbClient.auth.getSession().then(({ data }) => { if (data && data.session) { showHome(); feedServer.load(); } });
+// شاشة الدخول تبقى مخفية حتى نعرف هل يوجد حساب محفوظ، فلا تظهر للحظة ثم تختفي عند التحديث
+sbClient.auth.getSession().then(({ data }) => {
+  if (data && data.session) { showHome(); feedServer.load(); }
+  else { auth.hidden = false; }
+}).catch(() => { auth.hidden = false; });
 
 // نشر المنشور وتحميل الحائط من الخادم (نص + صورة/فيديو + إعجاب + تعليقات وردود)
 // الجداول والدوال نفسها المستخدمة في المشروع القديم
@@ -22377,6 +22409,10 @@ function endIntro() {
 
 // الترتيب: الشعار يظهر ويتنفس، ثم يكبر، ثم ينفجر بالبتلات، ثم تظهر نافذة الدخول
 function runIntro() {
+  // الترحيب يُعرض مرة واحدة في كل تبويب، فإعادة التحديث تكمل من حيث توقفت دون أن تبدو كخروج ودخول
+  let seen = false;
+  try { seen = sessionStorage.getItem('cc_intro_seen') === '1'; sessionStorage.setItem('cc_intro_seen', '1'); } catch (e) {}
+  if (seen) { endIntro(); return; }
   const logo = document.getElementById('introLogo');
   const title = document.getElementById('introTitle');
   cloneRose(logo);
