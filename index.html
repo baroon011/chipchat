@@ -3112,6 +3112,8 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .ca-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ca-btn.off { background: #fff; color: #0b0118; }
 .ca-btn.end { background: #f43f5e; }
+.ca-wait { border: 0; border-radius: 999px; padding: 12px 18px; font: inherit; font-weight: 700; color: #0b0118; background: #fbbf24; cursor: pointer; }
+.ca-wait[hidden] { display: none !important; }
 
 .ca-inc {
   position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; box-sizing: border-box;
@@ -3178,6 +3180,12 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .bc-mode .bc-rail:not([hidden]) { display: flex; position: absolute; left: 12px; bottom: calc(var(--bc-bottom) + 8px); z-index: 5; flex-direction: column-reverse; gap: 14px; align-items: center; }
 /* المالك: أزرار المشاهدين (إعجاب، تعليق، هدية) مخفية، ويبقى: مشاركة، تبديل الكاميرا، المسابقات */
 .bc-mode.bc-owner #bcLike, .bc-mode.bc-owner #bcCmt, .bc-mode.bc-owner #bcGift { display: none !important; }
+/* البث: لا زر الميكروفون الجانبي ولا المنصة ولا الطلب، والصف السفلي: كتم يساراً، إنهاء وسطاً، مكبر صوت يميناً */
+.bc-rail #caFloor { width: 48px; height: 48px; background: rgba(255, 255, 255, .16); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.bc-rail #caReq { width: 48px; height: 48px; background: rgba(255, 255, 255, .16); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+/* المالك: العمود الجانبي أعلى الصف السفلي بقليل، وإضافة الأشخاص في أعلاه */
+.bc-mode.bc-owner .bc-rail:not([hidden]) { bottom: 112px; }
+.bc-rail #caAdd { width: 48px; height: 48px; background: rgba(255, 255, 255, .16); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .bc-rail .ca-flip { position: static; transform: none; width: 48px; height: 48px; z-index: auto; background: rgba(255, 255, 255, .16); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .bc-mode .bc-chat:not([hidden]) { display: block; position: absolute; left: 72px; right: 12px; top: 50%; bottom: calc(var(--bc-bottom) + 64px); z-index: 5; overflow-y: auto; background: transparent; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%); mask-image: linear-gradient(to bottom, transparent, #000 30%); scrollbar-width: none; }
 .bc-mode .bc-input:not([hidden]) { display: flex; position: absolute; left: 12px; right: 12px; bottom: var(--bc-bottom); z-index: 6; gap: 8px; align-items: center; }
@@ -3187,6 +3195,9 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .bc-send { width: 44px; height: 44px; font-size: 18px; }
 .bc-msg { margin-bottom: 6px; font-size: 15px; line-height: 1.5; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; word-break: break-word; }
 .bc-msg b { color: #f0abfc; margin-inline-end: 4px; }
+.bc-msg { transition: opacity .8s ease; }
+.bc-msg.bc-fade { opacity: 0; }
+.bc-chat.bc-review .bc-msg { opacity: 1 !important; }
 .bc-heart { position: absolute; font-size: 28px; text-shadow: 0 0 12px rgba(255, 61, 242, .85); animation: bcFloat 1.6s ease-out forwards; }
 @keyframes bcFloat {
   0% { transform: translate(0, 0) scale(.5); opacity: 1; }
@@ -4093,6 +4104,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
         <small id="caIncKind"></small>
         <div class="ca-row">
           <button class="ca-yes" id="caAccept" type="button" data-i18n="call.accept"></button>
+          <button class="ca-wait" id="caWait" type="button" hidden>انتظار</button>
           <button class="ca-no" id="caDecline" type="button" data-i18n="call.decline"></button>
         </div>
       </div>
@@ -14987,7 +14999,7 @@ function caAddPerson() {
   if (!bcRoom && !meet && !String(caCall.room).startsWith('pm:')) return;
   if (!bcRoom && Object.keys(caCall.pcs).length >= (meet ? CA_MEET_MAX - 1 : 3)) { window.alert(t('call.maxParts')); return; }
   const pool = meet ? caOpts.getMembers() : caOpts.getFriends();
-  const list = pool.filter((f) => f.id !== CA_ID && (bcRoom || !caCall.pcs[f.id]));
+  const list = pool.filter((f) => f.id !== CA_ID && (bcRoom ? (!caChanState(f.id) && !caBc.spk.has(f.id)) : !caCall.pcs[f.id]));
   if (!list.length) { window.alert(t(meet ? 'call.noMembersToAdd' : 'call.noFriendsToAdd')); return; }
   // قائمة الاختيار داخل شاشة المكالمة نفسها (شاشة المكالمة أعلى من النوافذ الأخرى)
   const ov = document.createElement('div');
@@ -15006,7 +15018,11 @@ function caAddPerson() {
     b.addEventListener('click', () => {
       ov.remove();
       if (!caCall) return;
-      if (bcRoom) { caSend(caCall.room, f.id, 'live', { title: caCall.title, video: true, chan: caBc.chan }); window.alert(t('call.inviteSent')); return; }
+      if (bcRoom) {
+        // البث: دعوة الصديق للكلام بالمايك، فيرد بقبول أو انتظار أو رفض
+        if (!caChanInvite(f.id, !!caCall.video)) window.alert(t('call.maxParts'));
+        return;
+      }
       caSend(caCall.room, f.id, 'ring', { title: caCall.title, video: !!caCall.video, add: true, meet: meet || undefined, chan: meet ? caCall.room.slice(3).split('.')[0] : undefined });
       window.alert(t('call.inviteSent'));
     });
@@ -15154,6 +15170,8 @@ function caShowInc(m) {
   document.getElementById('caIncName').textContent = (m.data && m.data.nick) || caInc.title || '';
   caInc.live = m.kind === 'live';
   document.getElementById('caIncKind').textContent = caInc.live ? t('live.incoming') : t(caInc.video ? 'call.incomingVideo' : 'call.incomingVoice');
+  const wb = document.getElementById('caWait');
+  if (wb) wb.hidden = !(caInc.speak && String(caInc.room).startsWith('cb:'));
   document.getElementById('callInc').hidden = false;
   if (caMusic) caMusic.duck(true);
   if (!caInc.live) {
@@ -15163,11 +15181,34 @@ function caShowInc(m) {
   caRingTo = setTimeout(caIncEnd, CA_RING_MS);
 }
 
+// زر "انتظار" للدعوة للكلام في البث: يمدّ المهلة 45 ثانية، ويبقى القبول متاحاً
+let caWaitTo = null;
+function caWait() {
+  const i = caInc;
+  if (!i || !i.speak || i.waiting) return;
+  i.waiting = true;
+  clearInterval(caRingIv);
+  caRingIv = null;
+  clearTimeout(caRingTo);
+  caRingTo = null;
+  caSend(i.room, i.from, 'wait', {});
+  document.getElementById('caIncKind').textContent = 'انتظار... ينتهي خلال 45 ثانية';
+  document.getElementById('caWait').hidden = true;
+  caWaitTo = setTimeout(() => {
+    caSend(i.room, i.from, 'decline', {});
+    caIncEnd();
+  }, CB_PEND_MS);
+}
+
 function caIncEnd() {
   clearInterval(caRingIv);
   clearTimeout(caRingTo);
+  clearTimeout(caWaitTo);
   caRingIv = null;
   caRingTo = null;
+  caWaitTo = null;
+  const wb = document.getElementById('caWait');
+  if (wb) wb.hidden = true;
   document.getElementById('callInc').hidden = true;
   caInc = null;
   if (caMusic) caMusic.duck(false);
@@ -15197,6 +15238,14 @@ function caOnMsg(m) {
     if (caInc && caInc.room === m.room) caIncEnd();
     // صاحب البث أنهى البث: نغادر المشاهدة
     if (caCall && caCall.room === m.room && caFrom === m.from) caTeardown();
+    return;
+  }
+  // طرد من صاحب البث: أغادر البث فوراً
+  if (k === 'kick') {
+    if (caCall && caCall.room === m.room && caFrom === m.from) {
+      caTeardown();
+      window.alert('أخرجك صاحب البث من البث');
+    }
     return;
   }
   if (caBc && caBc.room === m.room) caBcOnMsg(k, m);
@@ -15282,18 +15331,31 @@ async function caChanGoLive(chanId, title, memberIds) {
 function caChanInvite(uid, video) {
   if (!caBc || !caCall) return false;
   if (video && caChanSeats().vid >= CB_VMAX) return false;
+  if (caSpeakSeats() >= CB_SMAX - 1) return false;
   const t0 = Date.now();
   caBc.pend[uid] = { video: !!video, t: t0 };
   caSend(caBc.room, uid, 'ring', { title: caCall.title, video: !!video, speak: true });
   caBcNotify();
+  caPendTimer(uid, t0);
+  return true;
+}
+
+// انتهاء مهلة الانتظار (45 ثانية) دون رد: تُلغى الدعوة المعلّقة
+function caPendTimer(uid, t0) {
   setTimeout(() => {
     const p = caBc && caBc.pend[uid];
     if (p && p.t === t0) {
       delete caBc.pend[uid];
+      bcrNote(caNameOf(uid) + ' ' + 'لم يرد على الدعوة');
       caBcNotify();
     }
   }, CB_PEND_MS);
-  return true;
+}
+
+function caNameOf(id) {
+  const list = (caOpts && caOpts.getFriends) ? caOpts.getFriends() : [];
+  const f = list.find((x) => x.id === id);
+  return f ? f.name : '';
 }
 
 // رسائل البث الواردة للمالك: قبول الدعوة (hello مع الفيديو)، أو رفض، أو مغادرة
@@ -15305,13 +15367,22 @@ function caBcOnMsg(k, m) {
     if (m.data && m.data.video) caBc.vid.add(m.from);
     if (m.data && m.data.speak) {
       caBc.mic.add(m.from);
-      if (wasPending) caBc.spk.add(m.from);
+      if (wasPending) { caBc.spk.add(m.from); bcrNote(caNameOf(m.from) + ' ' + 'انضم إلى البث'); }
       caSend(caBc.room, m.from, 'mute', { on: !caBc.spk.has(m.from) });
     } else if (caBc.muted) {
       caSend(caBc.room, m.from, 'mute', { on: true });
     }
     caBcNotify();
+  } else if (k === 'wait') {
+    // المدعو طلب مهلة: تُمدّ مهلة الـ45 ثانية من لحظة الانتظار
+    const p = caBc.pend[m.from];
+    if (p) {
+      p.t = Date.now();
+      caPendTimer(m.from, p.t);
+      bcrNote(caNameOf(m.from) + ' ' + 'ينتظر قليلاً قبل الرد');
+    }
   } else if (k === 'decline') {
+    if (caBc.pend[m.from]) bcrNote(caNameOf(m.from) + ' ' + 'رفض الدعوة');
     delete caBc.pend[m.from];
     caBcNotify();
   } else if (k === 'leave') {
@@ -15387,11 +15458,11 @@ function caSpeakSeats() {
   if (!caBc) return 0;
   return new Set([...caBc.spk, ...Object.keys(caBc.pend)]).size;
 }
-// المدير يسمح لشخص بالكلام، ولا يتجاوز الحد
+// المدير يسمح لشخص بالكلام، ولا يتجاوز الحد (المالك نفسه يحسب واحداً من الأربعة)
 function caStageAdd(uid) {
   if (!caBc || !caCall || uid === CA_ID) return;
   if (caBc.spk.has(uid) || caBc.pend[uid]) return;
-  if (caSpeakSeats() >= CB_SMAX) return;
+  if (caSpeakSeats() >= CB_SMAX - 1) return;
   caBc.reqs.delete(uid);
   if (caBc.mic.has(uid)) {
     // متصل بمايكه أصلاً: يُفتح له مباشرة
@@ -15402,6 +15473,19 @@ function caStageAdd(uid) {
     // مستمع بلا مايك: يُدعى للكلام أولاً، ويُفتح مايكه عند قبوله
     caChanInvite(uid, false);
   }
+}
+// المدير يطرد شخصاً من البث: يُغلق اتصاله، ويُبلَّغ بالطرد
+function caKick(uid) {
+  if (!caBc || !caCall || uid === CA_ID) return;
+  caSend(caBc.room, uid, 'kick', {});
+  caBc.spk.delete(uid);
+  caBc.mic.delete(uid);
+  caBc.vid.delete(uid);
+  caBc.reqs.delete(uid);
+  delete caBc.pend[uid];
+  caDrop(uid);
+  bcrNote(caNameOf(uid) + ' ' + 'أُخرج من البث');
+  caBcNotify();
 }
 // المدير ينزل شخصاً بعد الشكر: يُكتم ويبقى مستمعاً
 function caStageRemove(uid) {
@@ -15423,8 +15507,9 @@ function caMuteAll() {
 function caFloorRender() {
   if (!caFloorPanel || !caBc) return;
   const { list, seats } = caFloorPanel;
-  const full = caSpeakSeats() >= CB_SMAX;
-  seats.textContent = caSpeakSeats() + ' / ' + CB_SMAX;
+  // المالك يحسب واحداً من الأربعة، فيتسع المكان للآخرين 3 فقط
+  const full = caSpeakSeats() >= CB_SMAX - 1;
+  seats.textContent = (caSpeakSeats() + 1) + ' / ' + CB_SMAX;
   list.textContent = '';
   const people = (caOpts.getMembers() || []).filter((m) => m.id !== CA_ID);
   people.sort((a, b) => (caBc.reqs.has(a.id) ? 0 : 1) - (caBc.reqs.has(b.id) ? 0 : 1));
@@ -15455,6 +15540,10 @@ function caFloorRender() {
       act = btnEl(t('call.stageAdd'), () => caStageAdd(m.id), full);
     }
     line.append(name, st, act);
+    // الطرد: يخرج الشخص من البث كله (متصلاً كان بالمايك أو بالمشاهدة)
+    if (caBc.spk.has(m.id) || caBc.mic.has(m.id) || caBc.vid.has(m.id) || (caCall.pcs && caCall.pcs[m.id])) {
+      line.append(btnEl('طرد', () => caKick(m.id)));
+    }
     list.append(line);
   }
 }
@@ -15538,6 +15627,16 @@ function initCall({ music, getRoom, getFriends = () => [], isFriend = () => fals
   if (fb) fb.addEventListener('click', caFloorOpen);
   const rb = document.getElementById('caReq');
   if (rb) rb.addEventListener('click', caReqToggle);
+  const wt = document.getElementById('caWait');
+  if (wt) wt.addEventListener('click', caWait);
+  // مراجعة التعليقات: عند التمرير اليدوي تبقى كل التعليقات ظاهرة، وتعود للوضع المباشر بعد 12 ثانية من دون تمرير
+  const bxEl = document.getElementById('bcChat');
+  let bcRevTimer = 0;
+  if (bxEl) ['wheel', 'touchstart', 'pointerdown'].forEach((ev) => bxEl.addEventListener(ev, () => {
+    bxEl.classList.add('bc-review');
+    clearTimeout(bcRevTimer);
+    bcRevTimer = setTimeout(() => { bxEl.classList.remove('bc-review'); bxEl.scrollTop = bxEl.scrollHeight; }, 12000);
+  }, { passive: true }));
   caMusic = music;
   caGetRoom = getRoom;
   caOpts = { getFriends, isFriend };
@@ -15651,13 +15750,31 @@ function paintBcMode() {
   const bi = document.getElementById('bcInput');
   if (bi) bi.hidden = true;
   // المالك: زر إضافة الأشخاص في صف الأزرار السفلي، وزر تبديل الكاميرا في العمود الجانبي
+  // المالك: العمود الجانبي (مشاركة، تبديل الكاميرا، إضافة أشخاص) والصف السفلي (كتم، إنهاء، مكبر الصوت)
   const add = document.getElementById('caAdd');
-  if (add && on) add.hidden = !owner;
   const cam = document.getElementById('caCam');
   const rail = document.getElementById('bcRail');
-  if (cam && rail) {
-    if (owner) rail.insertBefore(cam, document.getElementById('bcCmt'));
-    else if (cam.parentElement !== scr) scr.insertBefore(cam, scr.querySelector('.ca-ctl'));
+  const ctl = scr.querySelector('.ca-ctl');
+  const cmt = document.getElementById('bcCmt');
+  const race = document.getElementById('bcRaceBtn');
+  const req = document.getElementById('caReq');
+  const gift = document.getElementById('bcGift');
+  const floor = document.getElementById('caFloor');
+  if (owner && cam && add && rail && cmt && race && floor) {
+    // من الأسفل للأعلى: مشاركة، تدوير الكاميرا، المسابقات، منصة البث (كتم/إنزال/طرد)، إضافة أشخاص
+    rail.insertBefore(cam, cmt);
+    rail.insertBefore(race, cmt);
+    rail.insertBefore(floor, cmt);
+    rail.insertBefore(add, cmt);
+    add.hidden = false;
+  } else {
+    if (cam && cam.parentElement !== scr && ctl) scr.insertBefore(cam, ctl);
+    if (floor && ctl && floor.parentElement !== ctl) ctl.append(floor);
+    if (add && ctl && add.parentElement !== ctl) ctl.append(add);
+    if (add && on) add.hidden = true;
+    // المشاهد المكتوم: زر "أطلب الكلام" في العمود الجانبي
+    if (req && rail && gift && on && !owner) rail.insertBefore(req, gift);
+    else if (req && ctl && req.parentElement !== ctl) ctl.append(req);
   }
   if (on && !bcState) bcOpen(caCall.room);
   if (!on && bcState) bcClose();
@@ -15722,6 +15839,8 @@ function bcClose() {
   bcState = null;
 }
 
+const BC_FADE_MS = 6000;
+
 function bcAddMsg(m) {
   if (!bcState || !m) return;
   if (m.id) { if (bcState.seen.has(m.id)) return; bcState.seen.add(m.id); }
@@ -15734,6 +15853,9 @@ function bcAddMsg(m) {
   b.textContent = (m.nick || '—') + ': ';
   row.append(b, document.createTextNode(String(m.text || '')));
   box.append(row);
+  // التعليق يظهر ثم يتلاشى، ويبقى في السجل ويظهر عند التمرير لمراجعته
+  setTimeout(() => row.classList.add('bc-fade'), BC_FADE_MS);
+  while (box.childElementCount > 200) box.firstElementChild.remove();
   if (near) box.scrollTop = box.scrollHeight;
 }
 
