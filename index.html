@@ -3592,6 +3592,11 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 @keyframes chanLivePulse { 50% { box-shadow: 0 6px 26px rgba(255, 59, 59, .65); } }
 
 /* شريط الأزرار السريعة */
+/* رأس القناة: الصورة فوق الاسم في المنتصف، وزر البث المباشر بجانبهما */
+.chan-view .chan-head { align-items: center; gap: 8px; }
+.chan-view .chan-head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.chan-view .chan-av { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, var(--pink), var(--purple)); color: #fff; font-weight: 800; font-size: 22px; box-shadow: var(--glow-pink); }
+.chan-view .chan-head h2 { margin: 4px 0 0; }
 /* شريط القناة = شريط الصفحة الشخصية: قابل للتمرير الأفقي، بلا لاصق داخل شاشة القناة */
 .chan-view .chan-bar {
   position: static;
@@ -4203,13 +4208,14 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
     <!-- لوحة النشر -->
     <!-- قناة المؤسسات: شريط علوي قابل للتمرير وحقل كتابة سفلي -->
     <section class="st-view inst-view chan-view" id="chanView" hidden>
-      <header class="inst-head">
-        <button class="inst-icon" id="chanBack" type="button" data-i18n-aria="settings.back"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <header class="inst-head chan-head">
+        <button class="chan-live-btn" id="chanLiveBtn" type="button" hidden></button>
         <div class="chan-head-text">
+          <span class="chan-av" id="chanAv" aria-hidden="true"></span>
           <h2 id="chanViewTitle"></h2>
           <small id="chanViewRole"></small>
         </div>
-        <button class="chan-live-btn" id="chanLiveBtn" type="button" hidden></button>
+        <button class="inst-icon" id="chanBack" type="button" hidden data-i18n-aria="settings.back"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       </header>
       <div class="chan-live-bar" id="chanInvBar" hidden>
         <button class="chan-live-btn" id="chanInvBtn" type="button"></button>
@@ -21033,6 +21039,8 @@ document.addEventListener('langchange', updateSoundLabel);
 // الشريط العلوي: الإعدادات، والرئيسية بتفتح الملف الشخصي
 // أزرار الشريط العلوي: الصفحة الشخصية وقناة النجوم تستخدمان الشريط نفسه ونفس الإجراءات
 function topAction(key) {
+  // أي زر من الشريط يخرج من القناة أولاً، فتظهر الصفحة المطلوبة بدل أن تبقى القناة فوقها
+  if (chanView && !chanView.hidden) { chanChat.close(); chanView.classList.remove('open'); chanView.hidden = true; }
   if (key === 'settings') appSettings.open();
   if (key === 'myCode') appSettings.openSheet(t('topbar.myCode'), buildMyCode());
   if (key === 'home') goHome();
@@ -21800,7 +21808,7 @@ async function loadChanAnn() {
   const role = ['owner', 'manager'].includes(d.role) ? d.role : 'member';
   chanViewRole.textContent = t('chan.youAre') + ' ' + t('chan.role.' + role);
   // الدردشة للمالك والمدير والأعضاء. الإعلانات (زر النشر) للمالك والمدير فقط
-  const canChat = ['owner', 'manager', 'member'].includes(role) && currentChan.kind === 'stars';
+  const canChat = ['owner', 'manager', 'member'].includes(role) && currentChan.type === 'stars';
   chanCompose.hidden = !canChat;
   chanPostBtn.hidden = !d.can_post;
   if (canChat) chanChat.open(currentChan);
@@ -21950,7 +21958,12 @@ function openChanView(c) {
   if (!termsAccepted()) return showTerms(() => openChanView(c));
   currentChan = c;
   document.getElementById('chanViewTitle').textContent = c.name;
-  starTitle(c).then((title) => { if (currentChan === c) document.getElementById('chanViewTitle').textContent = title; });
+  document.getElementById('chanAv').textContent = String(c.name || '').trim().charAt(0);
+  starTitle(c).then((title) => {
+    if (currentChan !== c) return;
+    document.getElementById('chanViewTitle').textContent = title;
+    document.getElementById('chanAv').textContent = String(title || '').trim().charAt(0);
+  });
   chanSay('');
   chanView.hidden = false;
   requestAnimationFrame(() => chanView.classList.add('open'));
@@ -22069,8 +22082,6 @@ function renderChanBar() {
   old.replaceWith(bar);
   renderTopBar(bar, { onAction: topAction });
   applyTranslations(bar);
-  // زر البث المباشر في قناة النجوم يكون أول الشريط
-  if (chanLiveBtn) bar.prepend(chanLiveBtn);
 }
 function openBarCustomize() {
   const sel = new Set(chanBarLayout);
