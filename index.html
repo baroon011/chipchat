@@ -3175,8 +3175,11 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .bc-mode:not(.bc-owner) .ca-ctl, .bc-mode:not(.bc-owner) .ca-flip { display: none; }
 .bc-mode .ca-ctl { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: transparent; }
 .bc-mode .bc-fx { display: block; position: absolute; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
-.bc-mode .bc-rail:not([hidden]) { display: flex; position: absolute; right: 12px; bottom: calc(var(--bc-bottom) + 8px); z-index: 5; flex-direction: column-reverse; gap: 14px; align-items: center; }
-.bc-mode .bc-chat:not([hidden]) { display: block; position: absolute; left: 12px; right: 72px; top: 50%; bottom: calc(var(--bc-bottom) + 64px); z-index: 5; overflow-y: auto; background: transparent; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%); mask-image: linear-gradient(to bottom, transparent, #000 30%); scrollbar-width: none; }
+.bc-mode .bc-rail:not([hidden]) { display: flex; position: absolute; left: 12px; bottom: calc(var(--bc-bottom) + 8px); z-index: 5; flex-direction: column-reverse; gap: 14px; align-items: center; }
+/* المالك: أزرار المشاهدين (إعجاب، تعليق، هدية) مخفية، ويبقى: مشاركة، تبديل الكاميرا، المسابقات */
+.bc-mode.bc-owner #bcLike, .bc-mode.bc-owner #bcCmt, .bc-mode.bc-owner #bcGift { display: none !important; }
+.bc-rail .ca-flip { position: static; transform: none; width: 48px; height: 48px; z-index: auto; background: rgba(255, 255, 255, .16); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.bc-mode .bc-chat:not([hidden]) { display: block; position: absolute; left: 72px; right: 12px; top: 50%; bottom: calc(var(--bc-bottom) + 64px); z-index: 5; overflow-y: auto; background: transparent; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%); mask-image: linear-gradient(to bottom, transparent, #000 30%); scrollbar-width: none; }
 .bc-mode .bc-input:not([hidden]) { display: flex; position: absolute; left: 12px; right: 12px; bottom: var(--bc-bottom); z-index: 6; gap: 8px; align-items: center; }
 .bc-input input { flex: 1; min-width: 0; height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: rgba(0, 0, 0, .35); color: #fff; font: inherit; }
 .bc-btn { position: relative; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; font-size: 22px; color: #fff; background: rgba(255, 255, 255, .16); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
@@ -4061,8 +4064,8 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
       <div class="bc-race" id="bcRace" hidden></div>
       <div class="bc-rail" id="bcRail" hidden>
         <button class="bc-btn" id="bcLike" type="button" data-i18n-aria="bc.like">❤<span id="bcLikeN">0</span></button>
-        <button class="bc-btn" id="bcCmt" type="button" data-i18n-aria="bc.comment">💬</button>
         <button class="bc-btn" id="bcShare" type="button" data-i18n-aria="bc.share">↗</button>
+        <button class="bc-btn" id="bcCmt" type="button" data-i18n-aria="bc.comment">💬</button>
         <button class="bc-btn" id="bcRaceBtn" type="button" data-i18n-aria="bc.raceBtn" hidden>⚔</button>
         <button class="bc-btn" id="bcGift" type="button" data-i18n-aria="bc.gift">🎁</button>
       </div>
@@ -14979,10 +14982,12 @@ function caDecline() {
 function caAddPerson() {
   if (!caCall) return;
   const meet = String(caCall.room).startsWith('im:');
-  if (!meet && !String(caCall.room).startsWith('pm:')) return;
-  if (Object.keys(caCall.pcs).length >= (meet ? CA_MEET_MAX - 1 : 3)) { window.alert(t('call.maxParts')); return; }
+  // البث: المالك يدعو أصدقاءه إلى البث نفسه (دعوة "live" كما عند بدء البث)
+  const bcRoom = String(caCall.room).startsWith('cb:') && !!caBc;
+  if (!bcRoom && !meet && !String(caCall.room).startsWith('pm:')) return;
+  if (!bcRoom && Object.keys(caCall.pcs).length >= (meet ? CA_MEET_MAX - 1 : 3)) { window.alert(t('call.maxParts')); return; }
   const pool = meet ? caOpts.getMembers() : caOpts.getFriends();
-  const list = pool.filter((f) => f.id !== CA_ID && !caCall.pcs[f.id]);
+  const list = pool.filter((f) => f.id !== CA_ID && (bcRoom || !caCall.pcs[f.id]));
   if (!list.length) { window.alert(t(meet ? 'call.noMembersToAdd' : 'call.noFriendsToAdd')); return; }
   // قائمة الاختيار داخل شاشة المكالمة نفسها (شاشة المكالمة أعلى من النوافذ الأخرى)
   const ov = document.createElement('div');
@@ -15001,6 +15006,7 @@ function caAddPerson() {
     b.addEventListener('click', () => {
       ov.remove();
       if (!caCall) return;
+      if (bcRoom) { caSend(caCall.room, f.id, 'live', { title: caCall.title, video: true, chan: caBc.chan }); window.alert(t('call.inviteSent')); return; }
       caSend(caCall.room, f.id, 'ring', { title: caCall.title, video: !!caCall.video, add: true, meet: meet || undefined, chan: meet ? caCall.room.slice(3).split('.')[0] : undefined });
       window.alert(t('call.inviteSent'));
     });
@@ -15497,11 +15503,23 @@ function initCall({ music, getRoom, getFriends = () => [], isFriend = () => fals
   caNickOf = getNick;
   window.addEventListener('resize', caLayout);
   const bi = document.getElementById('bcInput');
-  if (bi) bi.addEventListener('submit', (e) => { e.preventDefault(); const inp = document.getElementById('bcText'); bcSend(inp.value); inp.value = ''; });
+  if (bi) bi.addEventListener('submit', (e) => { e.preventDefault(); const inp = document.getElementById('bcText'); bcSend(inp.value); bcCmtHide(true); });
+  const bt = document.getElementById('bcText');
+  if (bt) {
+    bt.addEventListener('input', bcCmtArm);
+    // بعد الخروج من المربع: يبقى إن كُتب فيه شيء، ويختفي إن كان فارغاً (بما فيه الكتابة الصوتية التي لم تُكتب)
+    bt.addEventListener('blur', () => setTimeout(() => bcCmtHide(false), 200));
+  }
   const bl = document.getElementById('bcLike');
   if (bl) bl.addEventListener('click', (e) => { e.stopPropagation(); bcLike(e.clientX, e.clientY); });
   const bc = document.getElementById('bcCmt');
-  if (bc) bc.addEventListener('click', () => { const inp = document.getElementById('bcText'); if (inp) inp.focus(); });
+  if (bc) bc.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const box = document.getElementById('bcInput');
+    if (box) box.hidden = false;
+    if (bt) bt.focus();
+    bcCmtArm();
+  });
   const bs = document.getElementById('bcShare');
   if (bs) bs.addEventListener('click', () => { if (navigator.share && caCall) navigator.share({ title: caCall.title || '', url: location.href }).catch(() => {}); });
   const scr = document.getElementById('callScreen');
@@ -15607,6 +15625,7 @@ async function caChanScreenLive(chanId, title, memberIds) {
   const room = 'cb:' + chanId;
   caBegin(room, title, true, stream);
   caBc = newBc(room, chanId);
+  paintBcMode();
   memberIds.forEach((id) => {
     if (id !== CA_ID) caSend(room, id, 'live', { title, video: true, chan: chanId });
   });
@@ -15624,11 +15643,41 @@ function paintBcMode() {
   const scr = document.getElementById('callScreen');
   if (!scr) return;
   const on = !!(caCall && String(caCall.room).startsWith('cb:'));
+  const owner = on && !!caBc;
   scr.classList.toggle('bc-mode', on);
-  scr.classList.toggle('bc-owner', on && !!caBc);
-  ['bcRail', 'bcChat', 'bcInput'].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = !on; });
+  scr.classList.toggle('bc-owner', owner);
+  ['bcRail', 'bcChat'].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = !on; });
+  // مربع التعليق مخفي دائماً، ويظهر فقط عند الضغط على زر التعليق (للمشاهدين، لا للمالك)
+  const bi = document.getElementById('bcInput');
+  if (bi) bi.hidden = true;
+  // المالك: زر إضافة الأشخاص في صف الأزرار السفلي، وزر تبديل الكاميرا في العمود الجانبي
+  const add = document.getElementById('caAdd');
+  if (add && on) add.hidden = !owner;
+  const cam = document.getElementById('caCam');
+  const rail = document.getElementById('bcRail');
+  if (cam && rail) {
+    if (owner) rail.insertBefore(cam, document.getElementById('bcCmt'));
+    else if (cam.parentElement !== scr) scr.insertBefore(cam, scr.querySelector('.ca-ctl'));
+  }
   if (on && !bcState) bcOpen(caCall.room);
   if (!on && bcState) bcClose();
+}
+
+// مربع التعليق للمشاهدين: يظهر بالضغط على 💬، ويختفي تلقائياً إذا بقي فارغاً
+let bcIdleTimer = 0;
+function bcCmtHide(force) {
+  const bi = document.getElementById('bcInput');
+  const inp = document.getElementById('bcText');
+  if (!bi || !inp) return;
+  if (!force && inp.value.trim()) return;
+  clearTimeout(bcIdleTimer);
+  bi.hidden = true;
+  inp.value = '';
+  inp.blur();
+}
+function bcCmtArm() {
+  clearTimeout(bcIdleTimer);
+  bcIdleTimer = setTimeout(() => bcCmtHide(false), 8000);
 }
 
 function bcOpen(room) {
