@@ -20425,6 +20425,49 @@ const chanList = document.getElementById('chanList');
 const chanEmpty = document.getElementById('chanEmpty');
 const myChannels = []; // قنوات المؤسسات تأتي من الخادم عبر ccInstRows
 let commercialChans = []; // القنوات التجارية التي يملكها المستخدم، من الخادم
+// تفاصيل القناة التجارية من بيانات الخادم
+function commercialDetails(c) {
+  const wrap = document.createElement('div');
+  const exp = c.expires_at ? new Date(c.expires_at) : null;
+  const live = Boolean(exp && exp > new Date());
+  const rows = [
+    ['النوع', c.kind === 'commercial' ? 'تجارية' : 'غير تجارية'],
+    ['الاشتراك', live ? 'فعّال حتى ' + exp.toLocaleDateString('ar') : 'منتهٍ'],
+    ['الحد الأقصى للموظفين', c.max_staff ? String(c.max_staff) : 'بلا حد'],
+    ['الحد الأقصى لدقائق المكالمات', c.max_call_minutes ? String(c.max_call_minutes) : 'بلا حد'],
+  ];
+  rows.forEach(([k, v]) => {
+    const p = document.createElement('p');
+    p.className = 'app-note';
+    p.textContent = k + ': ' + v;
+    wrap.append(p);
+  });
+  const note = document.createElement('p');
+  note.className = 'app-note';
+  note.textContent = 'إدارة الموظفين والمكالمات تُفتح في الخطوة القادمة.';
+  wrap.append(note);
+  // حذف القناة نهائياً من الخادم، ويعود الرمز بالمدة المتبقية ليبقى صالحاً
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'st-btn';
+  del.textContent = 'حذف القناة نهائياً';
+  del.addEventListener('click', async () => {
+    if (!window.confirm('حذف القناة نهائياً؟ لا يمكن التراجع. الرمز يبقى صالحاً للمدة المتبقية.')) return;
+    del.disabled = true;
+    const { data, error } = await sbClient.rpc('commercial_channel_delete', { p_channel: c.channel_id });
+    if (error) {
+      del.disabled = false;
+      note.textContent = 'تعذّر الحذف: ' + error.message;
+      return;
+    }
+    note.textContent = data && data.returned_code
+      ? 'تم حذف القناة. الرمز ' + data.returned_code + ' ما زال صالحاً لمدة ' + data.days_back + ' يوم'
+      : 'تم حذف القناة.';
+    loadCommercial();
+  });
+  wrap.append(del);
+  return wrap;
+}
 // جلب القنوات التجارية من الخادم ثم عرضها
 async function loadCommercial() {
   try {
@@ -20442,6 +20485,7 @@ function renderChans() {
     const exp = c.expires_at ? new Date(c.expires_at) : null;
     const live = Boolean(exp && exp > new Date());
     row.textContent = c.name + ' · ' + (live ? 'حتى ' + exp.toLocaleDateString('ar') : 'منتهية');
+    row.addEventListener('click', () => { closeChansPage(); appSettings.openSheet(c.name, commercialDetails(c)); });
     return row;
   });
   chanList.replaceChildren(...barberRows, ...instRows, ...commRows, ...myChannels.map((c) => {
