@@ -11426,6 +11426,7 @@ function nrShow(h){
       +'<button class="it" data-nrpage type="button"><span>🌐 '+esc(fl(_tx('الصفحة الرسمية للقناة'),'Official channel page'))+'</span></button>'
       +'<button class="it" data-nrpin type="button"><span>'+(pinned?'📌 '+esc(fl(_tx('إلغاء التثبيت'),'Unpin')):'📍 '+esc(fl(_tx('تثبيت القناة'),'Pin channel')))+'</span></button>'
       +(own?'<button class="it" data-nradm type="button" style="grid-column:1/-1;background:#6d3fd1;color:#fff;border-color:#6d3fd1"><span>⚙ '+esc(fl(_tx('إدارة الروضة'),'Nursery admin'))+'</span></button>':'')
+      +(own?'<button class="it" data-nrdel type="button" style="grid-column:1/-1;background:#7f1d1d;color:#fff;border-color:#7f1d1d"><span>🗑 '+esc(fl(_tx('حذف الروضة من هذا الجهاز'),'Delete nursery from this device'))+'</span></button>':'')
       +(own&&c.code?'<div class="nrCode"><small>'+esc(fl(_tx('كود الدعوة'),'Invite code'))+'</small><div class="nrCodeRow"><b dir="ltr">'+esc(c.code)+'</b><button class="it" data-nrcopy type="button"><span>📋 '+esc(fl(_tx('نسخ'),'Copy'))+'</span></button></div></div>':'')
       +'</div>';
   }
@@ -11451,6 +11452,17 @@ function nrBindBar(id){
     var on=nrTogglePin(id);toast(on?'📌 '+fl(_tx('تم تثبيت القناة'),'Channel pinned'):fl(_tx('أُلغي التثبيت'),'Unpinned'));
     b.querySelector('span').textContent=on?'📌 '+fl(_tx('إلغاء التثبيت'),'Unpin'):'📍 '+fl(_tx('تثبيت القناة'),'Pin channel')};
   if(b=q('[data-nrcopy]'))b.onclick=function(){var code=chans()[id].code;try{navigator.clipboard.writeText(code)}catch(e){}toast(fl(_tx('تم نسخ الكود'),'Code copied'))};
+  if(b=q('[data-nrdel]'))b.onclick=function(){
+    if(!window.confirm(fl(_tx('حذف هذه الروضة من هذا الجهاز؟'),'Delete this nursery from this device?')))return;
+    try{
+      var all=JSON.parse(localStorage.getItem('bbChans')||'{}');delete all[id];localStorage.setItem('bbChans',JSON.stringify(all));
+      var pins=JSON.parse(localStorage.getItem('cc_nr_pins')||'[]').filter(function(x){return x!==id});localStorage.setItem('cc_nr_pins',JSON.stringify(pins));
+      var P=JSON.parse(localStorage.getItem('cc_nr_pos')||'{}');delete P[id];localStorage.setItem('cc_nr_pos',JSON.stringify(P));
+    }catch(e){}
+    renderNrPins();
+    toast(fl(_tx('تم حذف الروضة'),'Nursery deleted'));
+    if(window.ccBBClose)window.ccBBClose();
+  };
 }
 async function nrOpenOfficial(id){
   /* الزر يفتح الصفحة الشخصية لصاحب الحساب الذي يملك الروضة (كما هي للجميع) */
