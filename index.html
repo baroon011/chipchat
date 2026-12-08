@@ -2786,6 +2786,26 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
   opacity: 0.9;
 }
 
+/* أزرار قائمة البث (بدء البث، المسابقات، إنشاء مسابقة): كبسولات واضحة */
+.chan-sheet-btn {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #ff2bd6, #7c3aed);
+  color: #fff;
+  font: 800 16px var(--font);
+  box-shadow: 0 8px 20px rgba(124, 58, 237, 0.25);
+  cursor: pointer;
+  text-align: center;
+}
+.chan-sheet-btn-alt { background: linear-gradient(90deg, #0ea5e9, #6366f1); box-shadow: 0 8px 20px rgba(14, 165, 233, 0.25); }
+
+/* زر إنشاء مسابقة داخل لوحة البث: عرض كامل وواضح */
+.chan-inv-contest { display: block; width: 100%; margin: 12px 0 6px; padding: 12px 16px; text-align: center; }
+
 /* المنشورات والتعليقات: نفس شكل التطبيق القديم، بألوان الثيم الحالي */
 .feed-view { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 24px; }
 .feed-list { display: flex; flex-direction: column; gap: 10px; }
@@ -4443,6 +4463,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
         <div class="chan-inv-card">
           <div class="chan-inv-head"><b data-i18n="chan.live.title"></b><small id="chanInvSeats"></small></div>
           <div id="chanInvList"></div>
+          <button class="chan-live-btn chan-live-btn-alt chan-inv-contest" id="chanInvContestBtn" type="button"></button>
           <button class="chan-del" id="chanInvClose" type="button" data-i18n="chan.live.close"></button>
         </div>
       </div>
@@ -22990,6 +23011,8 @@ const chanLiveBtn = document.getElementById('chanLiveBtn');
 const chanInvBar = document.getElementById('chanInvBar');
 const chanInvBtn = document.getElementById('chanInvBtn');
 const chanNewContestBtn = document.getElementById('chanNewContestBtn');
+const chanInvContestBtn = document.getElementById('chanInvContestBtn');
+chanInvContestBtn.addEventListener('click', () => { openBcContests(currentChan.id, true); });
 chanNewContestBtn.addEventListener('click', () => {
   if (!caChanOn(currentChan.id)) { chanSay(t('chan.live.needLive')); return; }
   openBcContests(currentChan.id, true);
@@ -23008,6 +23031,7 @@ function paintChanLive() {
   chanInvBar.hidden = !on;
   chanInvBtn.textContent = t('chan.live.invite');
   chanNewContestBtn.textContent = '＋ ' + t('bc.createContest');
+  chanInvContestBtn.textContent = '＋ ' + t('bc.createContest');
 }
 function paintChanInv() {
   const seats = caChanSeats();
@@ -23058,19 +23082,20 @@ chanLiveBtn.addEventListener('click', () => {
   const on = caChanOn(currentChan.id);
   const liveB = document.createElement('button');
   liveB.type = 'button';
-  liveB.className = 'cc-gift-item';
+  liveB.className = 'cc-gift-item chan-sheet-btn';
   liveB.textContent = on ? t('chan.live.stop') : t('chan.live.start');
   liveB.addEventListener('click', () => { appSettings.close(); chanLiveToggle(); });
   const contestB = document.createElement('button');
   contestB.type = 'button';
-  contestB.className = 'cc-gift-item';
+  contestB.className = 'cc-gift-item chan-sheet-btn';
   contestB.textContent = t('bc.contests');
-  contestB.addEventListener('click', () => {
-    appSettings.close();
-    if (!caChanOn(currentChan.id)) { chanSay(t('chan.live.needLive')); return; }
-    openBcContests(currentChan.id, true);
-  });
-  wrap.append(liveB, contestB);
+  contestB.addEventListener('click', () => { appSettings.close(); openBcContests(currentChan.id, true); });
+  const createB = document.createElement('button');
+  createB.type = 'button';
+  createB.className = 'cc-gift-item chan-sheet-btn chan-sheet-btn-alt';
+  createB.textContent = '＋ ' + t('bc.createContest');
+  createB.addEventListener('click', () => { appSettings.close(); openBcContests(currentChan.id, true); });
+  wrap.append(liveB, contestB, createB);
   appSettings.openSheet(t('chan.live.title'), wrap);
 });
 async function chanLiveToggle() {
