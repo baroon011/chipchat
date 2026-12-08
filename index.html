@@ -2932,6 +2932,16 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .mb-time { font-size: 10px; color: var(--muted); white-space: nowrap; }
 .mb-title:empty { display: none; }
 
+/* فقاعة ما يستمع إليه الصديق أسفل صورته: صغيرة وهادئة */
+.listen-wrap { position: relative; flex: none; display: inline-flex; margin-bottom: 9px; }
+.listen-bub {
+  position: absolute; bottom: -9px; inset-inline-start: 50%; transform: translateX(-50%);
+  max-width: 116px; padding: 1px 7px; border-radius: 999px;
+  background: var(--card, #fff); color: var(--purple); border: 1px solid rgba(123, 44, 255, .25);
+  font-size: 10px; font-weight: 700; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 2px 6px rgba(123, 44, 255, .12); pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) { .mb-wave.idle i { animation: none; } }
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
@@ -6761,16 +6771,22 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onRep
         badge.textContent = String(c.unread);
         meta.append(badge);
       }
-      if (container === friendsList && listenLine) {
-        const line = listenLine(c.id);
-        if (line) {
-          const l = document.createElement('span');
-          l.className = 'dm-preview dm-listen';
-          l.textContent = line;
-          body.append(l);
-        }
+      // فقاعة صغيرة أسفل الصورة تعرض ما يستمع إليه الصديق (من الأصدقاء المقبولين فقط)
+      const av = avatarEl(c.name, c.avatar);
+      const l = container === friendsList && listenLine ? listenLine(c.id) : null;
+      if (l) {
+        const wrap = document.createElement('span');
+        wrap.className = 'listen-wrap';
+        wrap.append(av);
+        const b = document.createElement('span');
+        b.className = 'listen-bub';
+        b.textContent = '♪ ' + l.t;
+        b.title = l.t + (l.a ? ' – ' + l.a : '');
+        wrap.append(b);
+        row.append(wrap, body, meta);
+      } else {
+        row.append(av, body, meta);
       }
-      row.append(avatarEl(c.name, c.avatar), body, meta);
       row.addEventListener('click', () => onPick(c));
       container.append(row);
     });
@@ -12548,6 +12564,7 @@ let localCur = -1;
 let localPlaying = false; // ضغط المستخدم على التشغيل
 let localHeld = false; // موقوف مؤقتاً بسبب مكالمة أو فيديو، ويعود تلقائياً
 const LOCAL_DB = 'chipchat-music';
+const TAG_VERSION = 2; // إصدار قراءة الوسوم: يُعاد قراءة الأغاني القديمة إذا اختلف
 const LISTEN_KEY = 'cc.listenShare'; // مشاركة ما أستمع إليه مع الأصدقاء: اختيارية ومُطفأة افتراضياً
 function listenShareOn() {
   try { return localStorage.getItem(LISTEN_KEY) === '1'; } catch (e) { return false; }
@@ -13031,11 +13048,22 @@ function localTx(mode, make) {
 }
 
 // وسوم ID3 لملفات MP3: العنوان والفنان، من بداية الملف (ID3v2) أو نهايته (ID3v1). بلا رفع ولا مكتبات
-const ID3_ENC = { 0: 'iso-8859-1', 1: 'utf-16', 2: 'utf-16be', 3: 'utf-8' };
+// كثير من الملفات تعلن ترميزاً لا يطابق محتواها، فنجرّب UTF-8 أولاً (تُرفض النصوص غير الصالحة)
+function id3Decode(body, enc) {
+  const strictUtf8 = (() => { try { return new TextDecoder('utf-8', { fatal: true }).decode(body); } catch (e) { return null; } })();
+  if (enc === 1 || enc === 2) {
+    if (body.length >= 2 && body[0] === 0xff && body[1] === 0xfe) return new TextDecoder('utf-16le').decode(body.subarray(2));
+    if (body.length >= 2 && body[0] === 0xfe && body[1] === 0xff) return new TextDecoder('utf-16be').decode(body.subarray(2));
+    if (enc === 2) return new TextDecoder('utf-16be').decode(body);
+    return strictUtf8 !== null ? strictUtf8 : new TextDecoder('utf-16le').decode(body);
+  }
+  if (strictUtf8 !== null) return strictUtf8;
+  return new TextDecoder('iso-8859-1').decode(body);
+}
 function id3Text(bytes) {
   if (!bytes.length) return '';
   try {
-    return new TextDecoder(ID3_ENC[bytes[0]] || 'utf-8').decode(bytes.subarray(1)).replace(/\u0000/g, '').trim();
+    return id3Decode(bytes.subarray(1), bytes[0]).replace(/\u0000/g, '').trim();
   } catch (e) { return ''; }
 }
 function id3Syncsafe(b, i) {
@@ -13068,7 +13096,7 @@ async function readId3(file) {
       if (file.size >= 128) {
         const tail = new Uint8Array(await file.slice(file.size - 128).arrayBuffer());
         if (tail[0] === 0x54 && tail[1] === 0x41 && tail[2] === 0x47) { // "TAG"
-          const txt = (a, b) => new TextDecoder('iso-8859-1').decode(tail.subarray(a, b)).replace(/\u0000/g, '').trim();
+          const txt = (a, b) => id3Decode(tail.subarray(a, b), 0).replace(/\u0000/g, '').trim();
           if (!out.title) out.title = txt(3, 33);
           if (!out.artist) out.artist = txt(33, 63);
         }
@@ -13082,15 +13110,16 @@ async function localLoad() {
   try {
     const rows = await localTx('readonly', (st) => st.getAll());
     rows.sort((a, b) => a.added - b.added);
-    localTracks.splice(0, localTracks.length, ...rows.map((r) => ({ id: r.id, name: r.name, artist: r.artist, size: r.size, blob: r.blob, added: r.added, url: '' })));
+    localTracks.splice(0, localTracks.length, ...rows.map((r) => ({ id: r.id, name: r.name, artist: r.artist, size: r.size, blob: r.blob, added: r.added, tagv: r.tagv, url: '' })));
   } catch (e) { /* بلا تخزين محلي تبقى القائمة فارغة */ }
   // الأغاني القديمة (قبل قراءة الوسوم) تُقرأ مرة واحدة وتُحفظ
   for (const tr of localTracks) {
-    if (tr.artist !== undefined) continue;
+    if (tr.tagv === TAG_VERSION) continue;
     const meta = await readId3(tr.blob);
     tr.artist = meta.artist || '';
     if (meta.title) tr.name = meta.title;
-    try { await localTx('readwrite', (st) => st.put({ id: tr.id, name: tr.name, artist: tr.artist, size: tr.size, blob: tr.blob, added: tr.added || 0 })); } catch (e) { /* يبقى بالاسم الحالي */ }
+    tr.tagv = TAG_VERSION;
+    try { await localTx('readwrite', (st) => st.put({ id: tr.id, name: tr.name, artist: tr.artist, size: tr.size, blob: tr.blob, added: tr.added || 0, tagv: TAG_VERSION })); } catch (e) { /* يبقى بالاسم الحالي */ }
   }
   musicPaint();
 }
@@ -13101,9 +13130,9 @@ async function localAdd(file) {
   const name = meta.title || file.name.replace(/\.[^.]+$/, '');
   const artist = meta.artist || '';
   try {
-    await localTx('readwrite', (st) => st.put({ id, name, artist, size: file.size, blob: file, added: Date.now() }));
+    await localTx('readwrite', (st) => st.put({ id, name, artist, size: file.size, blob: file, added: Date.now(), tagv: TAG_VERSION }));
   } catch (e) { return false; }
-  localTracks.push({ id, name, artist, size: file.size, blob: file, added: Date.now(), url: '' });
+  localTracks.push({ id, name, artist, size: file.size, blob: file, added: Date.now(), tagv: TAG_VERSION, url: '' });
   musicPaint();
   return true;
 }
@@ -24370,6 +24399,62 @@ function startMusicRealtime() {
     .subscribe();
 }
 
+// ===== ما يستمع إليه: جدول listening على الخادم، يقرؤه الأصدقاء المقبولون فقط (سياسات الخادم) =====
+const listenMap = new Map(); // معرّف المستخدم -> { t, a, at }
+const LISTEN_STALE_MS = 6 * 60 * 1000; // ما لم يُحدَّث خلال 6 دقائق يُعد منتهياً
+function listenOf(id) {
+  const v = listenMap.get(id);
+  if (!v || !v.t || Date.now() - v.at > LISTEN_STALE_MS) return null;
+  return { t: v.t, a: v.a || '' };
+}
+let listenKey = '';
+let listenDebounce = null;
+async function listenPublish() {
+  try {
+    const { data: { user } } = await sbClient.auth.getUser();
+    if (!user) return;
+    const np = nowPlaying();
+    await sbClient.from('listening').upsert({
+      user_id: user.id,
+      title: np ? np.t.slice(0, 200) : null,
+      artist: np ? np.a.slice(0, 200) : null,
+      updated_at: new Date().toISOString(),
+    });
+  } catch (e) { /* بلا اتصال: يُعاد النشر عند التغيير أو التحديث الدوري */ }
+}
+// يُنشر فقط عند تغيّر الأغنية أو توقفها، ويتحدث دورياً أثناء التشغيل
+document.addEventListener('musicchange', () => {
+  const np = nowPlaying();
+  const key = np ? np.t + '|' + np.a : '';
+  if (key === listenKey) return;
+  listenKey = key;
+  clearTimeout(listenDebounce);
+  listenDebounce = setTimeout(listenPublish, 300);
+});
+setInterval(() => { if (nowPlaying()) listenPublish(); }, 2 * 60 * 1000);
+setInterval(() => { if (dm.getFriends) dm.setFriends(dm.getFriends()); }, 60 * 1000);
+async function listenLoad(ids) {
+  if (!ids.length) return;
+  try {
+    const r = await sbClient.from('listening').select('user_id,title,artist,updated_at').in('user_id', ids);
+    ((r && r.data) || []).forEach((x) => listenMap.set(x.user_id, { t: x.title, a: x.artist, at: Date.parse(x.updated_at) }));
+    dm.setFriends(dm.getFriends());
+  } catch (e) { /* بلا اتصال */ }
+}
+let listenSubscribed = false;
+function listenSubscribe() {
+  if (listenSubscribed) return;
+  listenSubscribed = true;
+  sbClient.channel('listening-feed')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'listening' }, (p) => {
+      const row = p.new || {};
+      if (!row.user_id) return;
+      listenMap.set(row.user_id, { t: row.title, a: row.artist, at: Date.parse(row.updated_at) });
+      dm.setFriends(dm.getFriends());
+    })
+    .subscribe();
+}
+
 // ===== الأصدقاء من جدول friendships (المقبولون) =====
 async function loadFriendsServer() {
   try {
@@ -24379,6 +24464,8 @@ async function loadFriendsServer() {
     if (r.error || !r.data) return;
     const ids = r.data.map((x) => (x.from_id === user.id ? x.to_id : x.from_id));
     dmLiveSubscribe(ids);
+    listenLoad(ids);
+    listenSubscribe();
     const names = {};
     if (ids.length) {
       const p = await sbClient.from('profiles').select('id,nick').in('id', ids);
@@ -24659,19 +24746,10 @@ function presPaintAll() {
   presWatch.forEach((v, el) => { if (el.isConnected) paintWatch(el, v.id, v.av); else presWatch.delete(el); });
 }
 // ينشر حالتي الحالية عبر قناة الحضور، فتظهر عند الجميع فوراً
-// الحالة + ما أستمع إليه (إن كانت المشاركة مفعّلة): هذا كله يُرسل على قناة الحضور
+// قناة الحضور للحالة فقط (متصل/مشغول/غير متوفر) ويراها كل المستخدمين
 function presPayload() {
-  const np = nowPlaying();
-  return np ? { at: Date.now(), status: presMineStored(), listen: np } : { at: Date.now(), status: presMineStored() };
+  return { at: Date.now(), status: presMineStored() };
 }
-let presListenKey = '';
-document.addEventListener('musicchange', () => {
-  const np = nowPlaying();
-  const key = np ? np.t + '|' + np.a : '';
-  if (key === presListenKey) return;
-  presListenKey = key;
-  presPublishMine();
-});
 async function presPublishMine() {
   if (!presCh) return;
   try { await presCh.track(presPayload()); } catch (e) {}
@@ -24701,19 +24779,12 @@ function startPresence() {
       onlineIds.clear();
       Object.keys(presState).forEach((k) => onlineIds.add(k));
       presPaintAll();
-      if (dm.getFriends) dm.setFriends(dm.getFriends());
     });
     ch.subscribe(async (st) => { if (st === 'SUBSCRIBED') await ch.track(presPayload()); });
     document.addEventListener('statuschange', presPublishMine);
   }).catch(() => {});
 }
 // حالة مستخدم: من قناة الحضور مباشرة. غير موجود فيها = غير متصل
-// ما يستمع إليه صديق الآن (من قناة الحضور)، أو null
-function presListenOf(id) {
-  const metas = presState[id];
-  if (!metas || !metas.length) return null;
-  return metas[metas.length - 1].listen || null;
-}
 function presStatusOf(id) {
   const metas = presState[id];
   if (!metas || !metas.length) return 'off';
@@ -24731,11 +24802,7 @@ async function paintWatch(el, id, av) {
   paintPresence(av, s);
 }
 // نافذة المحادثة: الحالة تحت الاسم ونقطة على الصورة، وتتحدث مع تغيّر الحضور
-dm.setListenLine((id) => {
-  const l = presListenOf(id);
-  if (!l) return '';
-  return t('friends.listening') + ': ' + l.t + (l.a ? ' – ' + l.a : '');
-});
+dm.setListenLine((id) => listenOf(id));
 dm.setPresence(async (id, el, av) => {
   presWatch.set(el, { id, av });
   await paintWatch(el, id, av);
