@@ -6117,7 +6117,14 @@ function mountRewards({ rpc, t, getAdToken = null }) {
   };
 
   // الرصيد يتابع المحفظة دائماً
-  onCoins((n) => { bal.textContent = '🪙 ' + n; });
+  // الرصيد يعرض الكسور (من الخادم) مع الجزء الصحيح من المحفظة
+let lastBal = null;
+let fracC = 0;
+const showBal = () => {
+  if (lastBal == null) return;
+  bal.textContent = '🪙 ' + (fracC ? (lastBal + fracC / 100).toFixed(2) : String(lastBal));
+};
+onCoins((n) => { lastBal = n; showBal(); });
 
   // ----- تحديث الحالة من الخادم -----
   let state = null;
@@ -6126,7 +6133,9 @@ function mountRewards({ rpc, t, getAdToken = null }) {
       const r = await rpc('coin_rewards_me');
       if (!r || r.error || !r.data) return;
       state = r.data;
+      fracC = +r.data.frac || 0;
       if (r.data.balance != null) setCoins(r.data.balance);
+      showBal();
       paint();
     } catch (e) { /* بلا اتصال: تبقى الحالة السابقة */ }
   }
@@ -6183,7 +6192,9 @@ function mountRewards({ rpc, t, getAdToken = null }) {
       const angle = 360 * 5 + (360 - (idx * SEG + SEG / 2));
       wheel.style.transform = `rotate(${angle}deg)`;
       await new Promise((res) => setTimeout(res, 3200));
+      fracC = +r.data.frac || 0;
       if (r.data.balance != null) setCoins(r.data.balance);
+      showBal();
       say(t('rewards.won').replace('{n}', fmt(r.data.prize_centi)));
     } catch (e) {
       say(spinErrText(e, t), true);
