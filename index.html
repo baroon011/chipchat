@@ -21758,6 +21758,7 @@ function commercialDetails(c) {
   go.textContent = t('chan.openStore');
   go.addEventListener('click', () => {
     appSettings.close();
+    closeChansPage(); // صفحة القنوات تغطي صفحة القناة، فنغلقها أولاً
     openChanView({ id: c.channel_id, name: c.name, kind: 'commercial', expires_at: c.expires_at, max_staff: c.max_staff, max_call_minutes: c.max_call_minutes });
   });
   wrap.append(go);
