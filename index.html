@@ -6200,10 +6200,9 @@ function mountRewards({ rpc, t, getAdToken = null }) {
 // يعرض إعلاناً من إعلانات التطبيق الفعّالة (ad_items) لمدة قصيرة، ثم يطلب من الخادم رمزاً لمرة واحدة.
 // الخادم لا يمنح الرمز إلا إذا وُجد إعلان فعّال، وبحد 3 رموز في اليوم.
 // ملاحظة: إغلاق الإعلان يتم في الواجهة. الحد اليومي على الخادم هو الضمان، ولا يتحقق من الإعلان فعلياً إلا بعد ربط شبكة الإعلانات.
-async function watchAdForSpin({ from, rpc, t, seconds = 5 }) {
-  const r = await from('ad_items').select('ad,until').gt('until', new Date().toISOString()).limit(20);
-  if (r && r.error) throw new Error('ads_read_failed');
-  const ads = ((r && r.data) || []).map((x) => x.ad).filter(Boolean);
+async function watchAdForSpin({ getAds, rpc, t, seconds = 5 }) {
+  // نفس الإعلانات المفعّلة التي تظهر في فقاعات التطبيق (إعدادات الإدارة)
+  const ads = (typeof getAds === 'function' ? getAds() : []).filter(Boolean);
   if (!ads.length) throw new Error('no_ads');
   const ad = ads[Math.floor(Math.random() * ads.length)];
   await showRewardAd(ad, seconds, t);
@@ -22000,7 +21999,7 @@ function openRoom(id) {
 }
 
 // الدردشة العامة: الإرسال الحقيقي هيتربط بالـ Supabase
-const chat = initChat({ rewardsRpc: (name, args) => sbClient.rpc(name, args || {}), getAdToken: () => watchAdForSpin({ from: (tb) => sbClient.from(tb), rpc: (n, a) => sbClient.rpc(n, a || {}), t }), selfName: () => myNickVal, selfStyle: () => (pubMyId ? pubStyleCache.get(pubMyId) || null : null), onSend: (text) => publicSend(text), onSendMedia: (f) => publicSendMedia(f), onAuthor: (person) => dm.openPersonMenu(person, { canModerate: isAdmin }) });
+const chat = initChat({ rewardsRpc: (name, args) => sbClient.rpc(name, args || {}), getAdToken: () => watchAdForSpin({ getAds: () => adsItems().filter((a) => a && a.on), rpc: (n, a) => sbClient.rpc(n, a || {}), t }), selfName: () => myNickVal, selfStyle: () => (pubMyId ? pubStyleCache.get(pubMyId) || null : null), onSend: (text) => publicSend(text), onSendMedia: (f) => publicSendMedia(f), onAuthor: (person) => dm.openPersonMenu(person, { canModerate: isAdmin }) });
 
 // الإدارة تُحدَّد من السيرفر عبر is_staff() (نفس الدالة التي تحمي سياسات الموسيقى).
 // وضع المطوّر (DEV_FORCE_ADMIN) يُضبط من البناء فقط، ويكون false في النسخة المنشورة.
