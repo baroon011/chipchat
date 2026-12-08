@@ -387,6 +387,23 @@ body {
 .pw-eye.on { opacity: 1; }
 .pw-eye svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
+/* رابط «نسيت كلمة المرور؟» تحت حقل كلمة المرور: واضح وبلون التطبيق */
+.auth-link {
+  display: block;
+  margin: -6px 0 14px;
+  margin-inline-end: auto;
+  padding: 6px 4px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--pink);
+  font: 700 14px var(--font);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.auth-link:active { opacity: 0.7; }
+
 /* الشاشة الرئيسية والشريط السفلي */
 /* الشاشة الرئيسية ثابتة داخل الشاشة: الذي يتحرك هو المحتوى فقط، والشريطان يبقيان في مكانهما */
 .home {
@@ -2694,6 +2711,47 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .rw-ad-media { width: 100%; min-height: 60px; display: grid; place-items: center; font-size: 40px; }
 .rw-ad-media img, .rw-ad-media video { max-width: 100%; max-height: 180px; border-radius: 12px; }
 
+/* شريط الأصدقاء الذين يستمعون الآن: أفقي يُمرَّر بالإصبع */
+.dm-listen {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 6px 4px 12px;
+  scrollbar-width: none;
+}
+.dm-listen::-webkit-scrollbar { display: none; }
+.dm-listen-card {
+  flex: 0 0 auto;
+  width: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.dm-listen-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+}
+.dm-listen-track {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
 /* المنشورات والتعليقات: نفس شكل التطبيق القديم، بألوان الثيم الحالي */
 .feed-view { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 24px; }
 .feed-list { display: flex; flex-direction: column; gap: 10px; }
@@ -4449,6 +4507,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
           <h2 data-i18n="dm.title"></h2>
         </header>
         <div class="st-body">
+          <div class="dm-listen" id="dmListen" hidden></div>
           <div class="dm-list" id="dmList"></div>
           <p class="chat-empty" id="dmEmpty" data-i18n="dm.empty"></p>
         </div>
@@ -7146,6 +7205,30 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onRep
   function renderFriends() {
     renderRows(friendsList, friends, (c) => openChat(c));
     friendsEmpty.hidden = friends.length > 0;
+    renderListenStrip();
+  }
+
+  // شريط أفقي في أعلى الرسائل: الأصدقاء الذين يستمعون الآن (من المقبولين فقط)
+  const listenStrip = $('dmListen');
+  function renderListenStrip() {
+    if (!listenStrip) return;
+    const live = friends.map((f) => ({ f, l: listenLine ? listenLine(f.id) : null })).filter((x) => x.l);
+    listenStrip.replaceChildren(...live.map(({ f, l }) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'dm-listen-card';
+      const nm = document.createElement('span');
+      nm.className = 'dm-listen-name';
+      nm.textContent = f.name || '';
+      const tr = document.createElement('span');
+      tr.className = 'dm-listen-track';
+      tr.textContent = '♪ ' + l.t;
+      tr.title = l.t + (l.a ? ' – ' + l.a : '');
+      card.append(avatarEl(f.name, f.avatar), nm, tr);
+      card.addEventListener('click', () => openChat(f));
+      return card;
+    }));
+    listenStrip.hidden = live.length === 0;
   }
 
   // ----- قائمة البريد (الوارد) -----
@@ -21512,6 +21595,8 @@ function renderAuthForm(kind) {
   const label = kind === 'signup' ? t('auth.createAccount') : (kind === 'reset' ? t('auth.resetSave') : t('auth.submit'));
   authFormEl.innerHTML = (parts[kind] || parts.members).join('')
     + `<button class="btn-primary" type="submit"><span>${label}</span></button>`;
+  // كل إعادة بناء تُنشئ حقولاً جديدة، فنضيف زر إظهار كلمة المرور لها بعد انتهاء تحميل الوحدة
+  Promise.resolve().then(addPwEyes);
 }
 function bindAuthTabs() {
   const tabs = document.querySelectorAll('[data-auth-tab]');
