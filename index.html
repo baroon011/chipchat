@@ -21759,7 +21759,8 @@ function commercialDetails(c) {
   go.addEventListener('click', () => {
     appSettings.close();
     closeChansPage(); // صفحة القنوات تغطي صفحة القناة، فنغلقها أولاً
-    openChanView({ id: c.channel_id, name: c.name, kind: 'commercial', expires_at: c.expires_at, max_staff: c.max_staff, max_call_minutes: c.max_call_minutes });
+    // chan_ann_list يبحث بمعرّف القناة نفسه (c.id) كما في صف القائمة؛ c.channel_id معرّف سجل آخر
+    openChanView({ ...c, id: c.id, name: c.name, kind: 'commercial' });
   });
   wrap.append(go);
   const note = document.createElement('p');
