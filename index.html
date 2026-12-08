@@ -21757,10 +21757,10 @@ function commercialDetails(c) {
   go.className = 'st-btn';
   go.textContent = t('chan.openStore');
   go.addEventListener('click', () => {
-    appSettings.close();
-    closeChansPage(); // صفحة القنوات تغطي صفحة القناة، فنغلقها أولاً
-    // معرّف القناة التجارية هو channel_id (وهو نفسه صف chans الذي تبحث عنه chan_ann_list)
+    // نفتح صفحة القناة أولاً ثم نغلق الشاشات التي تغطيها حتى تظهر مباشرة
     openChanView({ id: c.channel_id, name: c.name, kind: 'commercial', expires_at: c.expires_at, max_staff: c.max_staff, max_call_minutes: c.max_call_minutes });
+    closeChansPage();
+    appSettings.close();
   });
   wrap.append(go);
   const note = document.createElement('p');
