@@ -21759,8 +21759,8 @@ function commercialDetails(c) {
   go.addEventListener('click', () => {
     appSettings.close();
     closeChansPage(); // صفحة القنوات تغطي صفحة القناة، فنغلقها أولاً
-    // chan_ann_list يبحث بمعرّف القناة نفسه (c.id) كما في صف القائمة؛ c.channel_id معرّف سجل آخر
-    openChanView({ ...c, id: c.id, name: c.name, kind: 'commercial' });
+    // معرّف القناة التجارية هو channel_id (وهو نفسه صف chans الذي تبحث عنه chan_ann_list)
+    openChanView({ id: c.channel_id, name: c.name, kind: 'commercial', expires_at: c.expires_at, max_staff: c.max_staff, max_call_minutes: c.max_call_minutes });
   });
   wrap.append(go);
   const note = document.createElement('p');
@@ -21809,14 +21809,17 @@ function renderChans() {
     row.addEventListener('click', () => { closeChansPage(); appSettings.openSheet(c.name, commercialDetails(c)); });
     return row;
   });
-  chanList.replaceChildren(...barberRows, ...instRows, ...commRows, ...myChannels.map((c) => {
+  // القنوات التجارية تُعرض من صفها التجاري فقط، فنخفي نسختها العادية (صف chans المرآة)
+  const commIds = new Set(commercialChans.map((c) => c.channel_id));
+  const plainChans = myChannels.filter((c) => !commIds.has(c.id));
+  chanList.replaceChildren(...barberRows, ...instRows, ...commRows, ...plainChans.map((c) => {
     const row = document.createElement('div');
     row.className = 'chan-row';
     row.textContent = c.name;
     row.addEventListener('click', () => { closeChansPage(); openChanView(c); });
     return row;
   }));
-  const total = myChannels.length + barberRows.length + instRows.length + commRows.length;
+  const total = plainChans.length + barberRows.length + instRows.length + commRows.length;
   chanEmpty.hidden = total > 0;
   document.getElementById('pfNCh').textContent = String(total);
 }
