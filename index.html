@@ -2849,6 +2849,23 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
   box-shadow: 0 6px 16px rgba(255, 183, 3, 0.35);
 }
 
+/* عنوان قسم الهدايا داخل نافذة البث */
+.bc-sec-title {
+  display: block;
+  margin: 16px 0 8px;
+  font: 800 15px var(--font);
+  text-align: center;
+  opacity: 0.9;
+}
+.bc-sheet .gift-grid { grid-template-columns: repeat(4, 1fr); }
+.bc-sheet .gift-item { min-height: 92px; }
+.bc-sheet .gift-ico { height: 44px; font-size: 28px; }
+.bc-sheet .gift-ico img { width: 40px; height: 40px; }
+
+/* نقطة المكافأة غير المستلمة على أيقونة اكتشف */
+.tab.has-dot { position: relative; }
+.tab.has-dot::after { content: ''; position: absolute; top: 6px; left: calc(50% + 6px); width: 9px; height: 9px; border-radius: 50%; background: #e0245e; box-shadow: 0 0 0 2px #fff; pointer-events: none; }
+
 /* المنشورات والتعليقات: نفس شكل التطبيق القديم، بألوان الثيم الحالي */
 .feed-view { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 24px; }
 .feed-list { display: flex; flex-direction: column; gap: 10px; }
@@ -6235,7 +6252,8 @@ async function spendCoinsServer(n, kind, ref) {
   }
 }
 
-// المكافأة اليومية ودولاب الحظ: تظهر أعلى صندوق الهدايا في الدردشة العامة.
+// المكافأة اليومية ودولاب الحظ: تظهر في أعلى صفحة اكتشف.
+// onState تُستدعى بعد كل تحديث، ويستخدمها التطبيق لإظهار نقطة على أيقونة اكتشف عند وجود مكافأة لم تُستلم.
 // كل الحسابات على الخادم (coin_login_claim و coin_spin و coin_rewards_me)، والواجهة تعرض النتيجة فقط.
 // الدوران يبقى معطلاً حتى يُربط التحقق من الإعلان (getAdToken). بدونه لا يُرسل أي طلب دوران.
 
@@ -6248,7 +6266,7 @@ const SEG = 360 / PRIZES.length;
 
 const fmt = (centi) => String(centi / 100);
 
-function mountRewards({ rpc, t, getAdToken = null }) {
+function mountRewards({ rpc, t, getAdToken = null, onState = null }) {
   const el = document.createElement('section');
   el.className = 'rw-card';
 
@@ -6352,6 +6370,7 @@ onCoins((n) => { lastBal = n; showBal(); });
   function paint() {
     if (!state) return;
     const done = !!state.login_done_today;
+    if (onState) { try { onState({ pending: !done }); } catch (e) { /* الإشارة اختيارية */ } }
     const last = +state.login_day || 0;
     dayEls.forEach((d, i) => {
       d.classList.toggle('rw-done', i < last);
@@ -6386,6 +6405,7 @@ onCoins((n) => { lastBal = n; showBal(); });
 
   // ----- الدوران: يحتاج رمز إعلان متحقَّق منه -----
   let turning = false;
+  let wheelRot = 0; // الزاوية الحالية المتراكمة للدولاب
   spin.addEventListener('click', async () => {
     if (turning || spin.disabled || typeof getAdToken !== 'function') return;
     turning = true;
@@ -6397,9 +6417,12 @@ onCoins((n) => { lastBal = n; showBal(); });
       if (r && r.error) throw new Error(r.error.message || 'spin_failed');
       if (!r || !r.data) throw new Error('spin_failed');
       const idx = PRIZES.indexOf(r.data.prize_centi);
-      // يدور 5 لفات ثم يقف عند الجائزة أعلى المؤشر
-      const angle = 360 * 5 + (360 - (idx * SEG + SEG / 2));
-      wheel.style.transform = `rotate(${angle}deg)`;
+      // يدور 5 لفات كاملة من موضعه الحالي ثم يقف عند الجائزة أعلى المؤشر.
+      // الزاوية تتراكم بين الدورات: إعادة ضبطها على نفس القيمة لا تُشغّل الحركة، والتراجع لزاوية أصغر يجعل الدوران يبدو مزيفًا
+      const target = (360 - (idx * SEG + SEG / 2) + 360) % 360;
+      const delta = ((target - (wheelRot % 360)) + 360) % 360;
+      wheelRot += 360 * 5 + delta;
+      wheel.style.transform = `rotate(${wheelRot}deg)`;
       await new Promise((res) => setTimeout(res, 3200));
       fracC = +r.data.frac || 0;
       if (r.data.balance != null) setCoins(r.data.balance);
@@ -6741,7 +6764,6 @@ function openCamera({ onSend = () => {} } = {}) {
 
 
 
-
 const VOICE_LANG = { ar: 'ar-SA', en: 'en-US', sv: 'sv-SE' };
 const AUDIO_PRICE = 100;          // سعر إهداء المقطع الصوتي بالعملات
 const AUDIO_MAX_SEC = 240;        // 4 دقائق
@@ -6778,9 +6800,7 @@ function initChat({ onSend = () => {}, onSendMedia = () => {}, onAudioGift = () 
   const audioPrice = $('giftAudioPrice');
   const coinsBtn = $('giftCoinsBtn');
 
-  // بطاقة المكافأة اليومية ودولاب الحظ أعلى الصندوق (الحسابات كلها على الخادم)
-  const rewards = rewardsRpc ? mountRewards({ rpc: rewardsRpc, t, getAdToken }) : null;
-  if (rewards) giftPanel.prepend(rewards.el);
+  // المكافأة اليومية ودولاب الحظ انتقلا إلى صفحة اكتشف (rewards.js)
 
   let lastFree = 0;
   let pendingAudio = null; // { file, url, sec }
@@ -7001,7 +7021,6 @@ function initChat({ onSend = () => {}, onSendMedia = () => {}, onAudioGift = () 
     giftBtn.classList.toggle('on', open);
     giftBtn.setAttribute('aria-pressed', String(open));
     if (!open) closeBox();
-    if (open && rewards) rewards.refresh();
   });
 
   // ----- شراء عملات: الباقات داخل الصندوق نفسه -----
@@ -17255,7 +17274,7 @@ function bcrGiftOpen() {
   const st = bcState;
   if (!st) return;
   const S = bcrSheet(t('bc.gifts'));
-  const gg = bcrEl('div', 'bc-race-row');
+  const gg = bcrEl('div', 'gift-grid');
   GIFTS.forEach((g) => {
     const b = bcrEl('button', 'gift-item');
     b.style.setProperty('--gc', g.c);
@@ -17266,13 +17285,14 @@ function bcrGiftOpen() {
     b.addEventListener('click', () => bcrSendGift(g, S));
     gg.append(b);
   });
-  S.body.append(gg);
-  // قسم المطر الذهبي: عنوان واضح بدل ملاحظة صغيرة
+  // قسم المطر الذهبي أولاً، ثم الهدايا: عنوان واضح بدل ملاحظة صغيرة
   S.body.append(bcrEl('b', 'bc-rain-title', '🪙 ' + t('bc.rain')));
   const dur = bcrInput(t('bc.rainDur'), '20', 'number');
   dur.min = '10'; dur.max = '60';
   const pk = bcrEl('div', 'bc-race-row');
   S.body.append(dur, pk);
+  S.body.append(bcrEl('b', 'bc-sec-title', t('bc.gifts')));
+  S.body.append(gg);
   sbClient.from('rain_packages').select('coins,promo_pct,promo_until,enabled,sort').eq('enabled', true).order('sort').then(({ data }) => {
     const now = Date.now();
     (data || []).forEach((p) => {
@@ -17282,7 +17302,7 @@ function bcrGiftOpen() {
     });
   }, () => {});
   const more = bcrEl('div', 'bc-race-row');
-  more.append(btnEl(t('bc.contests'), () => { S.ov.remove(); bcrContestsOpen(); }));
+  more.append(btnEl(t('bc.contests'), () => { S.ov.remove(); bcrContestsOpen(st.chanId, !!caBc); }));
   if (caBc) more.append(btnEl(BCR.silent ? t('bc.unsilent') : t('bc.silent'), () => { S.ov.remove(); bcrToggleSilent(); }));
   S.body.append(more);
 }
@@ -24377,7 +24397,21 @@ const discFeat = document.createElement('div');
 discFeat.id = 'discFeat';
 // القنوات المميزة تظهر في صفحة البحث (القائمة الرئيسية للبحث) أعلى الشاشة
 document.querySelector('#discoverMenu .st-body').prepend(discFeat);
+
+// المكافأة اليومية ودولاب الحظ: أعلى صفحة اكتشف. نقطة على أيقونة اكتشف عند وجود مكافأة لم تُستلم اليوم
+const discTab = document.querySelector('.tab[data-key="discover"]');
+const rewardsCard = mountRewards({
+  rpc: (n, a) => sbClient.rpc(n, a || {}),
+  t,
+  getAdToken: () => watchAdForSpin({ getAds: () => adsItems().filter((a) => a && a.on), rpc: (n, a) => sbClient.rpc(n, a || {}), t }),
+  onState: ({ pending }) => discTab?.classList.toggle('has-dot', !!pending),
+});
+document.querySelector('#discoverMenu .st-body').prepend(rewardsCard.el);
+setTimeout(() => rewardsCard.refresh(), 1500);
+setInterval(() => rewardsCard.refresh(), 5 * 60 * 1000);
+
 async function loadFeaturedDiscover() {
+  rewardsCard.refresh();
   try {
     const [a, b] = await Promise.all([sbClient.rpc('chan_promoted'), sbClient.rpc('stars_promoted')]);
     const rows = [...(Array.isArray(a.data) ? a.data : []), ...(Array.isArray(b.data) ? b.data : [])];
@@ -24875,23 +24909,115 @@ scWire(document.getElementById('chanAnnText'));
 document.getElementById('chatShortBtn')?.addEventListener('click', () => openShortcuts(document.getElementById('chatText')));
 document.getElementById('chanShortBtn')?.addEventListener('click', () => openShortcuts(document.getElementById('chanAnnText')));
 
-// زر الهدايا العائم: يسار الشاشة. فوق الكيبورد عند ظهوره، وفي منتصف الجهة اليسرى عند اختفائه
+// زر الهدايا العائم في الدردشة العامة:
+// - افتراضيًا: يسار الشاشة، فوق الكيبورد عند ظهوره، وفي منتصف الجهة اليسرى عند اختفائه
+// - يستطيع المستخدم سحبه إلى أي مكان؛ يُحفظ الموضع (كنسبة من الشاشة) في localStorage
+// - بعد ~3 ثوانٍ بدون لمس يصبح شفافًا، ويعود واضحًا عند لمسه
 (function giftFloat() {
   const btn = document.getElementById('chatGiftBtn');
   const chatEl = document.getElementById('chatView');
   const form = document.getElementById('chatForm');
   if (!btn || !chatEl || !form) return;
+  const SIZE = 46;
+  const POS_KEY = 'cc.giftBtnPos';
   const st = document.createElement('style');
   st.textContent = `
-    #chatGiftBtn.chat-float{position:fixed;left:12px;z-index:60;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:#4f2db0;color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer}
-    #chatGiftBtn.chat-float svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    #chatGiftBtn.chat-float{position:fixed;left:12px;z-index:60;width:${SIZE}px;height:${SIZE}px;padding:0;border:0;border-radius:50%;background:#4f2db0;color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;transition:opacity .45s ease}
+    #chatGiftBtn.chat-float svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+    #chatGiftBtn.chat-float.idle{opacity:.28}
   `;
   document.head.append(st);
   btn.classList.add('chat-float');
   document.body.append(btn);
+
+  // موضع محفوظ (نسبة من عرض/ارتفاع الشاشة)
+  const loadPos = () => {
+    try {
+      const p = JSON.parse(localStorage.getItem(POS_KEY));
+      return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+    } catch (e) { return null; }
+  };
+  const savePos = (p) => { try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch (e) { /* التخزين غير متاح */ } };
+  let custom = loadPos();
+  let dragging = false;
+  let drag = null;
+  let justDragged = false;
+
+  // حدود الجزء الظاهر من الشاشة (تتغير مع الكيبورد)
+  const bounds = () => {
+    const vv = window.visualViewport;
+    const top0 = vv ? vv.offsetTop : 0;
+    const w = vv ? vv.width : window.innerWidth;
+    const h = vv ? vv.height : window.innerHeight;
+    return { minX: 4, maxX: w - SIZE - 4, minY: top0 + 4, maxY: top0 + h - SIZE - 4 };
+  };
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const setPos = (L, T) => {
+    btn.style.bottom = 'auto';
+    btn.style.transform = 'none';
+    btn.style.left = `${L}px`;
+    btn.style.top = `${T}px`;
+  };
+
+  // الإخفاء التلقائي والعودة عند اللمس
+  let idleT = null;
+  const wake = () => {
+    btn.classList.remove('idle');
+    clearTimeout(idleT);
+    idleT = setTimeout(() => {
+      if (!dragging && !btn.classList.contains('on')) btn.classList.add('idle');
+    }, 3000);
+  };
+
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    const r = btn.getBoundingClientRect();
+    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
+    wake();
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.sx;
+    const dy = e.clientY - drag.sy;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 6) return;
+      drag.moved = true;
+      dragging = true;
+      try { btn.setPointerCapture(e.pointerId); } catch (err) { /* اختياري */ }
+    }
+    const b = bounds();
+    setPos(clamp(drag.ox + dx, b.minX, b.maxX), clamp(drag.oy + dy, b.minY, b.maxY));
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.moved) {
+      const r = btn.getBoundingClientRect();
+      custom = { x: r.left / window.innerWidth, y: r.top / window.innerHeight };
+      savePos(custom);
+      // لا نعتبر الإفلات "نقرة" حتى لا يفتح صندوق الهدايا
+      justDragged = true;
+      setTimeout(() => { justDragged = false; }, 300);
+    }
+    dragging = false;
+    drag = null;
+    wake();
+  };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  btn.addEventListener('click', (e) => {
+    if (justDragged) { e.preventDefault(); e.stopImmediatePropagation(); justDragged = false; return; }
+    wake();
+  }, true);
+
   const place = () => {
     btn.hidden = chatEl.hidden;
-    if (chatEl.hidden) return;
+    if (chatEl.hidden || dragging) return;
+    if (custom) {
+      // موضع يختاره المستخدم: نحافظ عليه ضمن الجزء الظاهر من الشاشة
+      const b = bounds();
+      setPos(clamp(custom.x * window.innerWidth, b.minX, b.maxX), clamp(custom.y * window.innerHeight, b.minY, b.maxY));
+      return;
+    }
     const vv = window.visualViewport;
     const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
     if (kb > 80) {
@@ -24911,6 +25037,7 @@ document.getElementById('chanShortBtn')?.addEventListener('click', () => openSho
   window.addEventListener('resize', place);
   setInterval(place, 400);
   place();
+  wake();
 })();
 document.getElementById('guestSaveBtn')?.addEventListener('click', async () => {
   const email = (document.getElementById('guestEmail').value || '').trim();
