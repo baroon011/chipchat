@@ -3436,7 +3436,8 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .bc-mode .bc-fx { display: block; position: absolute; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
 .bc-mode .bc-rail:not([hidden]) { display: flex; position: absolute; left: 12px; bottom: calc(var(--bc-bottom) + 8px); z-index: 5; flex-direction: column-reverse; gap: 14px; align-items: center; }
 /* المالك: أزرار المشاهدين (إعجاب، تعليق، هدية) مخفية، ويبقى: مشاركة، تبديل الكاميرا، المسابقات */
-.bc-mode.bc-owner #bcLike, .bc-mode.bc-owner #bcCmt, .bc-mode.bc-owner #bcGift { display: none !important; }
+/* المالك: يُخفى الإعجاب والتعليق فقط، ويظهر زر الهدايا (ومنه المطر الذهبي) */
+.bc-mode.bc-owner #bcLike, .bc-mode.bc-owner #bcCmt { display: none !important; }
 /* البث: لا زر الميكروفون الجانبي ولا المنصة ولا الطلب، والصف السفلي: كتم يساراً، إنهاء وسطاً، مكبر صوت يميناً */
 .bc-rail #caFloor { width: 48px; height: 48px; background: rgba(255, 255, 255, .16); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .bc-rail #caReq { width: 48px; height: 48px; background: rgba(255, 255, 255, .16); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
