@@ -3543,14 +3543,14 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .race-strip-create { margin-top: 8px; width: 100%; padding: 10px; border: 0; border-radius: 12px; background: #ff3df2; color: #1f0420; font: inherit; font-weight: 700; cursor: pointer; }
 
 /* داخل البث: شارة صغيرة في الزاوية اليمنى تحت الأزرار العلوية، لا تغطي وجه المذيع */
-.bc-mode .race-strip-bc:not([hidden]) { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 112px); right: 12px; left: auto; width: auto; max-width: 62%; margin: 0; padding: 6px 10px; border-radius: 999px; background: rgba(20, 8, 40, .72); font-size: 11px; }
-.bc-mode .race-strip-bc .race-strip-title,
-.bc-mode .race-strip-bc .race-strip-bar,
-.bc-mode .race-strip-bc .race-strip-hint { display: none; }
-.bc-mode .race-strip-bc .race-strip-top { gap: 6px; }
-.bc-mode .race-strip-bc .race-strip-crown { font-size: 14px; }
-.bc-mode .race-strip-bc .race-strip-timer { font-size: 11px; }
-.bc-mode .race-strip-bc .race-strip-scores { gap: 8px; font-size: 11px; }
+#callScreen .race-strip-bc:not([hidden]) { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 112px); right: 12px; left: auto; width: auto; max-width: 62%; margin: 0; padding: 4px 8px; border-radius: 999px; background: rgba(20, 8, 40, .72); font-size: 11px; }
+#callScreen .race-strip-bc .race-strip-title,
+#callScreen .race-strip-bc .race-strip-bar,
+#callScreen .race-strip-bc .race-strip-hint { display: none; }
+#callScreen .race-strip-bc .race-strip-top { gap: 6px; }
+#callScreen .race-strip-bc .race-strip-crown { font-size: 13px; }
+#callScreen .race-strip-bc .race-strip-timer { font-size: 10px; }
+#callScreen .race-strip-bc .race-strip-scores { gap: 8px; font-size: 10px; }
 .bc-mode .race-strip-bc .race-strip-create { width: auto; margin-top: 0; padding: 6px 10px; font-size: 11px; }
 
 /* الصفحة الشخصية (الشاشة الرئيسية عند زر الرئيسية): الغلاف بالوردة، والصورة في وسطه، ثم الحالة والمربعات والحائط */
@@ -17613,8 +17613,11 @@ function bctDraw(k, st, mine, R) {
     const bu = mine.boost_until ? Date.parse(mine.boost_until) : 0;
     const cur = mine.mult > 1 && bu > Date.now() ? mine.mult : 1;
     const row = bcrEl('div', 'bc-race-row');
-    [1, 100, 1000].forEach((lv) => {
-      const b = bcrEl('button', cur === lv ? 'on' : '', '×' + lv); b.dataset.bct = 'boost:' + lv;
+    // أسعار المضاعفات بالعملات (يجب أن تطابق contest_boost في الخادم)
+    const BOOST_COST = { 100: 100, 500: 500, 1000: 1000 };
+    [1, 100, 500, 1000].forEach((lv) => {
+      const label = lv === 1 ? '×1' : '×' + lv + ' · ' + BOOST_COST[lv];
+      const b = bcrEl('button', cur === lv ? 'on' : '', label); b.dataset.bct = 'boost:' + lv;
       row.append(b);
     });
     card.append(bcrEl('small', '', t('bc.boost')), row);
