@@ -3542,6 +3542,17 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .bc-mode .race-strip-bc:not([hidden]) { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 64px); z-index: 6; margin: 0; cursor: pointer; background: rgba(20, 8, 40, .82); }
 .race-strip-create { margin-top: 8px; width: 100%; padding: 10px; border: 0; border-radius: 12px; background: #ff3df2; color: #1f0420; font: inherit; font-weight: 700; cursor: pointer; }
 
+/* داخل البث: شارة صغيرة في الزاوية اليمنى تحت الأزرار العلوية، لا تغطي وجه المذيع */
+.bc-mode .race-strip-bc:not([hidden]) { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 112px); right: 12px; left: auto; width: auto; max-width: 62%; margin: 0; padding: 6px 10px; border-radius: 999px; background: rgba(20, 8, 40, .72); font-size: 11px; }
+.bc-mode .race-strip-bc .race-strip-title,
+.bc-mode .race-strip-bc .race-strip-bar,
+.bc-mode .race-strip-bc .race-strip-hint { display: none; }
+.bc-mode .race-strip-bc .race-strip-top { gap: 6px; }
+.bc-mode .race-strip-bc .race-strip-crown { font-size: 14px; }
+.bc-mode .race-strip-bc .race-strip-timer { font-size: 11px; }
+.bc-mode .race-strip-bc .race-strip-scores { gap: 8px; font-size: 11px; }
+.bc-mode .race-strip-bc .race-strip-create { width: auto; margin-top: 0; padding: 6px 10px; font-size: 11px; }
+
 /* الصفحة الشخصية (الشاشة الرئيسية عند زر الرئيسية): الغلاف بالوردة، والصورة في وسطه، ثم الحالة والمربعات والحائط */
 .pf-page { flex: 1; min-height: 0; align-self: stretch; overflow-y: auto; box-sizing: border-box; width: 100%; padding: 12px 16px 24px; }
 .pf-page[hidden] { display: none; }
