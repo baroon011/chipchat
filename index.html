@@ -8695,7 +8695,8 @@ function feedRenderInto(root, posts) {
 }
 
 function feedRender() {
-  if (feedList) feedRenderInto(feedList, feedPosts.filter((p) => p.nick !== FEED_ME));
+  // الرئيسية: كل المنشورات بترتيب زمني واحد، والأحدث أولاً. منشوراتي والأدمن وكل صديق سواء
+  if (feedList) feedRenderInto(feedList, feedPosts.slice().sort((a, b) => b.at - a.at));
   if (wallList) feedRenderInto(wallList, feedPosts.filter((p) => p.nick === FEED_ME));
   feedSideRedraw();
 }
