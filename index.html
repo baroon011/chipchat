@@ -3538,6 +3538,9 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .race-strip-result { font-size: 13px; font-weight: 700; color: #ffd54a; margin-top: 4px; text-align: center; }
 .cc-crown-badge { margin-inline-start: 4px; filter: drop-shadow(0 0 3px #ffd54a); }
 
+/* شريط السباق داخل شاشة البث: أعلى الدردشة، بعد أزرار الأعلى */
+.bc-mode .race-strip-bc:not([hidden]) { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 64px); z-index: 6; margin: 0; cursor: pointer; background: rgba(20, 8, 40, .82); }
+
 /* الصفحة الشخصية (الشاشة الرئيسية عند زر الرئيسية): الغلاف بالوردة، والصورة في وسطه، ثم الحالة والمربعات والحائط */
 .pf-page { flex: 1; min-height: 0; align-self: stretch; overflow-y: auto; box-sizing: border-box; width: 100%; padding: 12px 16px 24px; }
 .pf-page[hidden] { display: none; }
@@ -4459,6 +4462,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
         <button class="bc-btn" id="bcRaceBtn" type="button" data-i18n-aria="bc.raceBtn" hidden>⚔</button>
         <button class="bc-btn" id="bcGift" type="button" data-i18n-aria="bc.gift">🎁</button>
       </div>
+      <div class="race-strip race-strip-bc" id="raceStripBc" hidden></div>
       <div class="bc-chat" id="bcChat" hidden></div>
       <form class="bc-input" id="bcInput" hidden>
         <input id="bcText" type="text" maxlength="200" autocomplete="off" data-i18n-placeholder="bc.say">
@@ -20126,25 +20130,35 @@ const RACE_STRIP_MS = 3000;
 const RACE_RESULT_SHOW_MS = 90000;
 let CHAN_CROWN_NICKS = new Set(); // أسماء أصحاب تاج الإنفاق النشط في القناة الحالية
 
-function raceStripEl() { return document.getElementById('raceStrip'); }
+// مكانان للشريط: داخل شاشة البث أثناء البث، وأعلى الدردشة العامة للقناة عند عدم البث
+function raceStripTargets() {
+  const inBc = !!bcState && !!document.getElementById('raceStripBc');
+  return { inBc, el: inBc ? document.getElementById('raceStripBc') : document.getElementById('raceStrip') };
+}
 
 function raceStripHide() {
-  const el = raceStripEl();
-  if (el) { el.hidden = true; el.textContent = ''; }
+  ['raceStrip', 'raceStripBc'].forEach((id) => {
+    const e = document.getElementById(id);
+    if (e) { e.hidden = true; e.textContent = ''; e.onclick = null; }
+  });
 }
 
 async function raceStripTick() {
-  const el = raceStripEl();
-  if (!el || !chanView || chanView.hidden || !currentChan || currentChan.type !== 'stars' || document.hidden) {
+  const { inBc, el } = raceStripTargets();
+  const viewing = inBc || (chanView && !chanView.hidden && currentChan && currentChan.type === 'stars');
+  if (!el || !viewing || document.hidden) {
     raceStripHide();
     return;
   }
-  const chanId = currentChan.id;
+  const chanId = inBc ? bcState.chanId : currentChan.id;
+  // شريط القناة يُخفى عندما يكون الشريط داخل البث، والعكس
+  const other = document.getElementById(inBc ? 'raceStrip' : 'raceStripBc');
+  if (other) { other.hidden = true; other.textContent = ''; }
   try {
     const latest = await sbClient.from('chan_contests').select('*').eq('chan_id', chanId).eq('kind', 'team')
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
     const race = latest.data || null;
-    if (currentChan && currentChan.id !== chanId) return; // تغيّرت القناة أثناء الطلب
+    if ((inBc ? bcState && bcState.chanId : currentChan && currentChan.id) !== chanId) return; // تغيّر السياق أثناء الطلب
 
     // تاج الإنفاق النشط
     const cr = await sbClient.from('chan_crowns').select('user_id').eq('chan_id', chanId).gt('until', new Date().toISOString());
@@ -20200,7 +20214,8 @@ async function raceStripTick() {
       el.append(bcrEl('div', 'race-strip-result', t('race.result') + who));
     } else {
       el.append(bcrEl('div', 'race-strip-hint', t('race.hint')));
-      el.onclick = () => bctOpen(race.id, race.chan_id, true);
+      // داخل البث تُفتح اللوحة في البث نفسه، وخارجه في نافذة فوق الدردشة
+      el.onclick = () => bctOpen(race.id, race.chan_id, !inBc);
     }
   } catch (e) { /* شبكة: نترك الحالة كما هي */ }
 }
