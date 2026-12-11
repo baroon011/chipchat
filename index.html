@@ -21161,7 +21161,12 @@ function visitorSignup() {
   if (currentChan && currentChan.id) pendingChanId = currentChan.id;
   const authEl = document.getElementById('auth');
   if (!authEl) return;
-  authEl.style.zIndex = '70';
+  // نافذة التسجيل تُنقل إلى أعلى الصفحة مباشرة، حتى لا تبقى خلف البث أو الصفحة الرئيسية
+  if (authEl.parentElement !== document.body) document.body.append(authEl);
+  authEl.style.position = 'fixed';
+  authEl.style.inset = '0';
+  authEl.style.zIndex = '1000';
+  authEl.style.overflowY = 'auto';
   authEl.hidden = false;
   renderAuthForm('signup');
 }
