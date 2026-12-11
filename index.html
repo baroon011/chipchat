@@ -21150,10 +21150,20 @@ async function openChanFromPreview(p) {
   if (!p.live_sid) { chanSay(t('live.none')); return; }
   // الزائر لا يتفاعل (إعجاب، تعليق، هدية، سباق) قبل التسجيل بحساب كامل
   document.getElementById('callScreen')?.classList.toggle('bc-guest', sessGuest !== false);
+  caLeaveAsViewer();
   if (!caJoinLiveAsViewer(p.id, p.owner, p.name || '')) { chanSay(t('live.joinErr')); return; }
   paintBcFollow();
   // الزائر يشاهد 45 ثانية، ثم تظهر شاشة التسجيل
   setTimeout(() => gateVisitorBroadcast(p.id), 45000);
+}
+// نافذة التسجيل فوق البث نفسه، والبث يبقى خلفها حتى يسجّل الزائر ثم يعود إليه
+function visitorSignup() {
+  if (currentChan && currentChan.id) pendingChanId = currentChan.id;
+  const authEl = document.getElementById('auth');
+  if (!authEl) return;
+  authEl.style.zIndex = '70';
+  authEl.hidden = false;
+  renderAuthForm('signup');
 }
 // شاشة التسجيل فوق البث بعد انتهاء مدة المشاهدة المجانية للزائر
 function gateVisitorBroadcast(chanId) {
@@ -21172,15 +21182,7 @@ function gateVisitorBroadcast(chanId) {
     btn.textContent = t('gate.btn');
     btn.addEventListener('click', () => {
       gate.hidden = true;
-      caLeaveAsViewer();
-      scr.classList.remove('bc-guest');
-      pendingChanId = chanId;
-      // نافذة التسجيل وحدها: نخفي الصفحة الشخصية خلفها حتى لا تظهر شفافة
-      const homeEl = document.getElementById('home');
-      if (homeEl) homeEl.hidden = true;
-      const authEl = document.getElementById('auth');
-      if (authEl) authEl.hidden = false;
-      renderAuthForm('signup');
+      visitorSignup();
     });
     gate.append(msg, btn);
     scr.append(gate);
@@ -21263,13 +21265,7 @@ function initBcGuard() {
   note.className = 'bc-guest-note';
   note.hidden = true;
   scr.append(note);
-  let noteTimer = null;
-  const showNote = () => {
-    note.textContent = t('gate.note');
-    note.hidden = false;
-    clearTimeout(noteTimer);
-    noteTimer = setTimeout(() => { note.hidden = true; }, 2500);
-  };
+  const showNote = () => visitorSignup();
   // زر المتابعة داخل البث: يظهر لمن لا يتابع، ويعمل للحسابات الكاملة فقط
   const rail = document.getElementById('bcRail');
   if (rail) {
@@ -21284,7 +21280,7 @@ function initBcGuard() {
       bcFollowBtn.disabled = true;
       const { error } = await sbClient.rpc('stars_follow', { p_chan: c.id });
       bcFollowBtn.disabled = false;
-      if (error) { showNote(); return; }
+      if (error) { chanSay(error.message); return; }
       await loadMyChannels();
       paintBcFollow();
     });
