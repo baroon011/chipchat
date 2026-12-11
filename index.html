@@ -6245,6 +6245,9 @@ function initAppSettings({ onOwner = () => {}, onLogout = () => {} } = {}) {
     close() {
       hideView(view);
     },
+    closeSheet() {
+      hideView(sheet);
+    },
     openSheet(title, node) {
       sheetTitle.textContent = title;
       sheetBody.replaceChildren(node);
@@ -23735,8 +23738,8 @@ function openFriendsSheet() {
     b.className = 'row';
     b.textContent = f.name;
     b.addEventListener('click', () => {
-      // المحادثة تُفتح بعد انتهاء إغلاق القائمة، وإلا تظهر خلفها
-      appSettings.close();
+      // نغلق نافذة الأصدقاء نفسها ثم نفتح المحادثة فوقها بعد انتهاء الإغلاق
+      appSettings.closeSheet();
       setTimeout(() => dm.openChat(f), 320);
     });
     wrap.append(b);
