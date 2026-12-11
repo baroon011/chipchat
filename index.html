@@ -23400,7 +23400,12 @@ async function loadCommercial() {
 // اختيار قنواتي: القنوات التي أملكها أو القنوات التي أتابعها
 let chanRoleFilter = 'owner';
 function paintChanTabs() {
-  document.getElementById('chanSearch')?.addEventListener('input', () => renderChans());
+  // البحث داخل قنواتي: تأخير قصير بين الكتابة والرسم حتى لا يتعطل الجهاز مع كل حرف
+let chanSearchTimer = null;
+document.getElementById('chanSearch')?.addEventListener('input', () => {
+  clearTimeout(chanSearchTimer);
+  chanSearchTimer = setTimeout(() => renderChans(), 180);
+});
 document.querySelectorAll('#chanTabs .chan-tab').forEach((b) => {
     const on = b.dataset.role === chanRoleFilter;
     b.classList.toggle('on', on);
