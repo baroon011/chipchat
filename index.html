@@ -2992,6 +2992,9 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .bc-gate { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; background: rgba(0,0,0,.72); color: #fff; text-align: center; }
 .bc-gate[hidden] { display: none; }
 
+/* زر المتابعة داخل شريط البث: كبسولة صغيرة لا تخرج عن الشاشة */
+.bc-btn.bc-follow { width: auto; min-width: 44px; height: auto; padding: 6px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
+
 /* المنشورات والتعليقات: نفس شكل التطبيق القديم، بألوان الثيم الحالي */
 .feed-view { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 24px; }
 .feed-list { display: flex; flex-direction: column; gap: 10px; }
@@ -21172,6 +21175,9 @@ function gateVisitorBroadcast(chanId) {
       caLeaveAsViewer();
       scr.classList.remove('bc-guest');
       pendingChanId = chanId;
+      // نافذة التسجيل وحدها: نخفي الصفحة الشخصية خلفها حتى لا تظهر شفافة
+      const homeEl = document.getElementById('home');
+      if (homeEl) homeEl.hidden = true;
       const authEl = document.getElementById('auth');
       if (authEl) authEl.hidden = false;
       renderAuthForm('signup');
@@ -21245,6 +21251,7 @@ document.getElementById('btnInstall')?.addEventListener('click', openInstallGuid
 let bcFollowBtn = null;
 function paintBcFollow() {
   if (!bcFollowBtn) return;
+  bcFollowBtn.textContent = t('follow.btn');
   const c = currentChan;
   bcFollowBtn.hidden = !c || c.type !== 'stars' || myChannels.some((m) => m.id === c.id && (m.role === 'owner' || m.role === 'member'));
 }
@@ -21255,10 +21262,10 @@ function initBcGuard() {
   note.id = 'bcGuestNote';
   note.className = 'bc-guest-note';
   note.hidden = true;
-  note.textContent = t('gate.note');
   scr.append(note);
   let noteTimer = null;
   const showNote = () => {
+    note.textContent = t('gate.note');
     note.hidden = false;
     clearTimeout(noteTimer);
     noteTimer = setTimeout(() => { note.hidden = true; }, 2500);
@@ -21270,7 +21277,6 @@ function initBcGuard() {
     bcFollowBtn.type = 'button';
     bcFollowBtn.id = 'bcFollowBtn';
     bcFollowBtn.className = 'bc-btn bc-follow';
-    bcFollowBtn.textContent = t('follow.btn');
     bcFollowBtn.hidden = true;
     bcFollowBtn.addEventListener('click', async () => {
       const c = currentChan;
