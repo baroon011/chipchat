@@ -23728,8 +23728,9 @@ function openFriendsSheet() {
     b.className = 'row';
     b.textContent = f.name;
     b.addEventListener('click', () => {
+      // المحادثة تُفتح بعد انتهاء إغلاق القائمة، وإلا تظهر خلفها
       appSettings.close();
-      dm.openChat(f);
+      setTimeout(() => dm.openChat(f), 320);
     });
     wrap.append(b);
   }
