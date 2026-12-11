@@ -21050,6 +21050,7 @@ async function loadLiveNow() {
 // ===== رابط القناة: مشاركة خارجية تفتح القناة فورًا للمشاهدة. المتابعة والتعليق للمسجلين فقط =====
 const chanLinkBase = () => location.href.split('#')[0].split('?')[0];
 let pendingChanId = '';
+let pendingWaitTimer = null;
 (function readChanLink() {
   const m = /(?:^|[#&])chan=([^&]+)/.exec(location.hash || '');
   if (!m) return;
@@ -21062,8 +21063,25 @@ let sessGuest = null;
 function initChanLinkAuth() {
   sbClient.auth.onAuthStateChange((ev, session) => {
     sessGuest = session && session.user ? !!session.user.is_anonymous : null;
-    if (session && pendingChanId) setTimeout(openPendingChan, 1500);
+    if (pendingChanId) waitPendingChan();
   });
+  if (pendingChanId) waitPendingChan();
+}
+// الرابط يبقى معلقًا حتى يُغلق نموذج الدخول (بعد التسجيل أو الدخول كزائر)، ثم يُفتح
+function waitPendingChan() {
+  if (!pendingChanId || pendingWaitTimer) return;
+  let tries = 0;
+  pendingWaitTimer = setInterval(() => {
+    tries += 1;
+    if (!pendingChanId || tries > 1200) { clearInterval(pendingWaitTimer); pendingWaitTimer = null; return; }
+    // لا نفتح قبل معرفة الجلسة، ولا والنموذج ظاهر
+    if (sessGuest === null) return;
+    const authEl = document.getElementById('auth');
+    if (authEl && !authEl.hidden) return;
+    clearInterval(pendingWaitTimer);
+    pendingWaitTimer = null;
+    setTimeout(openPendingChan, 800);
+  }, 500);
 }
 const chanHeadEl = document.querySelector('#chanView .chan-head');
 const chanLinkBtn = document.createElement('button');
@@ -21110,7 +21128,7 @@ async function openChanFromPreview(p) {
   const have = myChannels.find((c) => c.id === p.id);
   openChanView(have ? { ...have, type: 'stars' } : { id: p.id, name: p.name || '', icon: p.icon || '', type: 'stars', role: 'viewer', owner: p.owner || '', code: '' });
   const isOwner = have && have.role === 'owner';
-  if (!p.live_sid || !p.owner || isOwner) return;
+  if (!p.live_sid || !p.owner || isOwner || !termsAccepted()) return;
   // الزائر المجهول يشاهد فقط: لا تفاعل (إعجاب، تعليق، هدية، مشاركة في السباق) قبل التسجيل
   document.getElementById('callScreen')?.classList.toggle('bc-guest', sessGuest !== false);
   caJoinLiveAsViewer(p.id, p.owner, p.name || '');
