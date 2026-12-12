@@ -25746,7 +25746,14 @@ async function discSearch() {
   discSay(rows.length || starRows.length ? '' : t('chan.noResults'));
   discRes.replaceChildren(
     ...rows.map((x) => chanBtn('🛒 ' + (x.name || ''), () => chanJoinByCode(x.code), 'chan-bar-btn')),
-    ...starRows.map((x) => chanBtn('⭐ ' + (x.name || '') + (x.live ? ' 🔴' : '') + (x.owner_nick ? ' — ' + x.owner_nick : ''), () => openStarFromSearch(x.id), 'chan-bar-btn')),
+    ...starRows.map((x) => {
+      const ico = { stars: '⭐', barber: '✂️', pub: '📰', publishing: '📰', commercial: '🛒' }[x.type] || '•';
+      const label = ico + ' ' + (x.name || '') + (x.live ? ' 🔴' : '') + (x.owner_nick ? ' — ' + x.owner_nick : '');
+      if (x.type === 'stars') return chanBtn(label, () => openStarFromSearch(x.id), 'chan-bar-btn');
+      // قناة أتابعها أفتحها مباشرة، وغيرها تنضم بالرمز كما في المتجر
+      if (x.mine) return chanBtn(label, () => { discover.close(); const c = myChannels.find((m) => m.id === x.id); if (c) openChanView(c); }, 'chan-bar-btn');
+      return chanBtn(label, () => chanJoinByCode(x.code), 'chan-bar-btn');
+    }),
   );
 }
 // فتح قناة نجوم من البحث: زيارة أولاً، والمتابعة من داخلها
