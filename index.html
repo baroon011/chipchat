@@ -4911,10 +4911,6 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
             <span class="comp-ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
             <span data-i18n="kind.event"></span>
           </button>
-          <button class="comp-btn" type="button" data-tool="reel" id="reelToggle">
-            <span class="comp-ico"><svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="3"/><path d="M10.5 9l4 2.5-4 2.5z"/></svg></span>
-            <span data-i18n="kind.reel"></span>
-          </button>
           <button class="comp-btn" type="button" data-tool="bg">
             <span class="comp-ico"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg></span>
             <span data-i18n="composer.background"></span>
@@ -5818,12 +5814,11 @@ function initComposer({ onPublish = () => {}, onLive = () => {} } = {}) {
   root.querySelectorAll('[data-tool]').forEach((btn) => {
     btn.addEventListener('click', () => {
       switch (btn.dataset.tool) {
-        case 'media': reelPick = false; fileInput.accept = 'image/*,video/*'; return fileInput.click();
+        case 'media': fileInput.accept = 'image/*,video/*'; return fileInput.click();
         case 'camera': return openCam();
         case 'live': return onLive();
         case 'bg': bgRow.hidden = !bgRow.hidden; return;
         case 'event': return toggleEvent();
-        case 'reel': return pickReel();
       }
     });
   });
@@ -5832,7 +5827,6 @@ function initComposer({ onPublish = () => {}, onLive = () => {} } = {}) {
     addFiles(e.target.files);
     e.target.value = '';
     fileInput.accept = 'image/*,video/*';
-    if (reelPick) { reelPick = false; kind = 'reel'; paintKind(); }
   });
 
   camInput.addEventListener('change', (e) => {
@@ -5882,12 +5876,9 @@ function initComposer({ onPublish = () => {}, onLive = () => {} } = {}) {
 
   // نوع المنشور: يختاره المستخدم، وإن لم يختر يُحدَّد تلقائياً (الفيديو القصير العمودي ريل)
   let kind = null;
-  let reelPick = false;
   const evToggleBtn = document.getElementById('evToggle');
-  const reelToggleBtn = document.getElementById('reelToggle');
   function paintKind() {
     if (evToggleBtn) evToggleBtn.classList.toggle('on', kind === 'event');
-    if (reelToggleBtn) reelToggleBtn.classList.toggle('on', kind === 'reel');
     const evBox = document.getElementById('evBox');
     if (evBox) evBox.hidden = kind !== 'event';
     syncCond();
@@ -5897,12 +5888,6 @@ function initComposer({ onPublish = () => {}, onLive = () => {} } = {}) {
     paintKind();
   }
   function toggleEvent() { toggleKind('event'); }
-  // الريل: يفتح اختيار الفيديو مباشرة، وبعد اختياره يُعلَّم المنشور ريلاً
-  function pickReel() {
-    reelPick = true;
-    fileInput.accept = 'video/*';
-    fileInput.click();
-  }
 
   // نموذج النعوة: يظهر عند اختيار مناسبة "عزاء ووفاة"، ويبني النص تلقائياً
   const $c = (id) => document.getElementById(id);
@@ -5997,13 +5982,12 @@ function initComposer({ onPublish = () => {}, onLive = () => {} } = {}) {
     const hasVideo = !!videoItem;
     let finalKind = kind || (hasVideo ? 'video' : 'post');
     if (kind === 'event') finalKind = 'event';
-    if ((kind === 'video' || kind === 'reel' || (!kind && hasVideo)) && hasVideo) {
+    if ((kind === 'video' || (!kind && hasVideo)) && hasVideo) {
       const info = await probeVideo(videoItem.file);
       const isReel = !!info && isFinite(info.d) && info.d <= 90 && info.h > info.w;
-      if (kind === 'reel' && !isReel) { alert(t('kind.reelNeed')); return; }
-      if (!kind) finalKind = isReel ? 'reel' : 'video';
+      if (!kind) finalKind = 'video';
     }
-    if ((kind === 'video' || kind === 'reel') && !hasVideo) { alert(t('kind.needVideo')); return; }
+    if (kind === 'video' && !hasVideo) { alert(t('kind.needVideo')); return; }
     if (kind === 'post' && hasVideo) { alert(t('kind.needVideo')); return; }
     let eventMeta = null;
     let condBody = null;
@@ -18465,7 +18449,6 @@ const BG = {
   y: 'linear-gradient(135deg,#ffd54a,#ff6b81)',
 };
 const MAX_VID_SEC = 120;
-const REEL_MAX_SEC = 90; // الحد الأقصى لريل المكتبة المنشور للعامة
 const SEEN_KEY = 'cc_status_seen';
 
 const STATUS_CSS = `
@@ -18979,9 +18962,7 @@ function initStatus(deps) {
       const body = ta.value.trim();
       if (pending) {
         if (!pending.ready) { note.textContent = stTr('status.uploading'); return; }
-        const asReel = sAud === 'all' && pending.kind === 'video';
-        if (asReel && !reelOk(pending.meta)) { note.textContent = stTr('status.reelNeed'); return; }
-        return publish({ kind: pending.kind, body, bg, note, path: pending.path, aud: sAud, reel: asReel ? pending : null });
+        return publish({ kind: pending.kind, body, bg, note, path: pending.path, aud: sAud });
       }
       if (!body) { note.textContent = stTr('status.needText'); return; }
       return publish({ kind: 'text', body, bg, note, aud: sAud });
@@ -18990,29 +18971,18 @@ function initStatus(deps) {
   }
 
   // ينشر الحالة بعد أن يكون الملف مرفوعاً (أو نصاً فقط)
-  async function publish({ kind, body, bg, note, path, aud, reel }) {
-    let reelPath = null;
+  async function publish({ kind, body, bg, note, path, aud }) {
     try {
       note.textContent = stTr('status.publishing');
-      // نسخة الريل تُرفع أولاً (في postmedia) حتى لا تُنشر الحالة إن فشل الرفع
-      if (reel) {
-        reelPath = meId + '/' + Date.now() + '-r.' + reel.ext;
-        await deps.uploadPost(reelPath, reel.file);
-      }
       const { data, error } = await sb.rpc('status_publish', { p_kind: kind, p_body: body || null, p_bg: kind === 'text' ? bg : null, p_path: path || null });
       if (error) {
         if (path) sb.storage.from('statuses').remove([path]);
-        if (reelPath) sb.storage.from('postmedia').remove([reelPath]);
         throw error;
       }
       const old = (data && data.old_paths) || [];
       if (old.length) sb.storage.from('statuses').remove(old);
       const { error: aErr } = await sb.rpc('status_set_audience', { p_audience: aud || 'friends' });
       if (aErr) throw aErr;
-      if (reelPath) {
-        const { error: rErr } = await sb.rpc('pp_publish', { p_body: body || '🎬', p_img: null, p_vid: reelPath, p_audience: 'all', p_kind: 'reel' });
-        if (rErr) { sb.storage.from('postmedia').remove([reelPath]); toast(stTr('status.reelFail')); }
-      }
       deps.closeSheet();
       toast(stTr('status.done'));
       load();
@@ -19039,10 +19009,6 @@ function initStatus(deps) {
       v.onerror = () => { URL.revokeObjectURL(v.src); res(null); };
       v.src = URL.createObjectURL(file);
     });
-  }
-  // ريل المكتبة: عمودي ولا يتجاوز 90 ثانية
-  function reelOk(m) {
-    return !!m && isFinite(m.d) && m.d <= REEL_MAX_SEC + 0.5 && m.h > m.w;
   }
 
   return {
@@ -19221,8 +19187,7 @@ async function refreshMyPostsCount() {
   if (el) el.textContent = String(data.reduce((a, x) => a + (+x.n || 0), 0));
 }
 
-// قائمتي: منشوراتي من فيديوهات وريلز ومناسبات، ومحفوظاتي، في أقسام بتبويبات
-
+// قائمتي: منشوراتي من فيديوهات ومناسبات، ومحفوظاتي، في أقسام بتبويبات
 
 
 let mlDeps = null;
@@ -19231,7 +19196,6 @@ function initMyList(deps) { mlDeps = deps; }
 const ML_SECTIONS = [
   ['all', 'mylist.all'],
   ['video', 'kind.video'],
-  ['reel', 'kind.reel'],
   ['event', 'kind.event'],
   ['saved', 'mylist.saved'],
 ];
@@ -19257,32 +19221,15 @@ function openMyList() {
     tabs.append(b);
     return b;
   });
-  const browse = mlEl('button', 'ml-browse', t('reels.browse'));
-  browse.type = 'button';
-  browse.addEventListener('click', () => openReels());
-  const search = mlEl('input', 'ml-search');
-  search.type = 'search';
-  search.placeholder = t('reels.search');
-  search.autocomplete = 'off';
-  let searchTimer = null;
-  search.addEventListener('input', () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => load(), 400);
-  });
-  wrap.append(tabs, browse, search, grid);
+  wrap.append(tabs, grid);
 
   function paint() {
     tabBtns.forEach((b) => b.classList.toggle('on', b.dataset.sec === current));
-    browse.hidden = current !== 'reel';
-    search.hidden = current !== 'reel';
   }
 
   async function load() {
     grid.replaceChildren(mlEl('div', 'ml-msg', '…'));
-    const term = current === 'reel' ? search.value.trim() : '';
-    const r = term
-      ? await mlDeps.sb.rpc('reels_search', { p_q: term, p_cat: null, p_limit: 60, p_offset: 0 })
-      : await mlDeps.sb.rpc('my_list', { p_section: current, lim: 60 });
+    const r = await mlDeps.sb.rpc('my_list', { p_section: current, lim: 60 });
     if (r.error) { grid.replaceChildren(mlEl('div', 'ml-msg', t('mylist.loadErr'))); return; }
     const rows = r.data || [];
     if (!rows.length) { grid.replaceChildren(mlEl('div', 'ml-msg', t('mylist.empty'))); return; }
@@ -19297,7 +19244,6 @@ function openMyList() {
         const url = await mlDeps.signUrl(row.vid);
         if (url) v.src = url;
         tile.append(v);
-        if (row.kind === 'reel') tile.append(mlEl('span', 'ml-badge', '▶ ' + t('kind.reel')));
       } else if (row.img) {
         const im = mlEl('img');
         im.alt = '';
@@ -19372,138 +19318,6 @@ function openMyList() {
   mlDeps.openSheet(t('mylist.title'), wrap);
   paint();
   load();
-}
-
-// مشغّل الريلز: صفحة عمودية بالسحب لأعلى ولأسفل، والريل التالي يُجلب من الخادم حسب الترتيب الذكي
-
-
-let rlDeps = null;
-function initReels(deps) { rlDeps = deps; }
-
-function rlEl(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-}
-
-function openReels() {
-  if (!rlDeps) return;
-  const root = rlEl('div', 'rl-root');
-  const closeBtn = rlEl('button', 'rl-close', '✕');
-  closeBtn.type = 'button';
-  const scroller = rlEl('div', 'rl-scroll');
-  const saveBtn = rlEl('button', 'rl-save');
-  saveBtn.type = 'button';
-  root.append(scroller, closeBtn, saveBtn);
-  const savedIds = new Set();
-  rlDeps.sb.rpc('my_list', { p_section: 'saved', lim: 120 }).then((r) => {
-    (r.data || []).forEach((x) => savedIds.add(x.id));
-    if (active) paintSave();
-  }).catch(() => {});
-  function paintSave() {
-    if (!active) return;
-    const on = savedIds.has(active.row.id);
-    saveBtn.textContent = on ? t('reels.saveOn') : t('reels.saveOff');
-    saveBtn.classList.toggle('on', on);
-  }
-  saveBtn.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    if (!active) return;
-    const on = !savedIds.has(active.row.id);
-    const r = await rlDeps.sb.rpc('post_save_toggle', { p_post: active.row.id, p_on: on });
-    if (r.error) return;
-    if (on) savedIds.add(active.row.id); else savedIds.delete(active.row.id);
-    paintSave();
-  });
-  document.body.append(root);
-
-  const items = [];        // { row, el, video, loaded }
-  let loading = false;
-  let done = false;
-  let active = null;
-  let started = 0;          // وقت بدء التشغيل الحالي (ms)
-  const seen = new Set();
-
-  async function fetchMore() {
-    if (loading || done) return;
-    loading = true;
-    const r = await rlDeps.sb.rpc('reels_next', { p_limit: 10 });
-    loading = false;
-    if (r.error) { if (!items.length) scroller.replaceChildren(rlEl('div', 'rl-msg', t('reels.loadErr'))); return; }
-    const rows = (r.data || []).filter((x) => !seen.has(x.id));
-    if (!rows.length) {
-      done = true;
-      if (!items.length) scroller.replaceChildren(rlEl('div', 'rl-msg', t('reels.empty')));
-      return;
-    }
-    rows.forEach((row) => { seen.add(row.id); addItem(row); });
-  }
-
-  function addItem(row) {
-    const el = rlEl('section', 'rl-item');
-    const video = rlEl('video', 'rl-video');
-    video.playsInline = true;
-    video.loop = true;
-    video.muted = true;
-    video.preload = 'none';
-    const info = rlEl('div', 'rl-info');
-    info.append(rlEl('b', 'rl-nick', row.nick || ''), rlEl('p', 'rl-body', row.body || ''));
-    el.append(video, info);
-    el.addEventListener('click', () => { video.muted = !video.muted; });
-    scroller.append(el);
-    const item = { row, el, video, loaded: false };
-    items.push(item);
-    io.observe(el);
-  }
-
-  async function loadSrc(item) {
-    if (item.loaded) return;
-    item.loaded = true;
-    const url = await rlDeps.signUrl(item.row.vid);
-    if (url) item.video.src = url;
-  }
-
-  function logView(item) {
-    if (!item || !item.video) return;
-    const v = item.video;
-    const ms = Math.round((v.currentTime || 0) * 1000);
-    const done = !!v.duration && isFinite(v.duration) && v.currentTime >= v.duration - 0.5;
-    if (ms <= 0) return;
-    rlDeps.sb.rpc('reel_view_log', { p_post: item.row.id, p_ms: ms, p_done: done }).catch(() => {});
-  }
-
-  function activate(item) {
-    if (active === item) return;
-    if (active) { logView(active); active.video.pause(); }
-    active = item;
-    started = Date.now();
-    paintSave();
-    const idx = items.indexOf(item);
-    // تحميل الحالي والتالي، وطلب المزيد قبل النهاية بثلاثة ريلز
-    [items[idx], items[idx + 1]].forEach((x) => x && loadSrc(x));
-    item.video.currentTime = 0;
-    item.video.play().catch(() => {});
-    if (idx >= items.length - 3) fetchMore();
-  }
-
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((en) => {
-      const item = items.find((x) => x.el === en.target);
-      if (!item) return;
-      if (en.isIntersecting && en.intersectionRatio >= 0.6) activate(item);
-    });
-  }, { root: scroller, threshold: [0, 0.6] });
-
-  function close() {
-    if (active) logView(active);
-    io.disconnect();
-    items.forEach((x) => { x.video.pause(); x.video.removeAttribute('src'); });
-    root.remove();
-  }
-  closeBtn.addEventListener('click', close);
-
-  fetchMore();
 }
 
 // حماية قناة المؤسسات من التسريب: علامة مائية باسم العضو وتوقيته، وتعتيم عند فقدان التركيز أو لقطة الشاشة،
@@ -23770,7 +23584,6 @@ rideDemoSeed();
 
 
 
-
 const auth = document.getElementById('auth');
 const home = document.getElementById('home');
 const feedView = document.getElementById('feedView');
@@ -24893,7 +24706,6 @@ let pfUid = null;
 initMyPosts({ sb: sbClient, enrich: pfEnrich });
 initMyList({ sb: sbClient, signUrl: pfSignUrl, openSheet: (title, node) => appSettings.openSheet(title, node) });
 document.getElementById('pfStatList')?.addEventListener('click', () => openMyList());
-initReels({ sb: sbClient, signUrl: pfSignUrl });
 loadEventCatalog();
 initInstitutions({ sb: sbClient });
 
@@ -28325,10 +28137,6 @@ const statusApi = initStatus({
       x.onerror = () => reject(new Error('network'));
       x.send(file);
     });
-  },
-  uploadPost: async (path, file) => {
-    const { error } = await sbClient.storage.from('postmedia').upload(path, file, { contentType: file.type || 'video/mp4', upsert: false });
-    if (error) throw error;
   },
   pickFile: (accept) => new Promise((resolve) => {
     const inp = document.createElement('input');
