@@ -4872,7 +4872,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
           <p class="auth-msg" id="discMsg" role="status"></p>
           <div id="discRes"></div>
         </div>
-        <input type="search" id="chanSearch" class="chan-search" data-i18n-placeholder="chans.search" autocomplete="off">
+        <input type="search" id="chanSearch" class="chan-search" data-i18n-placeholder="chans.search" autocomplete="off" readonly>
         <div class="chan-tabs" id="chanTabs" role="tablist">
           <button type="button" class="chan-tab on" data-role="owner" role="tab" data-i18n="chans.owned"></button>
           <button type="button" class="chan-tab" data-role="member" role="tab" data-i18n="chans.followed"></button>
@@ -23400,12 +23400,34 @@ async function loadCommercial() {
 // اختيار قنواتي: القنوات التي أملكها أو القنوات التي أتابعها
 let chanRoleFilter = 'owner';
 function paintChanTabs() {
-  // البحث داخل قنواتي: تأخير قصير بين الكتابة والرسم حتى لا يتعطل الجهاز مع كل حرف
-let chanSearchTimer = null;
-document.getElementById('chanSearch')?.addEventListener('input', () => {
-  clearTimeout(chanSearchTimer);
-  chanSearchTimer = setTimeout(() => renderChans(), 180);
-});
+  // البحث داخل قنواتي يفتح في نافذة منفصلة، فلا تُعاد رسم الصفحة مع كل حرف
+function openChanSearchSheet() {
+  const wrap = document.createElement('div');
+  const inp = document.createElement('input');
+  inp.type = 'search';
+  inp.className = 'chan-search';
+  inp.placeholder = t('chans.search');
+  inp.autocomplete = 'off';
+  const list = document.createElement('div');
+  list.className = 'chan-list';
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase();
+    const rows = myChannels.filter((c) => c.role === chanRoleFilter && (!q || (c.name || '').toLowerCase().includes(q)));
+    list.replaceChildren(...rows.map((c) => {
+      const row = document.createElement('div');
+      row.className = 'chan-row';
+      row.textContent = c.name;
+      row.addEventListener('click', () => { appSettings.closeSheet(); closeChansPage(); openChanView(c); });
+      return row;
+    }));
+  };
+  inp.addEventListener('input', draw);
+  wrap.append(inp, list);
+  appSettings.openSheet(t('chans.search'), wrap);
+  draw();
+  setTimeout(() => inp.focus(), 350);
+}
+document.getElementById('chanSearch')?.addEventListener('click', openChanSearchSheet);
 document.querySelectorAll('#chanTabs .chan-tab').forEach((b) => {
     const on = b.dataset.role === chanRoleFilter;
     b.classList.toggle('on', on);
