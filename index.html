@@ -18315,7 +18315,11 @@ function initStatus(deps) {
       const mu = deps.musicOf ? deps.musicOf(uid) : null;
       if (mu && mu.t) musicItems.push({ g, nick, avatar: g ? g.avatar : '', dot: dotOf(uid), t: mu.t, a: mu.a });
     };
-    addMusic(me, mine, mine ? mine.nick : '');
+    const selfI = (deps.selfInfo && deps.selfInfo()) || {};
+    const meNick = (mine && mine.nick) || selfI.nick || '';
+    const meAv = (mine && mine.avatar) || selfI.avatar || '';
+    const mu0 = deps.musicOf ? deps.musicOf(me) : null;
+    if (mu0 && mu0.t) musicItems.push({ g: mine, nick: meNick, avatar: meAv, dot: dotOf(me), t: mu0.t, a: mu0.a });
     groups.filter((g) => g.uid !== me).forEach((g) => addMusic(g.uid, g, g.nick));
     (deps.listening ? deps.listening() : []).forEach((x) => {
       if (x.uid !== me && !groups.some((g) => g.uid === x.uid)) musicItems.push({ g: null, nick: x.nick, avatar: x.avatar || '', dot: x.dot || '#9ca3af', t: x.t, a: x.a });
@@ -26150,6 +26154,7 @@ function applyMeProfile(nick, avatar) {
   }
 }
 
+let myProfInfo = { nick: '', avatar: '' }; // اسمي وصورتي من الملف الشخصي (لشريط الموسيقى)
 async function loadMyProfile(fallbackName) {
   try {
     const { data: { user } } = await sbClient.auth.getUser();
@@ -26158,6 +26163,7 @@ async function loadMyProfile(fallbackName) {
     const { data } = await sbClient.from('profiles').select('nick,avatar').eq('id', user.id).maybeSingle();
     const meta = user.user_metadata || {};
     const nick = (data && data.nick) || meta.nick || fallbackName || (user.email || '').split('@')[0];
+    myProfInfo = { nick, avatar: (data && data.avatar) || '' };
     applyMeProfile(nick, data && data.avatar);
   } catch (e) { /* يبقى الاسم الافتراضي */ }
 }
@@ -27509,6 +27515,7 @@ const statusApi = initStatus({
   musicOf: (uid) => musicOfUid(uid),
   listening: () => listeningFriendsList(),
   presenceColor: (uid) => presColor(presStatusOf(uid)),
+  selfInfo: () => myProfInfo,
   openSheet: (title, el) => appSettings.openSheet(title, el),
   closeSheet: () => appSettings.close(),
   upload: async (path, file, onPct) => {
