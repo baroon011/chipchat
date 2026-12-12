@@ -2722,7 +2722,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .dm-listen::-webkit-scrollbar { display: none; }
 .dm-listen-card {
   flex: 0 0 auto;
-  width: 84px;
+  width: 104px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2743,6 +2743,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
   font-size: 12px;
   font-weight: 700;
 }
+.dm-listen-track.mq { display: block; width: 100%; align-self: stretch; }
 .dm-listen-track {
   max-width: 100%;
   overflow: hidden;
@@ -18142,7 +18143,10 @@ const SEEN_KEY = 'cc_status_seen';
 const STATUS_CSS = `
 .st-strip{display:flex;gap:12px;overflow-x:auto;padding:8px 4px;scrollbar-width:none;direction:rtl}
 .st-strip::-webkit-scrollbar{display:none}
-.st-it{flex:0 0 auto;width:68px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;cursor:pointer;font:inherit;color:inherit;position:relative}
+.st-it{flex:0 0 auto;width:100px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;cursor:pointer;font:inherit;color:inherit;position:relative}
+.st-tick{display:block;width:100%;max-width:100%;font-size:10px;line-height:1.3;color:#ff3df2;overflow:hidden;white-space:nowrap;text-align:center;direction:ltr}
+.st-mo{cursor:default}
+.st-av-ph{width:100%;height:100%;border-radius:50%;background:#efe9f8;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;color:#5b2ea6}
 .st-ring{position:relative;width:58px;height:58px;border-radius:50%;padding:3px;box-sizing:border-box;background:linear-gradient(135deg,#ff3df2,#7c1dff)}
 .st-ring.seen{background:#cfc6dd}
 .st-ring img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #fff;display:block;box-sizing:border-box}
@@ -18256,9 +18260,13 @@ function initStatus(deps) {
   const unseen = (g) => g.items.some((r) => !seen[r.id]);
 
   // ما يستمع إليه صاحب الحالة الآن (إن كان يشارك): يظهر تحت اسمه في الشريط
+  function stTicker(t, a) {
+    const txt = '♪ ' + stEsc(t) + (a ? ' – ' + stEsc(a) : '');
+    return '<span class="st-tick mq"><span class="mq-run"><span>' + txt + '</span><span>' + txt + '</span></span></span>';
+  }
   function stMusic(uid) {
     const mu = deps.musicOf ? deps.musicOf(uid) : null;
-    return mu && mu.t ? '<span class="st-mu mq"><span class="mq-run"><span>♪ ' + stEsc(mu.t) + (mu.a ? ' – ' + stEsc(mu.a) : '') + '</span><span>♪ ' + stEsc(mu.t) + (mu.a ? ' – ' + stEsc(mu.a) : '') + '</span></span></span>' : '';
+    return mu && mu.t ? stTicker(mu.t, mu.a) : '';
   }
   function render() {
     const me = meId;
@@ -18266,6 +18274,9 @@ function initStatus(deps) {
     const mine = groups.find((g) => g.uid === me);
     const mineUn = mine ? unseen(mine) : false;
     const myAv = mine ? mine.avatar : '';
+    // أصدقاء يستمعون الآن دون حالة منشورة: يظهرون في الشريط بعد الحالات
+    const withStatus = new Set(friends.map((g) => g.uid));
+    const musicOnly = (deps.listening ? deps.listening() : []).filter((x) => x.uid !== me && !withStatus.has(x.uid));
     strip.innerHTML =
       '<button class="st-it" id="stMine" type="button"><span class="st-ring' + (mineUn ? '' : ' seen') + '">' +
       (myAv ? '<img src="' + stEsc(myAv) + '" alt="">' : '') +
@@ -18274,6 +18285,9 @@ function initStatus(deps) {
         '<button class="st-it" data-st="' + i + '" type="button"><span class="st-ring' + (unseen(g) ? '' : ' seen') + '">' +
         (g.avatar ? '<img src="' + stEsc(g.avatar) + '" alt="">' : '') +
         '</span><span class="st-nm">' + stEsc(g.nick) + '</span>' + stMusic(g.uid) + '</button>').join('') +
+      musicOnly.slice(0, STRIP_MAX).map((x) =>
+        '<div class="st-it st-mo"><span class="st-ring seen"><span class="st-av-ph">' + stEsc((x.nick || '?').charAt(0)) + '</span></span>' +
+        '<span class="st-nm">' + stEsc(x.nick) + '</span>' + stTicker(x.t, x.a) + '</div>').join('') +
       (friends.length > STRIP_MAX
         ? '<button class="st-it" id="stMore" type="button"><span class="st-ring seen"><span class="st-plus st-more-ic">⋯</span></span>' +
           '<span class="st-nm">' + stEsc(stTr('status.more')) + '</span></button>'
@@ -26997,6 +27011,15 @@ function musicOfUid(uid) {
   const x = listenMap.get(uid);
   return x && x.t && Date.now() - x.at < 10 * 60 * 1000 ? x : null;
 }
+// أصدقاء مقبولون يستمعون الآن (لشريط الحالات)
+function listeningFriendsList() {
+  const out = [];
+  (dm.getFriends() || []).forEach((f) => {
+    const mu = f && f.id ? musicOfUid(f.id) : null;
+    if (mu && mu.t) out.push({ uid: f.id, nick: f.name || '', t: mu.t, a: mu.a || '' });
+  });
+  return out;
+}
 function refreshStatusMusic() {
   if (typeof statusApi !== 'undefined' && statusApi.refreshMusic) statusApi.refreshMusic();
 }
@@ -27435,6 +27458,7 @@ const statusApi = initStatus({
   timeAgo: (iso) => timeAgo(iso),
   avatarMap: (nicks) => avatarsByNick(nicks),
   musicOf: (uid) => musicOfUid(uid),
+  listening: () => listeningFriendsList(),
   openSheet: (title, el) => appSettings.openSheet(title, el),
   closeSheet: () => appSettings.close(),
   upload: async (path, file, onPct) => {
