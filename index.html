@@ -3065,13 +3065,17 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .ml-calm .ml-body { color: #222; }
 .ml-calm audio { width: 100%; }
 
-/* الجمهور أعلى حقل الكتابة */
-.aud-top { margin: 0 0 8px; }
-.aud-toggle { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; background: none; border: 1px solid rgba(124, 29, 255, 0.35); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
-.aud-toggle b { margin-inline-start: auto; color: #7c1dff; }
-.aud-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-.aud-opt { width: 100%; text-align: start; background: none; border: 1px solid rgba(124, 29, 255, 0.25); border-radius: 10px; padding: 9px 12px; font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
-.aud-opt.on { background: #7c1dff; border-color: #7c1dff; color: #fff; }
+/* الجمهور: كرة شبه شفافة داخل حقل الكتابة، وقائمة نصية بلا خلفية */
+.comp-field { position: relative; }
+.comp-field .composer-text { padding-top: 44px; }
+.aud-globe { position: absolute; top: 8px; inset-inline-end: 8px; width: 34px; height: 34px; border-radius: 50%; border: none; padding: 0; display: grid; place-items: center; background: rgba(124, 29, 255, 0.12); color: #7c1dff; opacity: 0.7; cursor: pointer; }
+.aud-globe svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.aud-now { position: absolute; top: 44px; inset-inline-end: 10px; font-size: 11px; color: #7c1dff; opacity: 0.8; pointer-events: none; }
+.aud-list { position: absolute; top: 44px; inset-inline-end: 8px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.aud-opt { background: none; border: none; padding: 3px 6px; font: inherit; font-size: 13px; color: inherit; opacity: 0.6; cursor: pointer; text-shadow: 0 0 4px #fff, 0 0 2px #fff; }
+.aud-opt.on { opacity: 1; color: #7c1dff; font-weight: 700; }
+/* حالة زر الريل والأدوات المختارة */
+.composer-tools .comp-btn.on .comp-ico { box-shadow: 0 0 0 3px #ff3df2; }
 
 /* المنشورات والتعليقات: نفس شكل التطبيق القديم، بألوان الثيم الحالي */
 .feed-view { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 24px; }
@@ -4867,8 +4871,12 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
           </button>
         </header>
 
-        <div class="aud-top" id="compAud">
-          <button class="aud-toggle" id="audToggle" type="button" aria-expanded="false"><span data-i18n="aud.title"></span><b id="audNow"></b></button>
+        <div class="comp-field">
+          <textarea id="composerText" class="composer-text bg-none" rows="4" data-i18n-placeholder="composer.placeholder"></textarea>
+          <button class="aud-globe" id="audToggle" type="button" aria-expanded="false" aria-label="الجمهور">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>
+          </button>
+          <small class="aud-now" id="audNow"></small>
           <div class="aud-list" id="audList" hidden>
             <button class="aud-opt" type="button" data-aud="all" data-i18n="aud.all"></button>
             <button class="aud-opt" type="button" data-aud="fof" data-i18n="aud.fof"></button>
@@ -4876,7 +4884,6 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
             <button class="aud-opt" type="button" data-aud="me" data-i18n="aud.me"></button>
           </div>
         </div>
-        <textarea id="composerText" class="composer-text bg-none" rows="4" data-i18n-placeholder="composer.placeholder"></textarea>
 
         <div class="composer-media" id="composerMedia" hidden></div>
 
@@ -5811,12 +5818,12 @@ function initComposer({ onPublish = () => {}, onLive = () => {} } = {}) {
   root.querySelectorAll('[data-tool]').forEach((btn) => {
     btn.addEventListener('click', () => {
       switch (btn.dataset.tool) {
-        case 'media': return fileInput.click();
+        case 'media': reelPick = false; fileInput.accept = 'image/*,video/*'; return fileInput.click();
         case 'camera': return openCam();
         case 'live': return onLive();
         case 'bg': bgRow.hidden = !bgRow.hidden; return;
         case 'event': return toggleEvent();
-        case 'reel': return toggleReel();
+        case 'reel': return pickReel();
       }
     });
   });
@@ -5824,6 +5831,8 @@ function initComposer({ onPublish = () => {}, onLive = () => {} } = {}) {
   fileInput.addEventListener('change', (e) => {
     addFiles(e.target.files);
     e.target.value = '';
+    fileInput.accept = 'image/*,video/*';
+    if (reelPick) { reelPick = false; kind = 'reel'; paintKind(); }
   });
 
   camInput.addEventListener('change', (e) => {
@@ -5855,7 +5864,8 @@ function initComposer({ onPublish = () => {}, onLive = () => {} } = {}) {
   const audBtns = audList ? audList.querySelectorAll('[data-aud]') : [];
   function paintAud() {
     audBtns.forEach((b) => b.classList.toggle('on', b.dataset.aud === audience));
-    if (audNow) audNow.textContent = audience ? t('aud.' + audience) : t('aud.auto');
+    if (audNow) audNow.textContent = audience ? t('aud.' + audience) : '';
+    if (audToggle) audToggle.title = audience ? t('aud.' + audience) : t('aud.auto');
   }
   function setAudOpen(open) {
     if (!audList) return;
@@ -5872,6 +5882,7 @@ function initComposer({ onPublish = () => {}, onLive = () => {} } = {}) {
 
   // نوع المنشور: يختاره المستخدم، وإن لم يختر يُحدَّد تلقائياً (الفيديو القصير العمودي ريل)
   let kind = null;
+  let reelPick = false;
   const evToggleBtn = document.getElementById('evToggle');
   const reelToggleBtn = document.getElementById('reelToggle');
   function paintKind() {
@@ -5886,7 +5897,12 @@ function initComposer({ onPublish = () => {}, onLive = () => {} } = {}) {
     paintKind();
   }
   function toggleEvent() { toggleKind('event'); }
-  function toggleReel() { toggleKind('reel'); }
+  // الريل: يفتح اختيار الفيديو مباشرة، وبعد اختياره يُعلَّم المنشور ريلاً
+  function pickReel() {
+    reelPick = true;
+    fileInput.accept = 'video/*';
+    fileInput.click();
+  }
 
   // نموذج النعوة: يظهر عند اختيار مناسبة "عزاء ووفاة"، ويبني النص تلقائياً
   const $c = (id) => document.getElementById(id);
@@ -18870,10 +18886,20 @@ function initStatus(deps) {
     wrap.className = 'status-compose';
     let bg = 'p';
     let pending = null; // { kind, ext, path, ready, file, meta }
-    let pubOn = false; // للعامة: الفيديو يُحفظ أيضاً ريلاً في المكتبة
+    let sAud = 'friends'; // جمهور الحالة؛ "الجميع" يعني أن الفيديو يُحفظ أيضاً ريلاً في المكتبة
     const TXT_BG = { p: 'bg-pink', o: 'bg-purple', g: 'bg-cyan' };
     wrap.innerHTML =
-      '<textarea class="composer-text ' + TXT_BG[bg] + '" rows="4" placeholder="' + stEsc(stTr('status.textPh')) + '"></textarea>' +
+      '<div class="comp-field">' +
+        '<textarea class="composer-text ' + TXT_BG[bg] + '" rows="4" placeholder="' + stEsc(stTr('status.textPh')) + '"></textarea>' +
+        '<button class="aud-globe" type="button" data-k="aud" aria-label="' + stEsc(stTr('aud.title')) + '"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></button>' +
+        '<small class="aud-now"></small>' +
+        '<div class="aud-list" hidden>' +
+          '<button class="aud-opt" type="button" data-sa="all">' + stEsc(stTr('aud.all')) + '</button>' +
+          '<button class="aud-opt" type="button" data-sa="fof">' + stEsc(stTr('aud.fof')) + '</button>' +
+          '<button class="aud-opt" type="button" data-sa="friends">' + stEsc(stTr('aud.friends')) + '</button>' +
+          '<button class="aud-opt" type="button" data-sa="me">' + stEsc(stTr('aud.me')) + '</button>' +
+        '</div>' +
+      '</div>' +
       '<div class="composer-bgs">' +
         '<button class="bg-swatch swatch-pink" type="button" data-bg="p" aria-pressed="true"></button>' +
         '<button class="bg-swatch swatch-purple" type="button" data-bg="o" aria-pressed="false"></button>' +
@@ -18882,8 +18908,7 @@ function initStatus(deps) {
       '<div class="composer-tools">' +
         '<button class="comp-btn" type="button" data-k="image"><span class="comp-ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg></span><span>' + stEsc(stTr('status.photo')) + '</span></button>' +
         '<button class="comp-btn" type="button" data-k="video"><span class="comp-ico"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg></span><span>' + stEsc(stTr('status.video')) + '</span></button>' +
-        '<button class="comp-btn" type="button" data-k="pubt" aria-pressed="false" style="opacity:.55"><span class="comp-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span><span>' + stEsc(stTr('status.pubToggle')) + '</span></button>' +
-      '</div>' +
+              '</div>' +
       '<div class="st-prog" hidden><i></i></div>' +
       '<p class="st-note" style="margin:0;font-size:13px;opacity:.8"></p>' +
       '<button class="comp-publish" type="button" data-k="publish">' + stEsc(stTr('status.publish')) + '</button>';
@@ -18892,13 +18917,21 @@ function initStatus(deps) {
     const prog = wrap.querySelector('.st-prog');
     const bar = prog.querySelector('i');
     const pubBtn = wrap.querySelector('[data-k="publish"]');
-    const pubT = wrap.querySelector('[data-k="pubt"]');
-    pubT.addEventListener('click', () => {
-      pubOn = !pubOn;
-      pubT.setAttribute('aria-pressed', String(pubOn));
-      pubT.style.opacity = pubOn ? '1' : '.55';
-      note.textContent = pubOn ? stTr('status.pubHint') : '';
-    });
+    const audBtn = wrap.querySelector('[data-k="aud"]');
+    const audL = wrap.querySelector('.aud-list');
+    const audN = wrap.querySelector('.aud-now');
+    const paintSAud = () => {
+      wrap.querySelectorAll('[data-sa]').forEach((b) => b.classList.toggle('on', b.dataset.sa === sAud));
+      audN.textContent = stTr('aud.' + sAud);
+      audBtn.title = stTr('aud.' + sAud);
+    };
+    audBtn.addEventListener('click', () => { audL.hidden = !audL.hidden; });
+    wrap.querySelectorAll('[data-sa]').forEach((b) => b.addEventListener('click', () => {
+      sAud = b.dataset.sa;
+      paintSAud();
+      audL.hidden = true;
+    }));
+    paintSAud();
     wrap.querySelectorAll('[data-bg]').forEach((b) => b.addEventListener('click', () => {
       bg = b.dataset.bg;
       wrap.querySelectorAll('[data-bg]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
@@ -18946,18 +18979,18 @@ function initStatus(deps) {
       const body = ta.value.trim();
       if (pending) {
         if (!pending.ready) { note.textContent = stTr('status.uploading'); return; }
-        const asReel = pubOn && pending.kind === 'video';
+        const asReel = sAud === 'all' && pending.kind === 'video';
         if (asReel && !reelOk(pending.meta)) { note.textContent = stTr('status.reelNeed'); return; }
-        return publish({ kind: pending.kind, body, bg, note, path: pending.path, reel: asReel ? pending : null });
+        return publish({ kind: pending.kind, body, bg, note, path: pending.path, aud: sAud, reel: asReel ? pending : null });
       }
       if (!body) { note.textContent = stTr('status.needText'); return; }
-      return publish({ kind: 'text', body, bg, note });
+      return publish({ kind: 'text', body, bg, note, aud: sAud });
     });
     deps.openSheet(stTr('status.title'), wrap);
   }
 
   // ينشر الحالة بعد أن يكون الملف مرفوعاً (أو نصاً فقط)
-  async function publish({ kind, body, bg, note, path, reel }) {
+  async function publish({ kind, body, bg, note, path, aud, reel }) {
     let reelPath = null;
     try {
       note.textContent = stTr('status.publishing');
@@ -18974,6 +19007,8 @@ function initStatus(deps) {
       }
       const old = (data && data.old_paths) || [];
       if (old.length) sb.storage.from('statuses').remove(old);
+      const { error: aErr } = await sb.rpc('status_set_audience', { p_audience: aud || 'friends' });
+      if (aErr) throw aErr;
       if (reelPath) {
         const { error: rErr } = await sb.rpc('pp_publish', { p_body: body || '🎬', p_img: null, p_vid: reelPath, p_audience: 'all', p_kind: 'reel' });
         if (rErr) { sb.storage.from('postmedia').remove([reelPath]); toast(stTr('status.reelFail')); }
