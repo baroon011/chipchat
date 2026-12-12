@@ -18149,6 +18149,8 @@ const STATUS_CSS = `
 .st-ring-stack{position:relative;display:block;width:58px;height:58px;margin:0 auto;border-radius:50%}
 .st-lay{position:absolute;width:42px;height:42px;border-radius:50%;border:2.5px solid #ff3df2;box-sizing:border-box;overflow:hidden;background:#efe9f8}
 .st-ring-stack.seen .st-lay{border-color:#cfc6dd}
+.st-dot{position:absolute;inset-inline-end:1px;bottom:1px;width:14px;height:14px;border-radius:50%;border:2.5px solid #fff;box-sizing:border-box;z-index:4}
+.st-mi .st-nm{font-weight:700;color:inherit}
 .st-av-wrap{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden}
 .st-lay img{width:100%;height:100%;object-fit:cover;display:block}
 .st-lay .st-av-ph{font-size:15px}
@@ -18308,18 +18310,19 @@ function initStatus(deps) {
 
     // الباقي من الشريط: من يستمع الآن (الأولوية للموسيقى)
     const musicItems = [];
+    const dotOf = (uid) => (deps.presenceColor ? deps.presenceColor(uid) : '') || '#9ca3af';
     const addMusic = (uid, g, nick) => {
       const mu = deps.musicOf ? deps.musicOf(uid) : null;
-      if (mu && mu.t) musicItems.push({ g, nick, t: mu.t, a: mu.a });
+      if (mu && mu.t) musicItems.push({ g, nick, avatar: g ? g.avatar : '', dot: dotOf(uid), t: mu.t, a: mu.a });
     };
     addMusic(me, mine, mine ? mine.nick : '');
     groups.filter((g) => g.uid !== me).forEach((g) => addMusic(g.uid, g, g.nick));
     (deps.listening ? deps.listening() : []).forEach((x) => {
-      if (x.uid !== me && !groups.some((g) => g.uid === x.uid)) musicItems.push({ g: null, nick: x.nick, t: x.t, a: x.a });
+      if (x.uid !== me && !groups.some((g) => g.uid === x.uid)) musicItems.push({ g: null, nick: x.nick, avatar: x.avatar || '', dot: x.dot || '#9ca3af', t: x.t, a: x.a });
     });
     const musicHtml = musicItems.map((m, i) => {
-      const av = m.g && m.g.avatar ? '<img src="' + stEsc(m.g.avatar) + '" alt="">' : '<span class="st-av-ph">' + stEsc((m.nick || '?').charAt(0)) + '</span>';
-      return '<button class="st-it st-mi" data-mi="' + i + '" type="button"><span class="st-ring"><span class="st-av-wrap">' + av + '</span></span>' +
+      const av = m.avatar ? '<img src="' + stEsc(m.avatar) + '" alt="">' : '<span class="st-av-ph">' + stEsc((m.nick || '?').charAt(0)) + '</span>';
+      return '<button class="st-it st-mi" data-mi="' + i + '" type="button"><span class="st-ring"><span class="st-av-wrap">' + av + '</span><i class="st-dot" style="background:' + stEsc(m.dot) + '"></i></span>' +
         '<span class="st-nm">' + stEsc(m.nick || '') + '</span>' + stTicker(m.t, m.a) + '</button>';
     }).join('');
 
@@ -27044,13 +27047,26 @@ function musicOfUid(uid) {
   const x = listenMap.get(uid);
   return x && x.t && Date.now() - x.at < 10 * 60 * 1000 ? x : null;
 }
-// أصدقاء مقبولون يستمعون الآن (لشريط الحالات)
+// أصدقاء مقبولون يستمعون الآن (لشريط الحالات): صورة + نقطة حضور + الأغنية
+const friendAvCache = new Map(); // اسم -> صورة
+const friendAvTried = new Set();
 function listeningFriendsList() {
   const out = [];
+  const need = [];
   (dm.getFriends() || []).forEach((f) => {
     const mu = f && f.id ? musicOfUid(f.id) : null;
-    if (mu && mu.t) out.push({ uid: f.id, nick: f.name || '', t: mu.t, a: mu.a || '' });
+    if (!mu || !mu.t) return;
+    const av = f.avatar || friendAvCache.get(f.name) || '';
+    if (!av && f.name && !friendAvTried.has(f.name)) { friendAvTried.add(f.name); need.push(f.name); }
+    out.push({ uid: f.id, nick: f.name || '', avatar: av, dot: presColor(presStatusOf(f.id)), t: mu.t, a: mu.a || '' });
   });
+  if (need.length) {
+    avatarsByNick(need).then((m) => {
+      const keys = Object.keys(m || {});
+      keys.forEach((k) => friendAvCache.set(k, m[k]));
+      if (keys.length) refreshStatusMusic();
+    }).catch(() => {});
+  }
   return out;
 }
 function refreshStatusMusic() {
@@ -27492,6 +27508,7 @@ const statusApi = initStatus({
   avatarMap: (nicks) => avatarsByNick(nicks),
   musicOf: (uid) => musicOfUid(uid),
   listening: () => listeningFriendsList(),
+  presenceColor: (uid) => presColor(presStatusOf(uid)),
   openSheet: (title, el) => appSettings.openSheet(title, el),
   closeSheet: () => appSettings.close(),
   upload: async (path, file, onPct) => {
