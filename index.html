@@ -11769,7 +11769,8 @@ var BB_I18N = {
       if(!ss||!ss.data||!ss.data.session)return;
       window.bbPaidSynced=true;
       var r=await window.ccSb.rpc("paid_my_channels");
-      if(r.error||!Array.isArray(r.data))return;
+      if(r.error||!Array.isArray(r.data)){window.bbPaidSynced=false;return;}
+      window.bbServerRows=r.data.filter(function(p){return p&&p.id});
       var C=chans(),changed=false;
       r.data.forEach(function(p){
         if(!p||!p.id||C[p.id])return;
@@ -11777,12 +11778,14 @@ var BB_I18N = {
         C[p.id]={id:p.id,name:p.name||"",type:isN?"nursery":"barber",icon:isN?"🧸":"💈",code:p.code||"",members:[],owner:"",pending:[],pubs:[],slots:3,exp:p.ends_at?Date.parse(p.ends_at):0,plan:p.plan||"trial"};
         changed=true;
       });
-      if(changed){chSave(C);if(window.ccRenderChans)window.ccRenderChans();}
+      if(changed)chSave(C);
+      if(window.ccRenderChans)window.ccRenderChans();
     }catch(e){window.bbPaidSynced=false;}
   };
   window.ccBBChanRows=function(){
     if(window.bbSyncPaid)window.bbSyncPaid();
     var C=chans();
+    (window.bbServerRows||[]).forEach(function(p){if(!C[p.id])C[p.id]={id:p.id,name:p.name||'',type:p.kind==='nursery'?'nursery':'barber',icon:p.kind==='nursery'?'🧸':'💈'}});
     return Object.keys(C).filter(function(k){return C[k]&&(C[k].type==='barber'||C[k].type==='nursery')}).map(function(k){
       var c=C[k], r=document.createElement('div');
       r.className='chan-row'; r.textContent=(c.icon||(c.type==='nursery'?'🧸':'💈'))+' '+(c.name||'');
