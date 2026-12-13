@@ -21297,7 +21297,7 @@ function raceStripHide() {
 
 async function raceStripTick() {
   const { inBc, el } = raceStripTargets();
-  const viewing = inBc || (chanView && !chanView.hidden && currentChan && currentChan.type === 'stars');
+  const viewing = inBc || (document.getElementById('chanView') && !document.getElementById('chanView').hidden && currentChan && currentChan.type === 'stars');
   if (!el || !viewing || document.hidden) {
     raceStripHide();
     return;
@@ -24046,6 +24046,7 @@ rideDemoSeed();
 
 
 
+const PW_EYE = '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 
 const auth = document.getElementById('auth');
 const home = document.getElementById('home');
@@ -24636,7 +24637,7 @@ document.addEventListener('langchange', updateSoundLabel);
 // أزرار الشريط العلوي: الصفحة الشخصية وقناة النجوم تستخدمان الشريط نفسه ونفس الإجراءات
 function topAction(key) {
   // أي زر من الشريط يخرج من القناة أولاً، فتظهر الصفحة المطلوبة بدل أن تبقى القناة فوقها
-  if (chanView && !chanView.hidden) { chanChat.close(); chanView.classList.remove('open'); chanView.hidden = true; }
+  const chanViewEl = document.getElementById('chanView'); if (chanViewEl && !chanViewEl.hidden) { chanChat.close(); chanViewEl.classList.remove('open'); chanViewEl.hidden = true; }
   if (key === 'settings') appSettings.open();
   if (key === 'myCode') appSettings.openSheet(t('topbar.myCode'), buildMyCode());
   if (key === 'home') goHome();
@@ -28458,7 +28459,6 @@ async function toggleLock() {
 dm.setPersonOpen((person) => { loadPersonPage(person); });
 
 // زر إظهار كلمة المرور في كل حقول كلمة المرور، ليتأكد الشخص من كتابتها
-const PW_EYE = '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 function addPwEyes() {
   document.querySelectorAll('input[type="password"]').forEach((inp) => {
     if (inp.dataset.eye) return;
