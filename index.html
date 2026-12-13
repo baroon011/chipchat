@@ -19784,7 +19784,15 @@ function irOpenRoom(room, back) {
             p_role: role.value,
             p_max: Number(max.value) || 1,
           });
-          made.textContent = t('inst.roomCodeMade') + ': ' + c;
+          made.textContent = '';
+          const codeTxt = document.createElement('span'); codeTxt.textContent = t('inst.roomCodeMade') + ': ' + c;
+          const copyBtn = irBtn(t('inst.copy'), 'inst-btn-small', async () => {
+            let ok = false;
+            try { await navigator.clipboard.writeText(String(c)); ok = true; } catch (err) { ok = false; }
+            if (!ok) { const r = document.createRange(); r.selectNodeContents(codeTxt); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+            copyBtn.textContent = ok ? '✓' : t('inst.copy');
+          });
+          made.append(codeTxt, document.createTextNode(' '), copyBtn);
           email.value = '';
           loadCodes();
         } catch (e) { note.textContent = irErrText(e); }
