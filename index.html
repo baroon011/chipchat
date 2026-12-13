@@ -19549,6 +19549,7 @@ const irErrs = {
   not_in_room: 'لست عضواً في هذه الغرفة',
   bad_role: 'الدور غير صالح',
   not_member: 'هذا العضو ليس في الغرفة',
+  license_required: 'الرخصة منتهية أو غير مفعّلة لهذه القناة',
 };
 function irErrText(e) {
   const m = String((e && e.message) || e || '');
@@ -24262,8 +24263,42 @@ function openShop(type) {
     return n;
   };
   // قنوات التعلم عن بعد والاجتماعات: لا يحدث شيء هنا قبل صدور الرخصة والحصول على الكود
+  // قنوات الاجتماعات والتعلم عن بعد: تفعيل برخصة تُنشئ قناة المؤسسة
   if (type === 'institutions') {
-    wrap.append(el('p', 'shop-note', 'قنوات التعلم عن بعد والاجتماعات تُفعَّل بعد صدور الرخصة. بعد تفعيلها والحصول على الكود تظهر هنا خطوات الدخول.'));
+    const codeIn = el('input');
+    codeIn.type = 'text';
+    codeIn.maxLength = 20;
+    codeIn.placeholder = 'كود الرخصة';
+    const nameIn = el('input');
+    nameIn.type = 'text';
+    nameIn.maxLength = 60;
+    nameIn.placeholder = 'اسم القناة';
+    const msg = el('p', 'shop-note', 'أدخل كود الرخصة واسم القناة لتُنشأ قناة الاجتماعات.');
+    const act = el('button', 'shop-btn', 'تفعيل');
+    act.type = 'button';
+    act.addEventListener('click', async () => {
+      const code = codeIn.value.trim();
+      const name = nameIn.value.trim();
+      if (!code || name.length < 2) { msg.textContent = 'أدخل الكود واسماً من حرفين على الأقل'; return; }
+      act.disabled = true;
+      const { data, error } = await sbClient.rpc('meet_license_activate', { p_code: code, p_name: name });
+      act.disabled = false;
+      if (error) {
+        const m = String(error.message || '');
+        const errs = {
+          license_not_found: 'الكود غير صحيح',
+          license_used: 'تم استعمال هذا الكود',
+          license_revoked: 'هذا الكود ملغى',
+          license_wrong_kind: 'هذا الكود ليس لقنوات الاجتماعات',
+        };
+        const k = Object.keys(errs).find((x) => m.includes(x));
+        msg.textContent = k ? errs[k] : 'تعذّر التفعيل، حاول مرة أخرى';
+        return;
+      }
+      appSettings.closeSheet();
+      if (window.ccOpenInst) window.ccOpenInst(data);
+    });
+    wrap.append(msg, codeIn, nameIn, act);
     appSettings.openSheet(t('shop.title'), wrap);
     return;
   }
