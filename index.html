@@ -19558,7 +19558,7 @@ function irEl(tag, cls, text) {
   return e;
 }
 async function irRpc(name, args) {
-  const { data, error } = await irS.sb.irRpc(name, args);
+  const { data, error } = await irS.sb.rpc(name, args);
   if (error) throw error;
   return data;
 }
@@ -20046,7 +20046,8 @@ function showSetup() {
     if (!v) return;
     try { await rpc('chan_invite_join', { p_code: v }); await instOpen(); } catch (err) { fail(err); }
   });
-  e.setup.append(h1, name, go, h2, code, join);
+  // إنشاء القنوات المؤسسية يكون بتفعيل رخصة من المتجر فقط، فلا يظهر نموذج إنشاء هنا
+  e.setup.append(h2, code, join);
   e.body.appendChild(e.setup);
 }
 
