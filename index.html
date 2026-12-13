@@ -23935,11 +23935,14 @@ function pfRefresh() {
   updateSoundLabel();
   document.getElementById('pfNFr').textContent = String(dm.getFriends().length);
   document.getElementById('pfName').textContent = document.querySelector('.me-name')?.textContent || '';
-  const src = document.getElementById('stAvatarImg')?.getAttribute('src');
+  // الصورة من مصدر الشريط العلوي (نفس الصورة التي تظهر تلقائياً)، لا من أفاتار الإعدادات الافتراضي
+  const src = feedMe.avatar || myProfInfo.avatar || document.querySelector('.me .avatar img')?.getAttribute('src') || '';
   if (src) {
     document.getElementById('pfAvatarImg').setAttribute('src', src);
     document.getElementById('pfStoryImg').setAttribute('src', src);
   }
+  // نقطة الحالة على صورتي في الصفحة الشخصية: حالتي المختارة محلياً
+  paintPresence(document.querySelector('#pfPage .pf-av'), presMineStored());
 }
 // شراء قناة خاصة: من الشريط الجانبي (آخر زر) ومن اكتشف. الأسعار والأنواع تأتي من الخادم لاحقاً
 function openShop(type) {
@@ -26886,6 +26889,8 @@ function applyMeProfile(nick, avatar) {
     feedMe.avatar = avatar;
     const pfImg = document.getElementById('pfAvatarImg');
     if (pfImg) pfImg.src = avatar;
+    const pfStory = document.getElementById('pfStoryImg');
+    if (pfStory) pfStory.src = avatar;
     const av = document.querySelector('.me .avatar');
     if (av) {
       let im = av.querySelector('img');
