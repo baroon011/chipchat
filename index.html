@@ -24509,7 +24509,7 @@ function renderChans() {
   // القنوات التجارية تُعرض من صفها التجاري فقط، فنخفي نسختها العادية (صف chans المرآة)
   const commIds = new Set(commercialChans.map((c) => c.channel_id));
   const q = (document.getElementById('chanSearch')?.value || '').trim().toLowerCase();
-  const plainChans = myChannels.filter((c) => !commIds.has(c.id) && c.role === chanRoleFilter && (!q || (c.name || '').toLowerCase().includes(q)));
+  const plainChans = myChannels.filter((c) => !commIds.has(c.id) && !/^i[0-9a-f]{32}$/.test(c.id) && c.role === chanRoleFilter && (!q || (c.name || '').toLowerCase().includes(q)));
   chanList.replaceChildren(...barberRows, ...instRows, ...commRows, ...plainChans.map((c) => {
     const row = document.createElement('div');
     row.className = 'chan-row';
