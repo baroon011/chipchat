@@ -20370,12 +20370,12 @@ function topInit() {
   topPool.hidden = true;
   const editBar = imk('div', 'inst-edit-bar');
   editBar.hidden = true;
-  const hint = imk('small', 'inst-edit-hint', t('inst.barHint'));
-  const remove = imk('button', 'inst-btn inst-btn-small', t('inst.remove')); remove.type = 'button';
+  const hint = imk('small', 'inst-edit-hint'); hint.dataset.i18n = 'inst.barHint'; hint.textContent = t('inst.barHint');
+  const remove = imk('button', 'inst-btn inst-btn-small'); remove.type = 'button'; remove.dataset.i18n = 'inst.remove'; remove.textContent = t('inst.remove');
   remove.addEventListener('click', () => { if (!topSel) return; topLayout = topLayout.filter((k) => k !== topSel); topSel = null; topApply(); topSave(); });
-  const reset = imk('button', 'inst-btn inst-btn-small inst-btn-ghost', t('inst.resetBar')); reset.type = 'button';
+  const reset = imk('button', 'inst-btn inst-btn-small inst-btn-ghost'); reset.type = 'button'; reset.dataset.i18n = 'inst.resetBar'; reset.textContent = t('inst.resetBar');
   reset.addEventListener('click', () => { topLayout = TOP_DEFAULT.slice(); topSel = null; topApply(); topSave(); });
-  const done = imk('button', 'inst-btn inst-btn-small', t('inst.done')); done.type = 'button';
+  const done = imk('button', 'inst-btn inst-btn-small'); done.type = 'button'; done.dataset.i18n = 'inst.done'; done.textContent = t('inst.done');
   done.addEventListener('click', topExit);
   editBar.append(hint, remove, reset, done);
   topNav.after(editBar, topPool);
