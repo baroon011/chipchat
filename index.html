@@ -8754,6 +8754,16 @@ const feedTapState = { pid: null, at: 0, timer: null };
 // عدد مشاهدات الفيديو لكل منشور، والمنشورات التي سُجّلت مشاهدتها في هذه الجلسة
 const feedViews = new Map();
 const feedViewed = new Set();
+// المشاهدة تُسجَّل حين تظهر البطاقة نصفها على الأقل، مرة واحدة لكل منشور في الجلسة
+const feedSeen = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    feedSeen.unobserve(e.target);
+    feedCountView(e.target.dataset.pid);
+  }
+}, { threshold: 0.5 }) : null;
+const feedPendingViews = new Set();
+let feedViewsTimer = 0;
 let feedSeq = 0;
 let feedList = null;
 let wallList = null;
@@ -8894,6 +8904,8 @@ function feedPostEl(p) {
   const card = feedMk('article', 'ppCard');
   card.dataset.swipe = '';
   card.dataset.pid = p.id;
+  if (feedSeen && p.nick !== FEED_ME) feedSeen.observe(card);
+  feedNeedViews(p.id);
 
   const hd = feedMk('div', 'ppHd');
   const av = feedMk('span', 'ppAv', feedName(p.nick).slice(0, 1));
@@ -8928,7 +8940,8 @@ function feedPostEl(p) {
     }
     box.append(node);
   }
-  if (p.media.some((m) => m.type === 'video')) {
+  // عدد المشاهدات لكل المنشورات: الصور والفيديو والنص
+  {
     const vb = feedMk('div', 'ppViews');
     vb.dataset.pid = p.id;
     const vn = feedMk('span', 'ppVN', feedViewsText(p.id));
@@ -8943,7 +8956,9 @@ function feedPostEl(p) {
   const likeBtn = feedBtn(p.mine === 1 ? 'on' : '', '', { act: 'like', id: p.id });
   likeBtn.append(feedIcon('like', p.mine === 1), feedMk('span', '', String(p.likes)));
   const cmBtn = feedBtn(feedOpenPosts.has(p.id) ? 'on' : '', '', { act: 'cm', id: p.id });
-  cmBtn.append(feedIcon('cm', feedOpenPosts.has(p.id)), feedMk('span', '', String(p.comments.length)));
+  // قبل فتح التعليقات يأتي العدد من الخادم (cc)، وبعد تحميلها نعدّ القائمة الفعلية
+  const cmCount = p.cLoaded ? p.comments.length : (p.cc || 0);
+  cmBtn.append(feedIcon('cm', feedOpenPosts.has(p.id)), feedMk('span', '', String(cmCount)));
   const shareBtn = feedBtn('', '', { act: 'share', id: p.id });
   shareBtn.append(feedIcon('share', false), feedMk('span', '', t('feed.share')));
   act.append(likeBtn, cmBtn, shareBtn);
@@ -9190,6 +9205,7 @@ async function feedSend(pid) {
       id: feedUid('c'), parent: d.parent || null, nick: FEED_ME, to: d.to || '',
       text, at: Date.now(), likes: 0, dislikes: 0, mine: 0,
     });
+    post.cc = (post.cc || 0) + 1;
   }
   if (d.parent) feedOpenThreads.add(d.parent);
   feedDrafts[pid] = { text: '', to: '', parent: null };
@@ -9354,7 +9370,7 @@ function feedSideCard(p) {
 const feedServer = {
   publish: null, load: null, like: null, loadComments: null, addComment: null,
   delComment: null, delPost: null, editPost: null,
-  videoAdd: null, videoCounts: null, openSheet: null, track: null, details: null, likers: null,
+  viewMark: null, viewCounts: null, openSheet: null, track: null, details: null, likers: null,
 };
 
 function feedViewsText(pid) {
@@ -9362,15 +9378,33 @@ function feedViewsText(pid) {
   return '👁 ' + (n == null ? '…' : n) + ' ' + t('feed.views');
 }
 
-// تسجيل المشاهدة عند تشغيل الفيديو فعلاً، مرة واحدة لكل منشور في الجلسة
+// تسجيل المشاهدة مرة واحدة لكل منشور في الجلسة، ثم تحديث العدد
 function feedCountView(pid) {
   const id = String(pid);
-  if (feedViewed.has(id) || !feedServer.videoAdd) return;
+  if (!id || feedViewed.has(id) || !feedServer.viewMark) return;
   feedViewed.add(id);
-  feedServer.videoAdd(id).then((n) => {
-    if (typeof n === 'number') { feedViews.set(id, n); feedPaintViews(id); }
+  feedServer.viewMark(id).then(() => feedRefreshViews([id])).catch(() => {});
+}
+
+// جلب أعداد المشاهدات لمجموعة منشورات، ثم إعادة رسم أرقامها فقط
+function feedRefreshViews(ids) {
+  if (!feedServer.viewCounts || !ids.length) return;
+  feedServer.viewCounts(ids).then((map) => {
+    ids.forEach((id) => { feedViews.set(String(id), map[String(id)] || 0); feedPaintViews(id); });
   }).catch(() => {});
-  if (feedServer.track) feedServer.track(id).catch(() => {});
+}
+
+// تجميع طلبات الأعداد للمنشورات التي لم تُعرف بعد في دفعة واحدة
+function feedNeedViews(pid) {
+  const id = String(pid);
+  if (feedViews.has(id)) return;
+  feedPendingViews.add(id);
+  clearTimeout(feedViewsTimer);
+  feedViewsTimer = setTimeout(() => {
+    const ids = [...feedPendingViews];
+    feedPendingViews.clear();
+    feedRefreshViews(ids);
+  }, 60);
 }
 
 function feedPaintViews(pid) {
@@ -9451,16 +9485,9 @@ function feedLoad(rows, myUid) {
       media: r.media || [],
       comments: prev ? prev.comments : [],
       cLoaded: prev ? prev.cLoaded : false,
+      cc: r.cc || 0,
     };
   }));
-  // عدد المشاهدات للفيديوهات، ثم إعادة رسم الأرقام فقط (دون إعادة رسم البطاقات حتى لا يتوقف الفيديو)
-  const vids = feedPosts.filter((p) => p.media.some((m) => m.type === 'video')).map((p) => String(p.id));
-  if (vids.length && feedServer.videoCounts) {
-    feedServer.videoCounts(vids).then((map) => {
-      Object.keys(map).forEach((k) => feedViews.set(String(k), map[k]));
-      vids.forEach((id) => feedPaintViews(id));
-    }).catch(() => {});
-  }
   feedRender();
 }
 
@@ -25023,6 +25050,17 @@ feedServer.videoAdd = async (pid) => {
   const { data, error } = await sbClient.rpc('video_view_add', { p_post: pid });
   if (error) throw error;
   return typeof data === 'number' ? data : null;
+};
+feedServer.viewMark = async (pid) => {
+  const { error } = await sbClient.rpc('post_view_mark', { p_post: pid });
+  if (error) throw error;
+};
+feedServer.viewCounts = async (ids) => {
+  const { data, error } = await sbClient.rpc('post_view_counts', { p_posts: ids.slice(0, 100) });
+  if (error) throw error;
+  const m = {};
+  (data || []).forEach((r) => { m[r.post_id] = +r.cnt || 0; });
+  return m;
 };
 feedServer.videoCounts = async (ids) => {
   const { data, error } = await sbClient.rpc('video_view_counts', { p_posts: ids.slice(0, 100) });
