@@ -28410,7 +28410,8 @@ async function openNotifications() {
       if (n.kind === 'fr_req' || n.kind === 'fr_acc') { appSettings.close(); openFriendsSheet(); return; }
       // بث قناة أتابعها: تُفتح القناة للمشاهدة مباشرة
       if (n.kind === 'live_chan' && n.chan_id) { appSettings.closeSheet(); setTimeout(() => openStarFromSearch(n.chan_id), 320); return; }
-      if (n.ref_id) openPostFromNotif(n.ref_id, n.kind);
+      // نغلق قائمة الإشعارات أولاً حتى يظهر المنشور أمامنا لا خلفها
+      if (n.ref_id) { appSettings.closeSheet(); setTimeout(() => openPostFromNotif(n.ref_id, n.kind), 320); }
     });
     wrap.append(b);
   }
