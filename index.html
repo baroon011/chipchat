@@ -16046,13 +16046,13 @@ function atLicenses() {
   const list = atEl('div', 'at-list');
   let kind = 'commercial';
   let days = 30;
-  const KIND = [['commercial', 'تجارية'], ['noncommercial', 'غير تجارية']];
+  const KIND = [['commercial', 'تجارية'], ['noncommercial', 'غير تجارية'], ['meetings', 'اجتماعات وتعلم عن بعد']];
   const DAYS = [['30', 'شهر'], ['90', '3 أشهر'], ['365', 'سنة']];
   const countIn = atInput('1', 'number');
   const noteIn = atInput('', 'text');
   const staffIn = atInput('', 'number');
   const minIn = atInput('', 'number');
-  const kindLabel = (k) => (k === 'commercial' ? 'تجارية' : 'غير تجارية');
+  const kindLabel = (k) => (k === 'commercial' ? 'تجارية' : k === 'meetings' ? 'اجتماعات وتعلم عن بعد' : 'غير تجارية');
   const limitsLabel = (s, m) => (s ? s + ' موظف' : 'موظفون: بلا حد') + ' · ' + (m ? m + ' دقيقة مكالمات' : 'مكالمات: بلا حد');
   const copy = (s) => {
     try { navigator.clipboard.writeText(s).catch(() => {}); } catch (e) {}
