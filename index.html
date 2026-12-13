@@ -23981,6 +23981,12 @@ function openShop(type) {
     if (text) n.textContent = text;
     return n;
   };
+  // قنوات التعلم عن بعد والاجتماعات: لا يحدث شيء هنا قبل صدور الرخصة والحصول على الكود
+  if (type === 'institutions') {
+    wrap.append(el('p', 'shop-note', 'قنوات التعلم عن بعد والاجتماعات تُفعَّل بعد صدور الرخصة. بعد تفعيلها والحصول على الكود تظهر هنا خطوات الدخول.'));
+    appSettings.openSheet(t('shop.title'), wrap);
+    return;
+  }
   wrap.append(el('p', 'shop-note', t('shop.subs')), el('h4', 'shop-h', t('shop.types')));
   CHANNEL_TYPES.forEach((ch) => {
     const row = el('div', 'shop-type' + (ch.type === type ? ' on' : ''));
@@ -24110,7 +24116,8 @@ function commercialDetails(c) {
 async function loadCommercial() {
   try {
     const { data, error } = await sbClient.rpc('commercial_my_channels');
-    if (!error && Array.isArray(data)) commercialChans = data;
+    // الخادم يرجع كل قنوات المستخدم التي يملك حق إدارتها، فنأخذ التجارية فقط ليبقى زر المتجر والكتالوج لها وحدها
+    if (!error && Array.isArray(data)) commercialChans = data.filter((c) => c.kind === 'commercial');
   } catch (e) {}
   renderChans();
 }
