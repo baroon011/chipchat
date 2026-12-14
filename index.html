@@ -1768,6 +1768,9 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 .inst-proj-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .inst-proj-acts input { flex: 1 1 140px; min-width: 0; }
 
+/* صفوف الغرف داخل نوافذ المؤسسات: خلفية داكنة ونص فاتح ليظهر الاسم */
+.inst-sheet .chan-row { background: rgba(255, 255, 255, 0.08); color: #fff; }
+
 /* المؤثرات البصرية للهدايا: منقولة من النسخة القديمة */
 .fx{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;background:none;animation:fxBg 3.3s ease both;font-weight:800;font-size:20px;text-shadow:0 0 14px var(--fc)}
 .fxc img,.fxc b{width:min(68vw,300px);height:auto;max-height:52vh;object-fit:contain;font-size:130px;text-align:center;transform-style:preserve-3d;filter:drop-shadow(0 18px 16px rgba(0,0,0,.6)) drop-shadow(0 0 14px var(--fc));animation:fx3d 3.3s ease both}
@@ -25118,7 +25121,7 @@ authFormEl.addEventListener('submit', async (e) => {
     showHome(nick);
     loadAppConfig();
     // الزائر يدخل الدردشة العامة مباشرة، ومعه إرشادات البداية
-    goPublic(PUBLIC_ROOM);
+    if (pendingChanId) { waitPendingChan(); } else { goPublic(PUBLIC_ROOM); }
     return;
   }
   if (authKind === 'signup') {
@@ -25237,7 +25240,7 @@ sbClient.auth.getSession().then(({ data }) => {
   // رابط الاسترداد: نعرض شاشة تعيين كلمة مرور جديدة بدل الدخول التلقائي
   if (recoveryLink || recoveryMode) { auth.hidden = false; renderAuthForm('reset'); return; }
   if (data && data.session) { showHome(); feedServer.load(); }
-  else if (pendingChanId) { linkVisitorStart(); }
+  else if (pendingChanId) { auth.hidden = false; } // الرابط بلا جلسة: شاشة الاختيار (دخول بحساب أو كزائر باسم يكتبه)
   else { auth.hidden = false; }
 }).catch(() => { auth.hidden = false; });
 
