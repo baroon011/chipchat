@@ -26378,7 +26378,7 @@ Object.defineProperty(window, 'CV', {
   get() { return currentChan ? { key: 'ch:' + currentChan.id, ch: currentChan.id } : null; },
 });
 window.ccSb = sbClient;
-vbInit();
+// vbInit(); // معطّلة مؤقتاً للتشخيص
 window.ccNrDm = function (uid, nick) { if (uid) dm.openChat({ id: uid, name: nick || '' }); };
 window.ccNrCall = function (uid, nick, video) { if (uid) call.start(callPairRoom(uid), nick || '', !!video, uid); };
 (function () {
