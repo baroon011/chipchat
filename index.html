@@ -19810,7 +19810,7 @@ function irOpenRoom(room, back) {
     max.type = 'number';
     max.min = '1';
     max.max = '1000';
-    max.value = '1';
+    max.value = '100';
     max.placeholder = t('inst.roomMaxPh');
     const made = irEl('p', 'inst-note', '');
     const codesBox = irEl('div');
@@ -20275,7 +20275,14 @@ function showSetup() {
   join.addEventListener('click', async () => {
     const v = code.value.trim();
     if (!v) return;
-    try { await rpc('chan_invite_join', { p_code: v }); await instOpen(); } catch (err) { fail(err); }
+    try {
+      try { await rpc('chan_invite_join', { p_code: v }); }
+      catch (firstErr) {
+        // كود الصف يضيف الطالب إلى القناة والصف معاً (room_join)
+        try { await rpc('room_join', { p_code: v }); } catch (_) { throw firstErr; }
+      }
+      await instOpen();
+    } catch (err) { fail(err); }
   });
   // إنشاء القنوات المؤسسية يكون بتفعيل رخصة من المتجر فقط، فلا يظهر نموذج إنشاء هنا
   e.setup.append(h2, code, join);
