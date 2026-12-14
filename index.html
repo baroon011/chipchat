@@ -1695,7 +1695,7 @@ textarea.st-input {
 .mp-note { color: var(--muted); text-align: center; padding: 24px 8px; }
 
 /* حماية قناة المؤسسات: العلامة المائية، والمنع، والتعتيم */
-.cg-wm { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: .14; background-repeat: repeat; }
+.cg-wm { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: .14; background-color: currentColor; -webkit-mask-repeat: repeat; mask-repeat: repeat; }
 body.cg-on .inst-view { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 body.cg-on .inst-view img, body.cg-on .inst-view video { -webkit-user-drag: none; pointer-events: none; }
 body.cg-hid .inst-view { filter: blur(22px) !important; }
@@ -19496,8 +19496,10 @@ function cgPaint() {
   const d = new Date();
   const text = (cgNick() || '') + '  •  ' + d.toLocaleDateString('ar-EG') + ' ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
   const safe = text.replace(/[<>&"']/g, '');
-  const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='360' height='160'><text x='20' y='80' transform='rotate(-24 180 80)' font-size='18' font-family='sans-serif' fill='white'>" + safe + '</text></svg>';
-  cgWm.style.backgroundImage = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(svg) + '")';
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='360' height='160'><text x='20' y='80' transform='rotate(-24 180 80)' font-size='18' font-family='sans-serif' fill='black'>" + safe + '</text></svg>';
+  const mask = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(svg) + '")';
+  cgWm.style.webkitMaskImage = mask;
+  cgWm.style.maskImage = mask;
 }
 
 function cgShield() {
