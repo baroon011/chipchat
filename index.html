@@ -20814,7 +20814,6 @@ async function openProjMembers(proj, after) {
 const VB_CLS = 'vb-badge';
 let vbNicks = new Set();
 let vbRe = null;
-let vbObs = null;
 let vbRaf = 0;
 
 function vbEl() {
@@ -20871,22 +20870,17 @@ async function vbLoad() {
   } catch (e) { /* لا شيء: الشارة اختيارية */ }
 }
 
+// لا توجد مراقبة للتغييرات (MutationObserver) لتفادي الحلقات على الصفحات الكبيرة:
+// المسح دوري وخفيف، ويلتقط الأسماء الجديدة خلال ثوانٍ
 function vbInit() {
-  if (vbObs) return;
-  vbObs = new MutationObserver((muts) => {
-    if (!vbRe) return;
-    for (const mu of muts) {
-      mu.addedNodes.forEach((n) => {
-        if (n.nodeType === 3) vbMarkNode(n);
-        else if (n.nodeType === 1 && n.className !== VB_CLS) vbScan(n);
-      });
-      if (mu.type === 'characterData') vbMarkNode(mu.target);
-    }
-  });
-  vbObs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  if (vbInit.done) return;
+  vbInit.done = true;
   vbLoad();
-  if (window.ccSb && window.ccSb.auth) window.ccSb.auth.onAuthStateChange(() => vbLoad());
-  setInterval(vbLoad, 5 * 60 * 1000);
+  setInterval(() => { try { vbSchedule(document.body); } catch (e) { /* تجاهل */ } }, 3000);
+  setInterval(() => { vbLoad(); }, 5 * 60 * 1000);
+  if (window.ccSb && window.ccSb.auth && window.ccSb.auth.onAuthStateChange) {
+    window.ccSb.auth.onAuthStateChange(() => { vbLoad(); });
+  }
 }
 
 // دردشة قناة النجوم: كتابة فقط (بلا صور أو فيديو أو صوت)، تعليقات، رد على التعليق، وهدايا مجانية.
@@ -26378,7 +26372,7 @@ Object.defineProperty(window, 'CV', {
   get() { return currentChan ? { key: 'ch:' + currentChan.id, ch: currentChan.id } : null; },
 });
 window.ccSb = sbClient;
-// vbInit(); // معطّلة مؤقتاً للتشخيص
+vbInit();
 window.ccNrDm = function (uid, nick) { if (uid) dm.openChat({ id: uid, name: nick || '' }); };
 window.ccNrCall = function (uid, nick, video) { if (uid) call.start(callPairRoom(uid), nick || '', !!video, uid); };
 (function () {
