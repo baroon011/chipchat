@@ -4490,6 +4490,10 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .vu-admin-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0; }
 .vu-admin-grid img { width: 100%; border-radius: 10px; max-height: 360px; object-fit: contain; background: #000; }
 
+/* صورة صاحب القناة داخل زر الرأس، وسطر اسمه أعلى اسم القناة */
+.chan-view .chan-me img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.chan-view .chan-owner { display: flex; align-items: center; gap: 4px; font-size: 13px; opacity: .85; }
+
   </style>
 </head>
 <body>
@@ -4863,6 +4867,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
       <header class="inst-head chan-head">
         <button class="chan-me" id="chanMeBtn" type="button" data-i18n-aria="topbar.settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></button>
         <div class="chan-head-text">
+          <small id="chanOwnerLine" class="chan-owner" hidden></small>
           <h2 id="chanViewTitle"></h2>
           <small id="chanViewRole" hidden></small>
         </div>
@@ -21056,9 +21061,24 @@ function vbSchedule(root) {
   vbRaf = requestAnimationFrame(() => vbScan(root || document.body));
 }
 
+// معرّفات القنوات الموثّقة (تُستخدم لشارة القناة في القائمة وفي صفحتها)
+let vbChanIds = new Set();
+function vbIsChan(id) { return !!id && vbChanIds.has(String(id)); }
+
+async function vbLoadChans() {
+  const sb = window.ccSb;
+  if (!sb) return;
+  try {
+    const { data, error } = await sb.rpc('chan_verified_all');
+    if (error || !Array.isArray(data)) return;
+    vbChanIds = new Set(data.map((r) => String(r.chan_id || '')).filter(Boolean));
+  } catch (e) { /* الشارة اختيارية */ }
+}
+
 async function vbLoad() {
   const sb = window.ccSb;
   if (!sb) return;
+  vbLoadChans();
   try {
     const { data, error } = await sb.rpc('user_verified_all');
     if (error || !Array.isArray(data)) return;
@@ -24727,6 +24747,7 @@ function renderChans() {
     const row = document.createElement('div');
     row.className = 'chan-row';
     row.textContent = c.name;
+    if (vbIsChan(c.id)) row.append(vbEl());
     row.addEventListener('click', () => { closeChansPage(); openChanView(c); });
     return row;
   }));
@@ -25980,11 +26001,37 @@ async function starTitle(c) {
   const { data } = await sbClient.from('profiles').select('nick').eq('id', c.owner).maybeSingle();
   return (data && data.nick) || c.name;
 }
+// اسم القناة في رأس الصفحة، ومعه شارة التوثيق إن كانت القناة موثّقة
+function paintChanName(name) {
+  const h = document.getElementById('chanViewTitle');
+  h.textContent = name;
+  if (currentChan && vbIsChan(currentChan.id)) h.append(vbEl());
+}
+// اسم صاحب القناة وصورته أعلى الصفحة، مثل صفحته الشخصية، مع شارته إن كان موثّقاً
+async function paintChanOwner(c) {
+  const line = document.getElementById('chanOwnerLine');
+  const me = document.getElementById('chanMeBtn');
+  if (line) { line.hidden = true; line.textContent = ''; }
+  try {
+    const { data: ch } = await sbClient.from('chans').select('owner').eq('id', c.id).maybeSingle();
+    if (!ch || !ch.owner || currentChan !== c) return;
+    const { data: p } = await sbClient.from('profiles').select('nick,avatar').eq('id', ch.owner).maybeSingle();
+    if (!p || currentChan !== c) return;
+    if (line) { line.textContent = p.nick || ''; line.hidden = !p.nick; }
+    if (p.avatar && me) {
+      const img = document.createElement('img');
+      img.src = p.avatar;
+      img.alt = '';
+      me.replaceChildren(img);
+    }
+  } catch (e) { /* يبقى الشكل الافتراضي */ }
+}
 function openChanView(c) {
   if (!termsAccepted()) return showTerms(() => openChanView(c));
   currentChan = c;
-  document.getElementById('chanViewTitle').textContent = c.name;
-  starTitle(c).then((title) => { if (currentChan === c) document.getElementById('chanViewTitle').textContent = title; });
+  paintChanName(c.name);
+  starTitle(c).then((title) => { if (currentChan === c) paintChanName(title); });
+  paintChanOwner(c);
   chanSay('');
   chanView.hidden = false;
   // صفحة القناة ترتفع فوق شاشة التفاصيل وصفحة القنوات حتى لا تبقى مخفية خلفهما
