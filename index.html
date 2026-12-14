@@ -4494,6 +4494,11 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .chan-view .chan-me img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .chan-view .chan-owner { display: flex; align-items: center; gap: 4px; font-size: 13px; opacity: .85; }
 
+/* اسم صاحب القناة يظهر تحت صورته مباشرة، كما في صفحته الشخصية */
+.chan-view .chan-me-wrap { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 96px; }
+.chan-view .chan-owner { justify-content: center; flex-wrap: wrap; text-align: center; font-size: 12px; font-weight: 700; line-height: 1.2; }
+.chan-view .chan-owner[hidden] { display: none; }
+
   </style>
 </head>
 <body>
@@ -4865,9 +4870,11 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
     <!-- قناة المؤسسات: شريط علوي قابل للتمرير وحقل كتابة سفلي -->
     <section class="st-view inst-view chan-view" id="chanView" hidden>
       <header class="inst-head chan-head">
-        <button class="chan-me" id="chanMeBtn" type="button" data-i18n-aria="topbar.settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></button>
-        <div class="chan-head-text">
+        <div class="chan-me-wrap">
+          <button class="chan-me" id="chanMeBtn" type="button" data-i18n-aria="topbar.settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></button>
           <small id="chanOwnerLine" class="chan-owner" hidden></small>
+        </div>
+        <div class="chan-head-text">
           <h2 id="chanViewTitle"></h2>
           <small id="chanViewRole" hidden></small>
         </div>
