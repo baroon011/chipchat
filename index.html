@@ -4625,12 +4625,16 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 }
 .pf-cover .pf-round { color: var(--purple, #7b2cff) !important; }
 
-/* حواف أيقونات الشريط العلوي والسفلي: الحافة نفسها بلون الثيم (--purple) ظاهرة دائماً، بلا دوائر خارجية */
+/* حواف أيقونات الشريط العلوي والسفلي: توهج نيون بلون الثيم (--purple) حول الأيقونة نفسها، دون أي دائرة */
 .topbar .ibtn,
 .tab .ico {
-  box-sizing: border-box;
-  border: 2px solid var(--purple, #7b2cff);
-  box-shadow: inset 0 0 8px color-mix(in srgb, var(--purple, #7b2cff) 45%, transparent);
+  border: 0 !important;
+  box-shadow: none !important;
+  background: none !important;
+}
+.topbar .ibtn svg,
+.tab .ico svg {
+  filter: drop-shadow(0 0 2px var(--purple, #7b2cff)) drop-shadow(0 0 5px var(--purple, #7b2cff));
 }
 
   </style>
