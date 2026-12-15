@@ -14903,6 +14903,24 @@ const RS_RINGS = [
 ];
 const RS_BANDS = 16;
 
+// لون الوردة يتبع لون الثيم الحالي: نأخذ درجة اللون (hue) من المتغير --purple في الثيم
+function rsReadHue() {
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue('--purple').trim();
+    const m = /^#([0-9a-f]{6})$/i.exec(v);
+    if (!m) return 268;
+    const n = parseInt(m[1], 16);
+    const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (!d) return 268;
+    let h;
+    if (mx === r) h = ((g - b) / d) % 6;
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    return (Math.round(h * 60) + 360) % 360;
+  } catch (e) { return 268; }
+}
+
 function rsPetal(ctx, cx, cy, ang, L, hw, r0, fill, stroke) {
   const dx = Math.cos(ang), dy = Math.sin(ang), nx = -dy, ny = dx;
   const bx = cx + dx * r0, by = cy + dy * r0, tx = cx + dx * L, ty = cy + dy * L, l = L - r0;
@@ -14932,6 +14950,8 @@ function mountRose({ anchor, parent, page, ringR = 0.34 }) {
   let level = 0;
   let peak = 0.2; // أعلى قيمة حديثة للنطاقات، تتكيف مع مستوى الصوت
   let prevSum = 0;
+  let baseHue = 268;
+  let hueTick = 0;
   const band = new Array(RS_BANDS).fill(0);
   const ST = [];
   for (let i = 0; i < 40; i++) ST.push({ x: Math.random(), y: Math.random(), r: 0.5 + Math.random() * 1.2, ph: Math.random() * 6.28, f: 0.6 + Math.random() * 1.4 });
@@ -14997,6 +15017,7 @@ function mountRose({ anchor, parent, page, ringR = 0.34 }) {
     ctx.clearRect(0, 0, W, H);
 
     t += 0.02;
+    if (hueTick++ % 60 === 0) baseHue = rsReadHue();
     const playing = !!(musicCtx && musicAudio && !musicAudio.paused);
     readAudio(playing);
     const idle = 0.12 + 0.12 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.6), 2);
@@ -15024,12 +15045,12 @@ function mountRose({ anchor, parent, page, ringR = 0.34 }) {
       const L = R * P.rf * (0.92 + 0.28 * beat + 0.3 * P.v);
       const hw = L * 0.24 * P.base;
       const a = 0.2 + beat * 0.35 + P.v * 0.4;
-      const hue = 268 + P.ring * 6 + (P.idx / RS_RINGS[P.ring].n) * 10 + beat * 30;
+      const hue = baseHue + P.ring * 6 + (P.idx / RS_RINGS[P.ring].n) * 10 + beat * 30;
       rsPetal(ctx, cx, cy, ang, L, hw, R * 0.04, 'hsla(' + hue.toFixed(1) + ',95%,' + (60 + beat * 18 + P.v * 15).toFixed(1) + '%,' + a.toFixed(3) + ')', 'rgba(245,235,255,0.35)');
     }
     ctx.beginPath();
     ctx.arc(cx, cy, R * 0.05, 0, Math.PI * 2);
-    ctx.fillStyle = 'hsla(300,100%,85%,0.45)';
+    ctx.fillStyle = 'hsla(' + ((baseHue + 32) % 360) + ',100%,85%,0.45)';
     ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
   }
