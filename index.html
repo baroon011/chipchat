@@ -6482,7 +6482,7 @@ function initSettings(handlers = {}) {
   document.querySelectorAll('[data-theme-pick]').forEach((b) => {
     b.addEventListener('click', () => applyTheme(b.dataset.themePick, true));
   });
-  applyTheme(readStorage(THEME_KEY) || readStorage('cc_default_theme') || 'blue');
+  applyTheme(readStorage(THEME_KEY) || readStorage('cc_default_theme') || 'green');
 
   // ----- خلفية الثيم: 3 خيارات لكل ثيم، أو صورة من الجهاز -----
   function setBg(value, pressed) {
@@ -16227,7 +16227,7 @@ function atVerify() {
       o.textContent = t('theme.' + k);
       themeSel.append(o);
     });
-    atLoadConfig('default_theme', 'blue').then((v) => { themeSel.value = v || 'blue'; }).catch(() => {});
+    atLoadConfig('default_theme', 'green').then((v) => { themeSel.value = v || 'green'; }).catch(() => {});
     const themeSave = atBtn(t('at.theme.save'), 'chip', async () => {
       const err = await atSaveConfig('default_theme', themeSel.value);
       report(err);
