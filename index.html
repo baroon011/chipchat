@@ -4625,7 +4625,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 }
 .pf-cover .pf-round { color: var(--purple, #7b2cff) !important; }
 
-/* حواف أيقونات الشريط العلوي والسفلي: توهج نيون بلون الثيم (--purple) حول الأيقونة نفسها، دون أي دائرة */
+/* حواف أيقونات الشريط العلوي والسفلي: حدود نيون حادة بلون الثيم (--purple) حول الأيقونة، دون دائرة */
 .topbar .ibtn,
 .tab .ico {
   border: 0 !important;
@@ -4634,7 +4634,8 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 }
 .topbar .ibtn svg,
 .tab .ico svg {
-  filter: drop-shadow(0 0 2px var(--purple, #7b2cff)) drop-shadow(0 0 5px var(--purple, #7b2cff));
+  /* حدود حادة بدون تمويه: إزاحة 1px في الاتجاهات الأربعة بلون الثيم */
+  filter: drop-shadow(1px 0 0 var(--purple, #7b2cff)) drop-shadow(-1px 0 0 var(--purple, #7b2cff)) drop-shadow(0 1px 0 var(--purple, #7b2cff)) drop-shadow(0 -1px 0 var(--purple, #7b2cff));
 }
 
   </style>
