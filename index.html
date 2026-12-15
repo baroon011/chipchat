@@ -26575,6 +26575,26 @@ function chanInfoSheet() {
 }
 document.getElementById('chanViewTitle').addEventListener('click', chanInfoSheet);
 // المالك يغيّر صورة القناة من زر الصورة في الأعلى
+// صورة القناة: قص مربع وتصغير إلى 256 بصيغة webp قبل الرفع (يتحمل صور الهاتف الكبيرة)
+function chanImageBlob(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const m = Math.min(img.width, img.height);
+      c.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, 256, 256);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/webp', 0.88);
+    };
+    img.onerror = () => reject(new Error('image_load'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+// رسالة الحالة تظهر داخل ورقة الإعدادات نفسها حتى لا تضيع
+function chanAvatarMsg(text) {
+  const el = document.querySelector('.chan-set-hint');
+  if (el) el.textContent = text; else chanNote(text);
+}
 function chanPickAvatar(c, done) {
   // الإدخال يُضاف إلى الصفحة قبل فتح المعرض، لأن متصفحات الهاتف لا تفتح الملف إن بقي خارج الصفحة
   const inp = document.createElement('input');
@@ -26587,22 +26607,20 @@ function chanPickAvatar(c, done) {
     const f = inp.files && inp.files[0];
     cleanup();
     if (!f) return;
-    if (f.size > 2 * 1024 * 1024) { chanNote(t('chan.avatarTooBig')); return; }
-    const type = f.type || 'image/jpeg';
-    const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
-    const path = c.id + '/avatar.' + ext;
-    chanNote(t('chan.avatarSaving'));
+    chanAvatarMsg(t('chan.avatarSaving'));
     try {
-      const up = await sbClient.storage.from('chan-avatars').upload(path, f, { contentType: type, upsert: true });
-      if (up.error) throw up.error;
+      const blob = await chanImageBlob(f);
+      const path = c.id + '/' + Date.now() + '.webp';
+      const up = await sbClient.storage.from('chan-avatars').upload(path, blob, { contentType: 'image/webp', upsert: false });
+      if (up.error) throw new Error('upload: ' + up.error.message);
       const r = await sbClient.rpc('chan_set_avatar', { p_chan: c.id, p_path: path });
-      if (r.error) throw r.error;
+      if (r.error) throw new Error('save: ' + r.error.message);
       c.data = { ...(c.data || {}), avatar: path };
       if (currentChan === c) paintChanAvatar(c);
       if (done) done();
-      chanNote(t('chan.avatarDone'));
+      chanAvatarMsg(t('chan.avatarDone'));
     } catch (e) {
-      chanNote(t('chan.avatarFail') + ' ' + ((e && (e.message || e.error)) || ''));
+      chanAvatarMsg(t('chan.avatarFail') + ' ' + (e && e.message ? e.message : ''));
     }
   });
   inp.click();
@@ -28225,11 +28243,27 @@ function stNotice(text) {
 }
 
 // حفظ الأفاتار الجاهزة التي يختارها المستخدم من الإعدادات
+// الصور المقترحة من التطبيق (SVG) تُحوَّل إلى webp بنفس مقاس صور الرفع قبل الحفظ
+function rasterAvatarSrc(src) {
+  return new Promise((resolve, reject) => {
+    if (!/^data:image\/svg/.test(src)) { resolve(src); return; }
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 96;
+      c.getContext('2d').drawImage(img, 0, 0, 96, 96);
+      resolve(c.toDataURL('image/webp', 0.9));
+    };
+    img.onerror = () => reject(new Error('avatar_svg'));
+    img.src = src;
+  });
+}
 async function saveAvatarSrc(src) {
   try {
-    const { error } = await sbClient.rpc('set_avatar', { p_img: src });
+    const payload = await rasterAvatarSrc(src);
+    const { error } = await sbClient.rpc('set_avatar', { p_img: payload });
     if (error) throw error;
-    applyMeProfile(null, src);
+    applyMeProfile(null, payload);
     stNotice(t('settings.saved'));
   } catch (e) {
     console.error('set_avatar failed', e);
