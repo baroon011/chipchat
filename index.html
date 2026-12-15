@@ -4527,6 +4527,22 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 }
 .tour-bub .tour-skip { background: transparent; color: var(--ink, #222); border: 1px solid var(--purple, #7b2cff); padding: 7px 16px; }
 
+/* شريط المحادثات المصغرة على يمين الشاشة */
+.dm-tray { position: fixed; right: 8px; top: 132px; z-index: 900; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.dm-tray[hidden] { display: none; }
+.dm-tray-item {
+  position: relative; width: 46px; height: 46px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 2px solid var(--purple, #7b2cff); background: var(--surface, #fff); color: var(--ink, #222);
+  display: grid; place-items: center; font-weight: 700; font-size: 18px; font-family: inherit;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); touch-action: pan-y;
+}
+.dm-tray-item .dm-avatar { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; font-weight: 700; }
+.dm-tray-item .dm-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.dm-tray-badge {
+  position: absolute; top: -6px; left: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: #e11d48; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; display: grid; place-items: center;
+}
+
 /* شارة التوثيق بجانب الاسم */
 .vb-badge { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin-inline-start: 4px; border-radius: 50%; background: #1d9bf0; color: #fff; font-size: 9px; font-weight: 700; line-height: 1; vertical-align: middle; flex: 0 0 auto; }
 
@@ -8132,6 +8148,12 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
   const friendsList = $('stFriendsList');
   const friendsEmpty = $('stFriendsEmpty');
   const stage = $('dmWindows');
+  // شريط المحادثات المصغرة على يمين الشاشة: حتى محادثتين أيقونتان، وأكثر من ذلك أيقونة واحدة تفتح القائمة
+  const tray = document.createElement('div');
+  tray.className = 'dm-tray';
+  tray.hidden = true;
+  document.body.append(tray);
+  let trayOpen = false;
 
   let inbox = [];
   let friends = [];
@@ -8257,7 +8279,8 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
   // ----- المحادثات: فتح، تصغير، تكبير، إغلاق -----
   function setFull(id) {
     windows.forEach((w) => {
-      w.state = w.id === id ? 'full' : 'min';
+      if (w.id === id) { w.state = 'full'; w.unread = 0; }
+      else if (w.state === 'full') w.state = 'min';
     });
     render();
   }
@@ -8877,6 +8900,49 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
     stage.innerHTML = '';
     const full = windows.find((w) => w.state === 'full');
     if (full) stage.append(buildFull(full));
+    renderTray();
+  }
+
+  // ----- عناصر الشريط: أيقونة لكل محادثة، وعداد أحمر للرسائل غير المقروءة -----
+  function trayBadge(n) {
+    const s = document.createElement('span');
+    s.className = 'dm-tray-badge';
+    s.textContent = String(n);
+    return s;
+  }
+  function trayItem(w) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dm-tray-item';
+    b.setAttribute('aria-label', w.name || '');
+    b.append(avatarEl(w.name, w.avatar || ''));
+    if (w.unread > 0) b.append(trayBadge(w.unread));
+    b.addEventListener('click', () => {
+      if (b.dataset.dragged === '1') return; // السحب لا يفتح المحادثة
+      trayOpen = false;
+      setFull(w.id);
+    });
+    // السحب السريع يمينا أو يسارا يغلق المحادثة المصغرة
+    swipe(b, { away: true, onSwipe: () => closeWindow(w.id) });
+    return b;
+  }
+  function renderTray() {
+    const mins = windows.filter((w) => w.state === 'min');
+    tray.replaceChildren();
+    tray.hidden = mins.length === 0;
+    if (!mins.length) { trayOpen = false; return; }
+    if (mins.length <= 2) { mins.forEach((w) => tray.append(trayItem(w))); return; }
+    // أكثر من محادثتين: أيقونة واحدة تحمل مجموع الرسائل غير المقروءة، وتفتح القائمة العامودية
+    const total = mins.reduce((s, w) => s + (w.unread || 0), 0);
+    const stack = document.createElement('button');
+    stack.type = 'button';
+    stack.className = 'dm-tray-item dm-tray-stack';
+    stack.setAttribute('aria-label', String(mins.length));
+    stack.textContent = '💬';
+    if (total > 0) stack.append(trayBadge(total));
+    stack.addEventListener('click', () => { trayOpen = !trayOpen; renderTray(); });
+    tray.append(stack);
+    if (trayOpen) mins.forEach((w) => tray.append(trayItem(w)));
   }
 
   // ----- قائمة الشخص (من اسمه في الدردشة العامة) -----
@@ -8993,14 +9059,22 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
       return friends;
     },
     // رسالة نصية واردة من الخادم (أو من حسابي من جهاز آخر)
-    receive(id, name, msg) {
+    receive(id, name, msg, live = false) {
       let w = windows.find((x) => x.id === id);
       if (!w) {
-        w = { id, name: name || '', state: 'min', messages: [], pending: null };
+        w = { id, name: name || '', state: live ? 'min' : 'idle', messages: [], pending: null, unread: 0 };
         windows.push(w);
+      } else if (live && w.state === 'idle') {
+        w.state = 'min';
       }
       if (name && !w.name) w.name = name;
       w.messages.push({ at: msg.at || Date.now(), type: msg.type || 'text', text: msg.text || '', mine: !!msg.mine, url: msg.url || '', name: msg.name || '', path: msg.path || '' });
+      if (live && w.state !== 'full') w.unread = (w.unread || 0) + 1;
+      render();
+    },
+    // صور أصحاب المحادثات: تُملأ من ملفاتهم الشخصية
+    setAvatars(map) {
+      windows.forEach((w) => { if (map[w.id]) w.avatar = map[w.id]; });
       render();
     },
     openChat(p) {
@@ -29640,11 +29714,23 @@ function dmLiveSubscribe(ids) {
       const other = dmOtherOf(r.room);
       if (!other) return;
       const item = await dmItemOf(r, Date.now(), false);
-      dm.receive(other, r.nick || '', item);
+      dm.receive(other, r.nick || '', item, true);
+      dmFetchAvatars([other]);
       dmPushInbox(other, r.nick || '', item.text || '📎', Date.now());
       if (notifSoundOn()) playSound('message');
     })
     .subscribe();
+}
+// صور أصحاب المحادثات الخاصة من الملفات الشخصية، لتظهر على أيقونات المحادثات
+async function dmFetchAvatars(ids) {
+  const list = [...new Set((ids || []).filter(Boolean))];
+  if (!list.length) return;
+  try {
+    const { data } = await sbClient.from('profiles').select('id,avatar').in('id', list);
+    const map = {};
+    (data || []).forEach((p) => { if (p.avatar) map[p.id] = p.avatar; });
+    if (Object.keys(map).length) dm.setAvatars(map);
+  } catch (e) { /* الصورة اختيارية */ }
 }
 async function dmStart() {
   if (!pubMyId) return;
@@ -29665,6 +29751,7 @@ async function dmStart() {
       dm.receive(other, names[other] || '', item);
       dmPushInbox(other, names[other] || '', item.text || '📎', at);
     }
+    dmFetchAvatars(others);
   } catch (e) {}
   dmLiveSubscribe();
 }
