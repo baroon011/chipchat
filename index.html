@@ -19465,6 +19465,8 @@ function initStatus(deps) {
     '.st-cm-row{padding:6px 0;font-size:14px;line-height:1.6}' +
     '.st-cm-kid{margin-inline-start:22px}' +
     '.st-cm-row b{display:block;font-size:13px}' +
+    '.st-cm-head{display:flex;align-items:center;gap:8px}' +
+    '.st-cm-av{width:26px;height:26px;border-radius:50%;object-fit:cover;flex:none;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15)}' +
     '.st-cm-acts{display:flex;gap:12px;margin-top:2px}' +
     '.st-cm-acts button{background:none;border:0;color:#fff;font-weight:700;font-size:12px;font-family:inherit;padding:2px 0;cursor:pointer}' +
     '.st-cm-acts button.on{color:#ff8ae6}' +
@@ -19510,6 +19512,13 @@ function initStatus(deps) {
       d.className = 'st-cm-row' + (kid ? ' st-cm-kid' : '');
       const who = document.createElement('b');
       who.textContent = c.nick || '';
+      const av = document.createElement('img');
+      av.className = 'st-cm-av';
+      av.alt = '';
+      av.src = c.avatarUrl || '';
+      const head = document.createElement('div');
+      head.className = 'st-cm-head';
+      head.append(av, who);
       const txt = document.createElement('span');
       txt.textContent = c.body || '';
       const acts = document.createElement('div');
@@ -19524,7 +19533,7 @@ function initStatus(deps) {
       lk.textContent = '❤ ' + stTr('status.likeComment') + (c.likes ? ' ' + c.likes : '');
       lk.onclick = () => cmToggleLike(c);
       acts.append(rep, lk);
-      d.append(who, txt, acts);
+      d.append(head, txt, acts);
       return d;
     };
     roots.forEach((c) => {
@@ -19538,6 +19547,9 @@ function initStatus(deps) {
     const { data, error } = await sb.rpc('status_comment_list', { p_id: r.id });
     if (error) { $f('.st-note').textContent = stTr('status.failed') + ': ' + error.message; return; }
     cmList = Array.isArray(data) ? data : [];
+    const nicks = [...new Set(cmList.map((c) => c.nick).filter(Boolean))];
+    const av = nicks.length ? await deps.avatarMap(nicks) : {};
+    cmList.forEach((c) => { c.avatarUrl = (av && av[c.nick]) || c.avatar || ''; });
     r.comments = cmList.length;
     $f('#stRCnN').textContent = r.comments || '';
     cmRender();
