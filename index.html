@@ -24771,7 +24771,8 @@ rideDemoSeed();
       { msg: 'tour.end', btn: 'tour.finish' },
     ],
   };
-  const KEY = (aud) => 'cc_tour_' + aud + '_v1';
+  // كل نسخة من الجولة لها مفتاحها، فالنسخة الجديدة تظهر حتى لو أُنهيت أو تُخطّيت نسخة سابقة على الجهاز
+  const KEY = (aud) => 'cc_tour_' + aud + '_v6';
   let steps = null, idx = 0, shown = -1, active = false, timer = null, allowed = null;
   let root = null, ring = null, bub = null;
 
