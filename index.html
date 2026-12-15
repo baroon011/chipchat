@@ -24801,8 +24801,13 @@ rideDemoSeed();
     } catch (e) { return null; }
   }
   // الضغط مسموح فقط على الزر المطلوب الآن وعلى أزرار الجولة نفسها؛ التمرير يبقى حراً
+  // شروط الاستخدام تظهر فوق الجولة عند فتح القناة: نوقف الجولة مؤقتا حتى يوافق المستخدم
+  function paused() {
+    const g = document.getElementById('termsGate');
+    return !!g && visible(g);
+  }
   function guard(e) {
-    if (!active || !e.isTrusted) return; // الضغط البرمجي من الجولة نفسها مسموح
+    if (!active || !e.isTrusted || paused()) return; // الضغط البرمجي من الجولة نفسها مسموح
     const inBub = bub && bub.contains(e.target) && e.target.closest('button');
     const onTarget = allowed && allowed.contains(e.target);
     if (!inBub && !onTarget) { e.preventDefault(); e.stopPropagation(); }
@@ -24889,6 +24894,7 @@ rideDemoSeed();
   }
   function loop() {
     if (!active) return;
+    if (paused()) { hideAll(); return; }
     const s = steps[idx];
     if (!s) { finish(); return; }
     if (s.go && !s.went) { s.went = true; s.go(); }
