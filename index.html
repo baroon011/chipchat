@@ -4618,6 +4618,13 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .st-vw-hd { display: flex; justify-content: space-between; align-items: center; font-weight: 800; margin-bottom: 10px; }
 .st-vw-hd button { border: 0; background: none; font-size: 20px; cursor: pointer; color: inherit; }
 
+/* أزرار الغلاف النيون: لون خيوطها من لون الثيم (--purple)، وفي الأسود بنفسجي */
+.pf-cover .pf-round, .pf-cover .pf-pill {
+  border-color: var(--purple, #7b2cff) !important;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--purple, #7b2cff) 55%, transparent) !important;
+}
+.pf-cover .pf-round { color: var(--purple, #7b2cff) !important; }
+
   </style>
 </head>
 <body>
