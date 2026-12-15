@@ -19775,7 +19775,7 @@ function initStatus(deps) {
     const text = (inp.value || '').trim();
     if (!r || !text) return;
     const { error } = await sb.rpc('status_comment', { p_id: r.id, p_body: text, p_parent: replyTo ? replyTo.id : null });
-    if (error) { $f('.st-note').textContent = stTr('status.failed') + ': ' + error.message; return; }
+    if (error) { deps.toast(stTr('status.failed') + ': ' + error.message); $f('.st-note').textContent = stTr('status.failed') + ': ' + error.message; return; }
     inp.value = '';
     cmClearReply();
     $f('.st-note').textContent = stTr('status.commentSent');
