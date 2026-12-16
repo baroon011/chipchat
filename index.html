@@ -17281,7 +17281,7 @@ function caChanFor(name) {
   if (!caCh[name]) {
     const ch = sbClient.channel(name, { config: { broadcast: { self: false }, private: CA_PRIVATE } });
     ch.on('broadcast', { event: 'sig' }, (e) => caOnMsg(e.payload));
-    ch.subscribe();
+    ch.subscribe((st) => caDbg('channel ' + name.slice(0, 12) + ': ' + st));
     caCh[name] = ch;
   }
   return caCh[name];
@@ -17296,8 +17296,12 @@ function caSend(room, to, kind, data) {
     // القناة الجديدة تحتاج لحظات حتى تكتمل، فنعيد الإرسال قليلاً بدل أن تضيع الإشارة
     let tries = 0;
     const go = () => {
-      if (ch.state === 'joined' || tries >= 10) ch.send(payload);
-      else { tries++; setTimeout(go, 300); }
+      if (ch.state === 'joined' || tries >= 10) {
+        if (ch.state !== 'joined') caDbg('send ' + kind + ' while channel=' + ch.state);
+        const r = ch.send(payload);
+        if (r && r.then) r.then((x) => caDbg('sent ' + kind + ': ' + x), (e) => caDbg('send failed ' + kind));
+        else caDbg('sent ' + kind);
+      } else { tries++; setTimeout(go, 300); }
     };
     go();
   } catch (e) {}
