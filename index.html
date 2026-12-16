@@ -3321,6 +3321,15 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .ppBox .ppAct { flex-wrap: nowrap; gap: 4px; }
 .ppBox .ppAct > button { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; padding: 4px 2px; font-size: 12.5px; }
 
+/* الفيديو: بالعرض الكامل للشاشة وبارتفاع معتدل كما كان سابقا */
+.ppBox video.ppMedia { max-height: 360px; object-fit: contain; background: #000; }
+/* المنشور الملوّن بخلفية: يمتد على عرض الشاشة كالصور، ويبقى النص داخله بمسافة مريحة */
+.ppBox .ppTx.bgimg {
+  width: 100vw; max-width: 100vw;
+  margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw);
+  border-radius: 0; box-sizing: border-box; padding: 36px 18px;
+}
+
 /* الإعدادات واكتشف: قوائم الإعدادات، حالة الاتصال، زر كن نجماً */
 /* الملف الشخصي فوق الإعدادات عشان زر صاحب الصفحة يفتحه وزر الرجوع يرجع للإعدادات */
 #profile { z-index: 30; }
@@ -9369,8 +9378,8 @@ function feedPostEl(p) {
   shareBtn.append(feedIcon('share', false));
   shareBtn.title = t('feed.share');
   shareBtn.setAttribute('aria-label', t('feed.share'));
-  act.append(likeBtn, cmBtn, shareBtn);
-  // إعادة النشر: تنشر المنشور على صفحة المشترك نفسه، ولا تظهر على منشوراتي
+  act.append(likeBtn, cmBtn);
+  // إعادة النشر في مكان المشاركة القديم، وتنشر المنشور على صفحة المشترك نفسه، ولا تظهر على منشوراتي
   if (p.nick !== FEED_ME) {
     const repBtn = feedBtn('ppRepost', '', { act: 'repost', id: p.id });
     repBtn.append(feedIcon('repost', false));
@@ -9378,6 +9387,8 @@ function feedPostEl(p) {
     repBtn.setAttribute('aria-label', t('feed.repost'));
     act.append(repBtn);
   }
+  // زر المشاركة في آخر الشريط على اليسار
+  act.append(shareBtn);
   box.append(act);
   if (box.childElementCount) card.append(box);
 
@@ -19321,7 +19332,7 @@ const STATUS_CSS = `
 .st-stack{flex:0 0 auto;width:76px}
 .st-stack-seen .st-lay{opacity:.85}
 .st-ring-stack{position:relative;display:block;width:58px;height:58px;margin:0 auto;border-radius:50%}
-.st-lay{position:absolute;width:42px;height:42px;border-radius:50%;border:2.5px solid #ff3df2;box-sizing:border-box;overflow:hidden;background:#efe9f8}
+.st-lay{position:absolute;width:42px;height:42px;border-radius:50%;border:2.5px solid var(--pink,#ff3df2);box-sizing:border-box;overflow:hidden;background:#efe9f8}
 .st-ring-stack.seen .st-lay{border-color:#cfc6dd}
 .st-dot{position:absolute;inset-inline-end:1px;bottom:1px;width:14px;height:14px;border-radius:50%;border:2.5px solid #fff;box-sizing:border-box;z-index:4}
 .st-mi .st-nm{font-weight:700;color:inherit}
@@ -19338,7 +19349,7 @@ const STATUS_CSS = `
 .st-tick{display:block;width:100%;max-width:100%;font-size:10px;line-height:1.3;color:#ff3df2;overflow:hidden;white-space:nowrap;text-align:center;direction:ltr}
 .st-mo{cursor:default}
 .st-av-ph{width:100%;height:100%;border-radius:50%;background:#efe9f8;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;color:#5b2ea6}
-.st-ring{position:relative;width:58px;height:58px;border-radius:50%;padding:3px;box-sizing:border-box;background:linear-gradient(135deg,#ff3df2,#7c1dff)}
+.st-ring{position:relative;width:58px;height:58px;border-radius:50%;padding:3px;box-sizing:border-box;background:linear-gradient(135deg,var(--pink,#ff3df2),var(--purple,#7c1dff))}
 .st-ring.seen{background:#cfc6dd}
 .st-ring img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #fff;display:block;box-sizing:border-box}
 .st-plus{position:absolute;bottom:-2px;inset-inline-end:-2px;width:22px;height:22px;border-radius:50%;background:#7c1dff;color:#fff;font-weight:800;font-size:15px;line-height:20px;text-align:center;border:2px solid #fff;box-sizing:border-box}
