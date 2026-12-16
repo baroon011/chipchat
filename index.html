@@ -3269,11 +3269,11 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 }
 #feedList .ppCard:last-child { border-bottom: 0; }
 
-/* منشور واحد = صندوق واحد بخيط نيون يحيط النص والصورة/الفيديو معاً */
+/* منشور واحد = صندوق واحد يجمع النص والصورة/الفيديو، بلا محيط ولا خيط نيون */
 .ppBox {
   padding: 12px 14px;
   border-radius: 14px;
-  box-shadow: 0 0 0 1.5px var(--neon, var(--pink)), 0 0 12px 1px color-mix(in srgb, var(--neon, var(--pink)) 55%, transparent);
+  box-shadow: none;
 }
 .ppBox .ppTx { padding: 0; box-shadow: none; border-radius: 0; }
 .ppBox .ppMedia { margin-top: 0; box-shadow: none; }
