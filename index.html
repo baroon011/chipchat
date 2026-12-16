@@ -15519,15 +15519,17 @@ function bbAds(where, c) {
   }
 }
 
-// المكان المفتوح الآن: الصفحات الشخصية، ومناشير الفيديو، وكل ما عداها عام
+// المكان المفتوح الآن: الإعلان يظهر فقط أثناء تصفح الفيديو في الخلاصة، وفي الدردشة العامة والغرف.
+// الصفحات الشخصية وكل ما عدا ذلك بلا إعلانات (يرجع null)
 function bbWhere() {
   const vis = (id) => {
     const e = document.getElementById(id);
     return !!e && !e.hidden;
   };
-  if (vis('personView') || vis('profile')) return 'profile';
-  if (vis('feedView') && document.querySelector('#feedList video')) return 'video';
-  return 'rooms';
+  if (vis('personView') || vis('profile')) return null;
+  if (vis('feedView')) return document.querySelector('#feedList video') ? 'video' : null;
+  if (vis('chatView')) return 'rooms';
+  return null;
 }
 
 let bbTimer = null;
@@ -15544,6 +15546,8 @@ function bbTick() {
   // قنوات المؤسسات والروضة بلا إعلانات
   if (getZone() === 'admin') return bbSchedule(5);
   const where = bbWhere();
+  // لا مكان مناسب للإعلان الآن (صفحة شخصية أو شاشة أخرى): ننتظر دون إظهار شيء
+  if (!where) return bbSchedule(15);
   const ads = bbAds(where, c);
   if (!ads.length) return bbSchedule(60);
   const ad = ads[bbIdx % ads.length];
