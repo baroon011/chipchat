@@ -3317,6 +3317,10 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .ppBox .ppAct .ppRepost { color: var(--purple); }
 .ppBox .ppAct .ppRepost .ppIc { stroke: var(--purple); }
 
+/* شريط الأزرار الأربعة على سطر واحد، بعرض متساوٍ لكل زر */
+.ppBox .ppAct { flex-wrap: nowrap; gap: 4px; }
+.ppBox .ppAct > button { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; padding: 4px 2px; font-size: 12.5px; }
+
 /* الإعدادات واكتشف: قوائم الإعدادات، حالة الاتصال، زر كن نجماً */
 /* الملف الشخصي فوق الإعدادات عشان زر صاحب الصفحة يفتحه وزر الرجوع يرجع للإعدادات */
 #profile { z-index: 30; }
