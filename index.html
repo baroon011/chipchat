@@ -9365,12 +9365,17 @@ function feedPostEl(p) {
   const cmCount = p.cLoaded ? p.comments.length : (p.cc || 0);
   cmBtn.append(feedIcon('cm', feedOpenPosts.has(p.id)), feedMk('span', '', String(cmCount)));
   const shareBtn = feedBtn('', '', { act: 'share', id: p.id });
-  shareBtn.append(feedIcon('share', false), feedMk('span', '', t('feed.share')));
+  // المشاركة وإعادة النشر بالأيقونات فقط، وعنوانهما يظهر عند الضغط المطول
+  shareBtn.append(feedIcon('share', false));
+  shareBtn.title = t('feed.share');
+  shareBtn.setAttribute('aria-label', t('feed.share'));
   act.append(likeBtn, cmBtn, shareBtn);
   // إعادة النشر: تنشر المنشور على صفحة المشترك نفسه، ولا تظهر على منشوراتي
   if (p.nick !== FEED_ME) {
     const repBtn = feedBtn('ppRepost', '', { act: 'repost', id: p.id });
-    repBtn.append(feedIcon('repost', false), feedMk('span', '', t('feed.repost')));
+    repBtn.append(feedIcon('repost', false));
+    repBtn.title = t('feed.repost');
+    repBtn.setAttribute('aria-label', t('feed.repost'));
     act.append(repBtn);
   }
   box.append(act);
