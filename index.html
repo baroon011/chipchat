@@ -3665,6 +3665,17 @@ html[dir="ltr"] .pf-cover .cv-chat-list { left: 12px; right: 66px; }
 html[dir="ltr"] .pf-cover .cv-chat-form { left: 12px; right: 66px; }
 .pf-cover .cv-chat-list { top: 42%; bottom: 66px; }
 
+/* قائمة الموسيقى: شفافة بلا خلفية، فوق التعليقات، بأزرار بلون الثيم */
+.cv-tracks[hidden] { display: none !important; }
+.pf-cover.pf-cover-full .cv-tracks { display: flex; position: absolute; z-index: 6; top: 18%; bottom: 150px; left: 66px; right: 12px; flex-direction: column; gap: 8px; overflow-y: auto; scrollbar-width: none; }
+html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
+.cv-tadd { align-self: flex-start; flex: none; border: 0; border-radius: 999px; padding: 8px 16px; background: var(--purple); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+.cv-trow { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid rgba(255, 255, 255, .25); }
+.cv-tname { flex: 1; min-width: 0; color: #fff; font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 6px rgba(0, 0, 0, .85); }
+.cv-tplay { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--pink); color: #fff; font-size: 15px; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
+.cv-tplay.on { background: var(--purple); }
+.cv-tempty { color: #fff; font-size: 13px; text-shadow: 0 1px 6px rgba(0, 0, 0, .85); }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -5014,6 +5025,7 @@ html[dir="ltr"] .pf-cover .cv-chat-form { left: 12px; right: 66px; }
               </div>
             </form>
           <div class="cv-chat-list" id="cvChatList" hidden></div>
+          <div class="cv-tracks" id="cvTracks" hidden></div>
         </div>
         <div class="pf-av-wrap">
           <span class="pf-av"><img id="pfAvatarImg" alt=""></span>
@@ -15341,6 +15353,56 @@ function musicBuildLocal(notice = '') {
     wrap.append(row);
   });
   return wrap;
+}
+
+// قائمة الموسيقى الطافية فوق الغلاف: زر إضافة من الجهاز، ثم الملفات بأزرار تشغيل ملوّنة
+function musicTracksPanel(box) {
+  box.textContent = '';
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'cv-tadd';
+  add.textContent = t('music.addMine');
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'audio/*';
+  input.multiple = true;
+  input.hidden = true;
+  add.addEventListener('click', () => input.click());
+  input.addEventListener('change', async () => {
+    for (const f of input.files) {
+      if (!f.type.startsWith('audio/') || f.size > MUSIC_MAX_BYTES) continue;
+      await localAdd(f);
+    }
+    input.value = '';
+    musicTracksPanel(box);
+  });
+  box.append(add, input);
+  if (!localTracks.length) {
+    const e = document.createElement('p');
+    e.className = 'cv-tempty';
+    e.textContent = t('music.empty');
+    box.append(e);
+    return;
+  }
+  localTracks.forEach((tr, i) => {
+    const row = document.createElement('div');
+    row.className = 'cv-trow';
+    const nm = document.createElement('span');
+    nm.className = 'cv-tname';
+    nm.textContent = tr.name;
+    const on = i === localCur && localPlaying;
+    const pb = document.createElement('button');
+    pb.type = 'button';
+    pb.className = 'cv-tplay' + (on ? ' on' : '');
+    pb.textContent = on ? '❚❚' : '▶';
+    pb.setAttribute('aria-label', on ? 'إيقاف' : 'تشغيل');
+    pb.addEventListener('click', () => {
+      musicMuted = false;
+      if (i === localCur) localToggle(); else localPlay(i);
+    });
+    row.append(nm, pb);
+    box.append(row);
+  });
 }
 
 function initMusic({ openSheet, openSettings }) {
@@ -26225,6 +26287,7 @@ function cvSetState(st) {
   cov.classList.toggle('pf-cover-min', st === 'min');
   if (st === 'full') { document.getElementById('cvAvImg').src = document.getElementById('pfAvatarImg').src || ''; cvPaintFriends(); cvBarWake(); }
   if (st === 'small' && cvChatOn) cvChatSet(false);
+  if (st === 'small') cvTracksToggle(false);
 }
 document.getElementById('pfExpandBtn').addEventListener('click', () => {
   cvSetState(document.getElementById('pfCover').classList.contains('pf-cover-full') ? 'small' : 'full');
@@ -26391,10 +26454,19 @@ document.addEventListener('musicchange', () => {
   document.getElementById('cvMute').textContent = silent ? '🔇' : '🔊';
   document.getElementById('cvMute').classList.toggle('on', silent);
   cvLikeRefresh();
+  const tb = document.getElementById('cvTracks');
+  if (tb && !tb.hidden) musicTracksPanel(tb);
 });
 // أزرار الغلاف المكبّر: إضافة أغنية وقائمة الأغاني تفتحان القائمة الشخصية نفسها في المشغل
 document.getElementById('cvAddSong').addEventListener('click', () => document.getElementById('mbTitle').click());
-document.getElementById('cvList').addEventListener('click', () => document.getElementById('mbTitle').click());
+// زر ☰: يفتح قائمة الموسيقى الطافية فوق الغلاف، ويغلقها عند الضغط عليه مرة أخرى
+function cvTracksToggle(force) {
+  const box = document.getElementById('cvTracks');
+  const show = typeof force === 'boolean' ? force : box.hidden;
+  box.hidden = !show;
+  if (show) musicTracksPanel(box);
+}
+document.getElementById('cvList').addEventListener('click', () => cvTracksToggle());
 function applySavedCover() {
   let saved = null;
   try { saved = localStorage.getItem('pf.cover'); } catch (e) {}
