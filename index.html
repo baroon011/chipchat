@@ -3603,6 +3603,9 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .cv-fr-tx b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cv-fr-tx small { font-size: 11px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+#cvLike { color: #fff; }
+#cvLike.on { color: #ff5ad9; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -4920,6 +4923,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
           </div>
           <div class="cv-side">
             <button class="cv-ico" id="cvList" type="button" aria-label="قائمة الأغاني">☰</button>
+            <button class="cv-ico" id="cvLike" type="button" aria-label="إعجاب">♡</button>
           </div>
           <div class="cv-friends" id="cvFriends"></div>
           <div class="cv-mini" id="cvMini" hidden>
@@ -26151,6 +26155,28 @@ document.getElementById('pfExpandBtn').addEventListener('click', () => {
 document.getElementById('cvMin').addEventListener('click', () => cvSetState('min'));
 document.getElementById('cvMute').addEventListener('click', () => document.getElementById('mbMute').click());
 // المزامنة مع المشغل: الكتم وعنوان الأغنية يبقيان ظاهرين على الغلاف الصغير ما دامت الموسيقى تعمل
+// زر الإعجاب بالأغنية الحالية: يُحفظ على هذا الجهاز بعنوان الأغنية
+function cvLikedList() {
+  try { const v = JSON.parse(localStorage.getItem('cc.liked') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+function cvLikePaint() {
+  const b = document.getElementById('cvLike');
+  if (!b) return;
+  const key = document.getElementById('mbName').textContent || '';
+  const on = !!key && cvLikedList().includes(key);
+  b.hidden = !key;
+  b.textContent = on ? '♥' : '♡';
+  b.classList.toggle('on', on);
+}
+document.getElementById('cvLike').addEventListener('click', () => {
+  const key = document.getElementById('mbName').textContent || '';
+  if (!key) return;
+  const arr = cvLikedList();
+  const i = arr.indexOf(key);
+  if (i >= 0) arr.splice(i, 1); else arr.push(key);
+  try { localStorage.setItem('cc.liked', JSON.stringify(arr.slice(-500))); } catch (e) { /* بلا تخزين */ }
+  cvLikePaint();
+});
 // أصدقاؤك الذين يستمعون الآن: يظهرون في أعلى يسار الغلاف المكبّر مع أغنية كل واحد
 function cvPaintFriends() {
   const box = document.getElementById('cvFriends');
@@ -26183,6 +26209,7 @@ document.addEventListener('musicchange', () => {
   cm.hidden = bar.hidden;
   document.getElementById('cvMute').textContent = silent ? '🔇' : '🔊';
   document.getElementById('cvMute').classList.toggle('on', silent);
+  cvLikePaint();
 });
 // أزرار الغلاف المكبّر: إضافة أغنية وقائمة الأغاني تفتحان القائمة الشخصية نفسها في المشغل
 document.getElementById('cvAddSong').addEventListener('click', () => document.getElementById('mbTitle').click());
