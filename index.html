@@ -3589,11 +3589,19 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 
 /* الغلاف المصغّر: بحجم الغلاف مع المشغل كاملًا، والغلاف الصغير: كتم وعنوان الأغنية ما دامت تعمل */
 .pf-cover.pf-cover-min { height: auto; min-height: 300px; }
-.cv-mini { display: none; position: absolute; z-index: 3; inset-inline: 10px; bottom: 10px; align-items: center; gap: 8px; min-width: 0; }
+.cv-mini { display: none; position: absolute; z-index: 3; inset-inline: auto 10px; bottom: 10px; align-items: center; min-width: 0; }
 .pf-cover:not(.pf-cover-full):not(.pf-cover-min) .cv-mini:not([hidden]) { display: flex; }
 .cv-mute { width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: transparent; font-size: 20px; cursor: pointer; padding: 0; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .7)); }
-.cv-mini-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; font-size: 13px; font-weight: 700; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); cursor: pointer; }
-.cv-mini-name:empty { display: none; }
+
+/* أصدقاء يستمعون الآن: في أعلى يسار الغلاف المكبّر، كل صف صورة واسم وأغنية */
+.cv-friends { display: none; }
+.pf-cover.pf-cover-full .cv-friends { display: flex; position: absolute; z-index: 4; top: 58px; inset-inline-start: 10px; width: min(42vw, 230px); max-height: 46%; overflow-y: auto; flex-direction: column; gap: 8px; }
+.cv-fr { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cv-fr-av { width: 34px; height: 34px; flex: none; border-radius: 50%; overflow: hidden; border: 2px solid rgba(255, 255, 255, .8); background: #333; }
+.cv-fr-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cv-fr-tx { min-width: 0; display: flex; flex-direction: column; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
+.cv-fr-tx b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-fr-tx small { font-size: 11px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
@@ -4913,9 +4921,9 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
           <div class="cv-side">
             <button class="cv-ico" id="cvList" type="button" aria-label="قائمة الأغاني">☰</button>
           </div>
+          <div class="cv-friends" id="cvFriends"></div>
           <div class="cv-mini" id="cvMini" hidden>
             <button class="cv-mute" id="cvMute" type="button" aria-label="كتم الصوت"></button>
-            <span class="cv-mini-name" id="cvMiniName"></span>
           </div>
           <div id="musicBar" class="mb" hidden>
             <div class="mb-top">
@@ -26135,15 +26143,39 @@ function cvSetState(st) {
   const cov = document.getElementById('pfCover');
   cov.classList.toggle('pf-cover-full', st === 'full');
   cov.classList.toggle('pf-cover-min', st === 'min');
-  if (st === 'full') document.getElementById('cvAvImg').src = document.getElementById('pfAvatarImg').src || '';
+  if (st === 'full') { document.getElementById('cvAvImg').src = document.getElementById('pfAvatarImg').src || ''; cvPaintFriends(); }
 }
 document.getElementById('pfExpandBtn').addEventListener('click', () => {
   cvSetState(document.getElementById('pfCover').classList.contains('pf-cover-full') ? 'small' : 'full');
 });
 document.getElementById('cvMin').addEventListener('click', () => cvSetState('min'));
 document.getElementById('cvMute').addEventListener('click', () => document.getElementById('mbMute').click());
-document.getElementById('cvMiniName').addEventListener('click', () => cvSetState('full'));
 // المزامنة مع المشغل: الكتم وعنوان الأغنية يبقيان ظاهرين على الغلاف الصغير ما دامت الموسيقى تعمل
+// أصدقاؤك الذين يستمعون الآن: يظهرون في أعلى يسار الغلاف المكبّر مع أغنية كل واحد
+function cvPaintFriends() {
+  const box = document.getElementById('cvFriends');
+  if (!box) return;
+  box.textContent = '';
+  let list = [];
+  try { list = listeningFriendsList() || []; } catch (e) { list = []; }
+  list.slice(0, 12).forEach((f) => {
+    const row = document.createElement('div');
+    row.className = 'cv-fr';
+    const av = document.createElement('span');
+    av.className = 'cv-fr-av';
+    if (f.avatar) { const im = document.createElement('img'); im.src = f.avatar; im.alt = ''; av.append(im); }
+    const tx = document.createElement('span');
+    tx.className = 'cv-fr-tx';
+    const nm = document.createElement('b');
+    nm.textContent = f.nick;
+    const sg = document.createElement('small');
+    sg.textContent = f.t + (f.a ? ' · ' + f.a : '');
+    tx.append(nm, sg);
+    row.append(av, tx);
+    box.append(row);
+  });
+}
+setInterval(() => { if (document.getElementById('pfCover') && document.getElementById('pfCover').classList.contains('pf-cover-full')) cvPaintFriends(); }, 15000);
 document.addEventListener('musicchange', () => {
   const bar = document.getElementById('musicBar');
   const silent = document.getElementById('mbMute').classList.contains('on');
@@ -26151,7 +26183,6 @@ document.addEventListener('musicchange', () => {
   cm.hidden = bar.hidden;
   document.getElementById('cvMute').textContent = silent ? '🔇' : '🔊';
   document.getElementById('cvMute').classList.toggle('on', silent);
-  document.getElementById('cvMiniName').textContent = document.getElementById('mbName').textContent;
 });
 // أزرار الغلاف المكبّر: إضافة أغنية وقائمة الأغاني تفتحان القائمة الشخصية نفسها في المشغل
 document.getElementById('cvAddSong').addEventListener('click', () => document.getElementById('mbTitle').click());
@@ -26219,7 +26250,8 @@ function openCoverSheet() {
   wrap.append(up);
   appSettings.openSheet(t('cover.title'), wrap);
 }
-document.getElementById('pfCoverBtn').addEventListener('click', openCoverSheet);
+// زر الخلفية: يصغّر الغلاف أولاً حتى تظهر قائمة الخلفيات فوقه لا خلفه
+document.getElementById('pfCoverBtn').addEventListener('click', () => { cvSetState('small'); openCoverSheet(); });
 document.getElementById('pfCoverFile').addEventListener('change', (e) => {
   const f = e.target.files && e.target.files[0];
   if (!f) return;
