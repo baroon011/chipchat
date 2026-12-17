@@ -3696,6 +3696,14 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .pf-cover.pf-cover-full .cv-min-btn { display: flex; align-items: center; justify-content: center; position: absolute; z-index: 4; top: 10px; inset-inline-start: 58px; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .5); background: transparent; color: #fff; font-size: 22px; line-height: 1; cursor: pointer; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
 .cv-tdel { flex: none; border: 0; background: transparent; color: var(--pink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; padding: 4px; text-shadow: 0 1px 6px rgba(0, 0, 0, .85); }
 
+/* × والعلامة − بسيطتان بلا دوائر، وبالحجم نفسه تقريبًا */
+.pf-cover.pf-cover-full #pfExpandBtn,
+.pf-cover.pf-cover-full .cv-min-btn { width: auto; height: auto; min-width: 0; padding: 4px 6px; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .7)); }
+.pf-cover.pf-cover-full .cv-min-btn { inset-inline-start: 52px; font-size: 28px; }
+
+.cv-fr { cursor: pointer; }
+.cv-fr.on .cv-fr-av { border-color: #ff3df2; box-shadow: 0 0 0 2px rgba(255, 61, 242, .45); }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -14653,6 +14661,11 @@ function currentTrackInfo() {
   if (musicMode !== 'local' || localCur < 0) return null;
   const tr = localTracks[localCur];
   return { t: tr.name || '', a: tr.artist || '' };
+}
+// الملف الكامل للأغنية الحالية في المشغل الشخصي (للرفع إلى الأصدقاء)
+function currentTrackFull() {
+  if (musicMode !== 'local' || localCur < 0) return null;
+  return localTracks[localCur] || null;
 }
 function nowPlaying() {
   if (!listenShareOn() || musicMode !== 'local' || !localPlaying || localHeld || localCur < 0) return null;
@@ -26500,6 +26513,25 @@ document.getElementById('musicBar').addEventListener('input', cvBarWake, true);
 document.getElementById('cvChatForm').addEventListener('focusin', () => clearTimeout(cvBarTimer));
 document.getElementById('cvChatForm').addEventListener('focusout', () => setTimeout(cvBarWake, 200));
 document.getElementById('pfCover').addEventListener('click', () => { if (cvFullOn()) cvBarWake(); });
+// تشغيل أغنية صديق من حالته: تُوقف مشغلك الشخصي، ويعاد الضغط لإيقافها
+let cvFr = null; // { audio, sid }
+async function cvPlayFriend(f) {
+  if (!f || !f.sid) { alert('هذه الأغنية غير متاحة للاستماع حاليًا'); return; }
+  if (cvFr && cvFr.sid === f.sid) {
+    if (cvFr.audio.paused) cvFr.audio.play(); else cvFr.audio.pause();
+    cvPaintFriends();
+    return;
+  }
+  if (cvFr) { cvFr.audio.pause(); cvFr = null; }
+  const { data, error } = await sbClient.storage.from('usongs').createSignedUrl(f.sid, 3600);
+  if (error || !data) { alert('تعذّر تشغيل الأغنية'); return; }
+  if (typeof localPlaying !== 'undefined' && localPlaying) localToggle();
+  const audio = new Audio(data.signedUrl);
+  audio.addEventListener('ended', () => cvPaintFriends());
+  cvFr = { audio, sid: f.sid };
+  audio.play().catch(() => alert('تعذّر تشغيل الأغنية'));
+  cvPaintFriends();
+}
 // أصدقاؤك الذين يستمعون الآن: يظهرون في أعلى يسار الغلاف المكبّر مع أغنية كل واحد
 function cvPaintFriends() {
   const box = document.getElementById('cvFriends');
@@ -26521,6 +26553,8 @@ function cvPaintFriends() {
     sg.textContent = f.t + (f.a ? ' · ' + f.a : '');
     tx.append(nm, sg);
     row.append(av, tx);
+    row.addEventListener('click', () => cvPlayFriend(f));
+    if (cvFr && cvFr.sid && cvFr.sid === f.sid && !cvFr.audio.paused) row.classList.add('on');
     box.append(row);
   });
 }
@@ -26532,6 +26566,7 @@ document.addEventListener('musicchange', () => {
   cm.hidden = bar.hidden;
   document.getElementById('cvMute').textContent = silent ? '🔇' : '🔊';
   document.getElementById('cvMute').classList.toggle('on', silent);
+  if (cvFr && localPlaying && !cvFr.audio.paused) { cvFr.audio.pause(); cvPaintFriends(); }
   cvLikeRefresh();
   const tb = document.getElementById('cvTracks');
   if (tb && !tb.hidden) musicTracksPanel(tb);
@@ -30661,15 +30696,29 @@ function listenOf(id) {
 }
 let listenKey = '';
 let listenDebounce = null;
+// رفع الأغنية الحالية مرة واحدة إلى مخزن الأغاني المشتركة، ويعود مسارها لتشغيله عند الأصدقاء
+async function songShareUpload(uid) {
+  const tr = typeof currentTrackFull === 'function' ? currentTrackFull() : null;
+  if (!tr || !tr.blob) return null;
+  const flag = 'cc.usong.' + tr.id;
+  const path = uid + '/' + tr.id + '.' + ((tr.name && /\.[a-z0-9]+$/i.test(tr.name) ? tr.name.split('.').pop() : 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3');
+  try { if (localStorage.getItem(flag) === path) return path; } catch (e) { /* بلا تخزين */ }
+  const up = await sbClient.storage.from('usongs').upload(path, tr.blob, { contentType: tr.blob.type || 'audio/mpeg', upsert: true });
+  if (up.error) return null;
+  try { localStorage.setItem(flag, path); } catch (e) { /* بلا تخزين */ }
+  return path;
+}
 async function listenPublish() {
   try {
     const { data: { user } } = await sbClient.auth.getUser();
     if (!user) return;
     const np = nowPlaying();
+    const sid = np ? await songShareUpload(user.id) : null;
     await sbClient.from('listening').upsert({
       user_id: user.id,
       title: np ? np.t.slice(0, 200) : null,
       artist: np ? np.a.slice(0, 200) : null,
+      sid: sid || null,
       updated_at: new Date().toISOString(),
     });
   } catch (e) { /* بلا اتصال: يُعاد النشر عند التغيير أو التحديث الدوري */ }
@@ -30703,7 +30752,7 @@ function listeningFriendsList() {
     if (!mu || !mu.t) return;
     const av = f.avatar || friendAvCache.get(f.name) || '';
     if (!av && f.name && !friendAvTried.has(f.name)) { friendAvTried.add(f.name); need.push(f.name); }
-    out.push({ uid: f.id, nick: f.name || '', avatar: av, dot: presColor(presStatusOf(f.id)), t: mu.t, a: mu.a || '' });
+    out.push({ uid: f.id, nick: f.name || '', avatar: av, dot: presColor(presStatusOf(f.id)), t: mu.t, a: mu.a || '', sid: mu.sid || '' });
   });
   if (need.length) {
     avatarsByNick(need).then((m) => {
@@ -30721,8 +30770,8 @@ setInterval(refreshStatusMusic, 30 * 1000);
 async function listenLoad(ids) {
   if (!ids.length) return;
   try {
-    const r = await sbClient.from('listening').select('user_id,title,artist,updated_at').in('user_id', ids);
-    ((r && r.data) || []).forEach((x) => listenMap.set(x.user_id, { t: x.title, a: x.artist, at: Date.parse(x.updated_at) }));
+    const r = await sbClient.from('listening').select('user_id,title,artist,updated_at,sid').in('user_id', ids);
+    ((r && r.data) || []).forEach((x) => listenMap.set(x.user_id, { t: x.title, a: x.artist, at: Date.parse(x.updated_at), sid: x.sid || '' }));
     dm.setFriends(dm.getFriends());
     refreshStatusMusic();
   } catch (e) { /* بلا اتصال */ }
@@ -30735,7 +30784,7 @@ function listenSubscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'listening' }, (p) => {
       const row = p.new || {};
       if (!row.user_id) return;
-      listenMap.set(row.user_id, { t: row.title, a: row.artist, at: Date.parse(row.updated_at) });
+      listenMap.set(row.user_id, { t: row.title, a: row.artist, at: Date.parse(row.updated_at), sid: row.sid || '' });
       dm.setFriends(dm.getFriends());
       refreshStatusMusic();
     })
