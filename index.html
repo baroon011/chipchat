@@ -26458,7 +26458,9 @@ document.addEventListener('musicchange', () => {
   if (tb && !tb.hidden) musicTracksPanel(tb);
 });
 // أزرار الغلاف المكبّر: إضافة أغنية وقائمة الأغاني تفتحان القائمة الشخصية نفسها في المشغل
-document.getElementById('cvAddSong').addEventListener('click', () => document.getElementById('mbTitle').click());
+// زر + أغنية: يصغّر الغلاف أولاً حتى تظهر صفحة إضافة الأغاني أمامه
+// زر + أغنية يفتح القائمة الشفافة نفسها (بزر الإضافة وأزرار التشغيل الملوّنة) بدل اللوحة البيضاء
+document.getElementById('cvAddSong').addEventListener('click', () => cvTracksToggle());
 // زر ☰: يفتح قائمة الموسيقى الطافية فوق الغلاف، ويغلقها عند الضغط عليه مرة أخرى
 function cvTracksToggle(force) {
   const box = document.getElementById('cvTracks');
