@@ -3330,6 +3330,19 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
   border-radius: 0; box-sizing: border-box; padding: 36px 18px;
 }
 
+/* إعادة النشر: بطاقة شفافة داخل الشاشة، بألوان الثيم، لا لوحة بيضاء */
+.rp-ov { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .35); }
+.rp-box { width: min(92vw, 420px); display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: rgba(20, 10, 40, .72); border: 1px solid rgba(255, 255, 255, .25); color: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, .4); }
+.rp-ttl { font-weight: 700; font-size: 15px; }
+.rp-ta { width: 100%; box-sizing: border-box; resize: vertical; background: transparent; color: #fff; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .5); padding: 8px 4px; font: inherit; font-size: 14px; outline: none; }
+.rp-ta::placeholder { color: rgba(255, 255, 255, .7); }
+.rp-acts { display: flex; justify-content: flex-end; gap: 10px; }
+.rp-cancel, .rp-send { border: 0; border-radius: 999px; padding: 8px 18px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; color: #fff; }
+.rp-cancel { background: transparent; border: 1px solid rgba(255, 255, 255, .5); }
+.rp-send { background: var(--purple); }
+.rp-send:disabled { opacity: .6; }
+.ppShareNote { margin: 6px 0; padding: 8px 10px; border-inline-start: 3px solid var(--purple); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* الإعدادات واكتشف: قوائم الإعدادات، حالة الاتصال، زر كن نجماً */
 /* الملف الشخصي فوق الإعدادات عشان زر صاحب الصفحة يفتحه وزر الرجوع يرجع للإعدادات */
 #profile { z-index: 30; }
@@ -3675,6 +3688,13 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .cv-tplay { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--pink); color: #fff; font-size: 15px; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
 .cv-tplay.on { background: var(--purple); }
 .cv-tempty { color: #fff; font-size: 13px; text-shadow: 0 1px 6px rgba(0, 0, 0, .85); }
+
+/* ترتيب الغلاف المكبّر: × وبجانبها علامة التصغير، ثم الصورة أسفلهما، ثم مساحة لحالات الأصدقاء والبث */
+.pf-cover.pf-cover-full .cv-top { top: 62px; }
+.pf-cover.pf-cover-full .cv-friends { top: 112px; }
+.cv-min-btn { display: none; }
+.pf-cover.pf-cover-full .cv-min-btn { display: flex; align-items: center; justify-content: center; position: absolute; z-index: 4; top: 10px; inset-inline-start: 58px; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .5); background: transparent; color: #fff; font-size: 22px; line-height: 1; cursor: pointer; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
+.cv-tdel { flex: none; border: 0; background: transparent; color: var(--pink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; padding: 4px; text-shadow: 0 1px 6px rgba(0, 0, 0, .85); }
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
@@ -4988,14 +5008,13 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
           <input type="file" id="pfCoverFile" accept="image/*" hidden>
           <div class="cv-top">
             <span class="cv-av"><img id="cvAvImg" alt=""></span>
-            <button class="cv-chip" id="cvAddSong" type="button">+ أغنية</button>
-            <button class="cv-chip" id="cvMin" type="button">تصغير</button>
           </div>
           <div class="cv-side">
-            <button class="cv-ico" id="cvList" type="button" aria-label="قائمة الأغاني">☰</button>
+            <button class="cv-ico" id="cvAddSong" type="button" aria-label="إضافة أغنية">+</button>
             <button class="cv-ico" id="cvLike" type="button" aria-label="إعجاب">♡</button>
             <button class="cv-ico" id="cvComment" type="button" aria-label="تعليقات الأغنية">💬</button>
           </div>
+          <button class="cv-min-btn" id="cvMin" type="button" aria-label="تصغير">−</button>
           <div class="cv-friends" id="cvFriends"></div>
           <div class="cv-mini" id="cvMini" hidden>
             <button class="cv-mute" id="cvMute" type="button" aria-label="كتم الصوت"></button>
@@ -9510,6 +9529,7 @@ function feedPostEl(p) {
   // النص والوسائط داخل صندوق واحد عليه خيط النيون، فيبدوان منشوراً واحداً
   const box = feedMk('div', 'ppBox');
   if (p.sharedBy) box.append(feedMk('div', 'ppShared', t('share.by').replace('{name}', p.sharedBy)));
+  if (p.shareNote) box.append(feedMk('div', 'ppShareNote', p.shareNote));
   const body = feedText(p);
   if (body) box.append(feedMk('div', 'ppTx' + (/^([1-9]|c4)$/.test(p.bg || '') && !(p.media || []).length ? ' bgimg bgimg-' + p.bg : ''), body));
   // أكثر من وسيط: يُعرض في شريط أفقي قابل للتمرير بالسحب
@@ -9714,9 +9734,44 @@ function feedSharePost(pid) {
 }
 
 // إعادة النشر على صفحة المشترك (نفس دالة مشاركة الصفحة في البحث)
-async function feedRepost(pid) {
-  const { error } = await sbClient.rpc('pp_share_page', { p_post: pid });
-  alert(error ? t('share.err') : t('share.done'));
+// إعادة النشر: تفتح خانة لكتابة نص اختياري عن المنشور، ثم تُرسل إلى صفحتي
+function feedRepost(pid) {
+  const ov = document.createElement('div');
+  ov.className = 'rp-ov';
+  const box = document.createElement('div');
+  box.className = 'rp-box';
+  const ttl = document.createElement('div');
+  ttl.className = 'rp-ttl';
+  ttl.textContent = t('feed.repost');
+  const ta = document.createElement('textarea');
+  ta.className = 'rp-ta';
+  ta.rows = 4;
+  ta.maxLength = 500;
+  ta.placeholder = 'اكتب شيئًا عن هذا المنشور (اختياري)';
+  const acts = document.createElement('div');
+  acts.className = 'rp-acts';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'rp-cancel';
+  cancel.textContent = 'إلغاء';
+  const send = document.createElement('button');
+  send.type = 'button';
+  send.className = 'rp-send';
+  send.textContent = 'نشر';
+  acts.append(cancel, send);
+  box.append(ttl, ta, acts);
+  ov.append(box);
+  document.body.append(ov);
+  const close = () => ov.remove();
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  cancel.addEventListener('click', close);
+  send.addEventListener('click', async () => {
+    send.disabled = true;
+    const { error } = await sbClient.rpc('pp_share_note', { p_post: pid, p_note: ta.value });
+    close();
+    alert(error ? t('share.err') : t('share.done'));
+  });
+  ta.focus();
 }
 
 // تعديل المنشور: النص، وإضافة الوسائط، وحذف أي وسيط أو استبداله (حتى 10)
@@ -10217,6 +10272,7 @@ function feedLoad(rows, myUid) {
       dislikes: 0,
       mine: r.mine || 0,
       sharedBy: r.shared_by || '',
+      shareNote: prev ? prev.shareNote : '',
       media: r.media || [],
       comments: prev ? prev.comments : [],
       cLoaded: prev ? prev.cLoaded : false,
@@ -10224,6 +10280,20 @@ function feedLoad(rows, myUid) {
     };
   }));
   feedRender();
+  // نصوص إعادة النشر لمنشورات الأصدقاء المُعاد نشرها
+  const sharedIds = rows.filter((r) => r.shared_by).map((r) => r.id);
+  if (sharedIds.length) {
+    sbClient.rpc('pp_share_notes', { p_posts: sharedIds }).then((res) => {
+      const map = new Map();
+      ((res && res.data) || []).forEach((x) => { if (!map.has(x.post_id)) map.set(x.post_id, x.note); });
+      let changed = false;
+      feedPosts.forEach((p) => {
+        const n = map.get(p.id) || '';
+        if (p.shareNote !== n) { p.shareNote = n; changed = true; }
+      });
+      if (changed) feedRender();
+    }).catch(() => {});
+  }
 }
 
 
@@ -15400,7 +15470,16 @@ function musicTracksPanel(box) {
       musicMuted = false;
       if (i === localCur) localToggle(); else localPlay(i);
     });
-    row.append(nm, pb);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'cv-tdel';
+    del.textContent = t('music.delete');
+    del.addEventListener('click', async () => {
+      if (!confirm(t('music.confirmDelete'))) return;
+      await localRemove(i);
+      musicTracksPanel(box);
+    });
+    row.append(nm, pb, del);
     box.append(row);
   });
 }
@@ -26461,14 +26540,14 @@ document.addEventListener('musicchange', () => {
 // زر + أغنية: يصغّر الغلاف أولاً حتى تظهر صفحة إضافة الأغاني أمامه
 // زر + أغنية يفتح القائمة الشفافة نفسها (بزر الإضافة وأزرار التشغيل الملوّنة) بدل اللوحة البيضاء
 document.getElementById('cvAddSong').addEventListener('click', () => cvTracksToggle());
-// زر ☰: يفتح قائمة الموسيقى الطافية فوق الغلاف، ويغلقها عند الضغط عليه مرة أخرى
+// زر + : يفتح قائمة الموسيقى الطافية فوق الغلاف، ويغلقها عند الضغط عليه مرة أخرى
 function cvTracksToggle(force) {
   const box = document.getElementById('cvTracks');
   const show = typeof force === 'boolean' ? force : box.hidden;
   box.hidden = !show;
   if (show) musicTracksPanel(box);
 }
-document.getElementById('cvList').addEventListener('click', () => cvTracksToggle());
+
 function applySavedCover() {
   let saved = null;
   try { saved = localStorage.getItem('pf.cover'); } catch (e) {}
