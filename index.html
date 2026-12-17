@@ -3599,13 +3599,14 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 
 /* أصدقاء يستمعون الآن: في أعلى يسار الغلاف المكبّر، كل صف صورة واسم وأغنية */
 .cv-friends { display: none; }
-.pf-cover.pf-cover-full .cv-friends { display: flex; position: absolute; z-index: 4; top: 58px; inset-inline-start: 10px; width: min(42vw, 230px); max-height: 46%; overflow-y: auto; flex-direction: column; gap: 8px; }
-.cv-fr { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pf-cover.pf-cover-full .cv-friends { display: flex; position: absolute; z-index: 4; top: 60px; inset-inline: 12px; flex-direction: row; gap: 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.pf-cover.pf-cover-full .cv-friends::-webkit-scrollbar { display: none; }
+.cv-fr { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; width: 66px; }
 .cv-fr-av { width: 34px; height: 34px; flex: none; border-radius: 50%; overflow: hidden; border: 2px solid rgba(255, 255, 255, .8); background: #333; }
 .cv-fr-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cv-fr-tx { min-width: 0; display: flex; flex-direction: column; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
-.cv-fr-tx b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cv-fr-tx small { font-size: 11px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-fr-tx { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
+.cv-fr-tx b { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-fr-tx small { font-size: 10px; opacity: .85; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 #cvLike { color: #fff; }
 #cvLike.on { color: #ff5ad9; }
@@ -3629,7 +3630,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .cvc-note:empty { display: none; }
 
 /* المشغل في منتصف الغلاف، وحقل التعليق أسفله، والتعليقات تطفو فوق الغلاف بلا خلفية */
-.pf-cover .cv-center { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92%, 520px); display: flex; flex-direction: column; gap: 10px; }
+.pf-cover .cv-center { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(80%, 440px); display: flex; flex-direction: column; gap: 10px; }
 .pf-cover:not(.pf-cover-full):not(.pf-cover-min) .cv-center { display: none; }
 .pf-cover.pf-cover-full #musicBar.mb, .pf-cover.pf-cover-min #musicBar.mb { position: relative; top: auto; bottom: auto; inset: auto; width: 100%; transition: opacity .5s ease; }
 .pf-cover #musicBar.mb.cv-faded { opacity: 0; pointer-events: none; }
@@ -3647,6 +3648,10 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .cv-msg.reply { margin-inline-start: 18px; opacity: .92; }
 @keyframes cvRise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
 #cvComment.on { color: #ff9ef5; }
+
+/* أزرار الغلاف الجانبية: في العربية على اليسار، وفي اللغات الأخرى على اليمين */
+html[dir="rtl"] .pf-cover.pf-cover-full .cv-side { right: auto; left: 12px; }
+html[dir="ltr"] .pf-cover.pf-cover-full .cv-side { left: auto; right: 12px; }
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
