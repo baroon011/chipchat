@@ -3531,6 +3531,34 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 /* الاكتفاء بتفاعل الوردة مع الموسيقى: إخفاء الأمواج الصوتية من شريط المشغل */
 .mb-wave { display: none !important; }
 
+/* مشغل الموسيقى داخل الغلاف: يظهر فقط عند تكبير الغلاف، ويتناسب حجم أزراره مع عرض الشاشة */
+.pf-cover:not(.pf-cover-full) #musicBar { display: none !important; }
+.pf-cover #musicBar.mb {
+  position: absolute; z-index: 3; inset-inline: 12px; bottom: 16px; height: auto;
+  flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px;
+  border-radius: 22px; border: 1px solid rgba(255, 255, 255, .25);
+  background: rgba(12, 6, 24, .55); color: #fff;
+}
+.pf-cover #musicBar .mb-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pf-cover #musicBar .mb-title { color: #fff; flex: 1 1 auto; min-width: 0; }
+.pf-cover #musicBar .mb-name { font-size: clamp(13px, 3.8vw, 17px); }
+.pf-cover #musicBar .mb-time { color: rgba(255, 255, 255, .75); font-size: clamp(10px, 3vw, 13px); }
+.pf-cover #musicBar .mb-seek { width: 100%; margin: 0; accent-color: #e040fb; }
+.pf-cover #musicBar .mb-ctrl {
+  display: flex; align-items: center; justify-content: center; flex-wrap: nowrap;
+  gap: clamp(6px, 2.6vw, 20px);
+}
+.pf-cover #musicBar .mb-btn {
+  width: clamp(36px, 11vw, 54px); height: clamp(36px, 11vw, 54px); flex: none;
+  color: #fff; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .4);
+}
+.pf-cover #musicBar .mb-btn::before { width: clamp(14px, 4.4vw, 22px); height: clamp(14px, 4.4vw, 22px); }
+.pf-cover #musicBar .mb-play { width: clamp(48px, 15vw, 72px); height: clamp(48px, 15vw, 72px); }
+.pf-cover #musicBar .mb-play::before { width: clamp(18px, 6vw, 30px); height: clamp(18px, 6vw, 30px); }
+.pf-cover #musicBar .mb-mode { font-size: clamp(13px, 4vw, 19px); line-height: 1; }
+.pf-cover #musicBar .mb-mode::before { content: none; }
+.pf-cover #musicBar .mb-btn.on { color: #ff9ef5; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -4826,15 +4854,6 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 
   <!-- الشاشة الرئيسية -->
   <div id="home" class="home" hidden>
-  <div id="musicBar" class="mb" hidden>
-      <button class="mb-btn" id="mbMute" type="button" data-i18n-aria="music.mute"></button>
-      <button class="mb-btn" id="mbPrev" type="button" data-i18n-aria="music.prev"></button>
-      <button class="mb-btn mb-play" id="mbPlay" type="button" data-i18n-aria="music.play"></button>
-      <button class="mb-btn" id="mbNext" type="button" data-i18n-aria="music.next"></button>
-      <button class="mb-title" id="mbTitle" type="button"><span class="mb-name" id="mbName"></span><small class="mb-time" id="mbTime"></small></button>
-      <div class="mb-wave idle" id="mbWave"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i><i style="--i:12"></i><i style="--i:13"></i><i style="--i:14"></i><i style="--i:15"></i></div>
-      <button class="mb-btn" id="mbSettings" type="button" data-i18n-aria="music.settings" hidden></button>
-  </div>
     <div class="topbar" id="topbar"></div>
     <header class="home-top">
       <h1 class="home-title" id="homeTitle" data-i18n="nav.publicChat"></h1>
@@ -4850,6 +4869,21 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
           <button class="pf-round pf-mini pf-wrench" id="pfSettingsBtn" type="button" data-i18n-aria="topbar.settings"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg></button>
           <button class="pf-round pf-mini pf-people" id="pfFriendsBtn" type="button" data-i18n-aria="topbar.friends"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.2-5 6.5-5s5.7 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 15c1.5.6 2.5 2 3 4.5"/></svg></button>
           <input type="file" id="pfCoverFile" accept="image/*" hidden>
+          <div id="musicBar" class="mb" hidden>
+            <div class="mb-top">
+              <button class="mb-title" id="mbTitle" type="button"><span class="mb-name" id="mbName"></span><small class="mb-time" id="mbTime"></small></button>
+              <div class="mb-wave idle" id="mbWave"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i><i style="--i:12"></i><i style="--i:13"></i><i style="--i:14"></i><i style="--i:15"></i></div>
+            </div>
+            <input type="range" class="mb-seek" id="mbSeek" min="0" max="1000" value="0" aria-label="مسار سير الأغنية">
+            <div class="mb-ctrl">
+              <button class="mb-btn" id="mbMute" type="button" data-i18n-aria="music.mute"></button>
+              <button class="mb-btn" id="mbPrev" type="button" data-i18n-aria="music.prev"></button>
+              <button class="mb-btn mb-play" id="mbPlay" type="button" data-i18n-aria="music.play"></button>
+              <button class="mb-btn" id="mbNext" type="button" data-i18n-aria="music.next"></button>
+              <button class="mb-btn mb-mode" id="mbMode" type="button"></button>
+              <button class="mb-btn" id="mbSettings" type="button" data-i18n-aria="music.settings" hidden></button>
+            </div>
+          </div>
         </div>
         <div class="pf-av-wrap">
           <span class="pf-av"><img id="pfAvatarImg" alt=""></span>
@@ -14484,6 +14518,11 @@ function musicLoop() {
   cancelAnimationFrame(musicRaf);
   const tick = () => {
     musicRaf = requestAnimationFrame(tick);
+    // مسار سير الأغنية يتحرك مع التشغيل، ولا يتحرك أثناء سحب المستخدم له
+    const sk = musicRefs.seek;
+    if (sk && musicAudio && musicMode === 'local' && localCur >= 0 && Number.isFinite(musicAudio.duration) && musicAudio.duration > 0 && document.activeElement !== sk) {
+      sk.value = String(Math.round((musicAudio.currentTime / musicAudio.duration) * 1000));
+    }
     const playing = musicAudio && !musicAudio.paused;
     const bars = musicRefs.bars;
     if (!playing) {
@@ -14786,6 +14825,14 @@ function musicPaint() {
     ? (localCur >= 0 ? localTracks[localCur].name : t(localTracks.length ? 'music.pickOne' : 'music.addHint'))
     : t('music.live');
   r.time.textContent = local ? musicTimeText() : '';
+  // زر الوضع ومسار الأغنية للمشغل الشخصي فقط (البث المشترك لا يتحكم فيه المستخدم)
+  r.mode.hidden = !local;
+  r.seek.hidden = !local;
+  const MODE_ICON = { seq: '▶|', all: '🔁', one: '🔂', shuffle: '🔀' };
+  const MODE_LABEL = { seq: 'music.mSeq', all: 'music.mAll', one: 'music.mOne', shuffle: 'music.mShuffle' };
+  r.mode.textContent = MODE_ICON[localRepeat] || '▶|';
+  r.mode.setAttribute('aria-label', t(MODE_LABEL[localRepeat] || 'music.mSeq'));
+  r.mode.title = t(MODE_LABEL[localRepeat] || 'music.mSeq');
   const ns = document.getElementById('admNonstop');
   ns.classList.toggle('on', musicOn);
   ns.textContent = `${t('admin.nonstop24')} · ${t(musicOn ? 'admin.on' : 'admin.off')}`;
@@ -15176,12 +15223,25 @@ function initMusic({ openSheet, openSettings }) {
     name: document.getElementById('mbName'),
     time: document.getElementById('mbTime'),
     settings: document.getElementById('mbSettings'),
+    seek: document.getElementById('mbSeek'),
+    mode: document.getElementById('mbMode'),
   };
   // أزرار المشغل الشخصي
   musicRefs.play.addEventListener('click', () => localToggle());
   musicRefs.prev.addEventListener('click', () => localPrev());
   musicRefs.next.addEventListener('click', () => localNext(false));
   musicRefs.title.addEventListener('click', () => musicOpenSheet(t('music.personal'), musicBuildLocal()));
+  // زر وضع التشغيل: يدور بين بالترتيب وتكرار القائمة وتكرار الأغنية والعشوائي عند كل ضغطة
+  musicRefs.mode.addEventListener('click', () => {
+    const i = PLAY_MODES.indexOf(localRepeat);
+    setPlayMode(PLAY_MODES[(i + 1) % PLAY_MODES.length]);
+    musicPaint();
+  });
+  // مسار سير الأغنية: الانتقال إلى الموضع الذي يختاره المستخدم
+  musicRefs.seek.addEventListener('input', () => {
+    const a = musicAudioEl();
+    if (localCur >= 0 && Number.isFinite(a.duration) && a.duration > 0) a.currentTime = (Number(musicRefs.seek.value) / 1000) * a.duration;
+  });
   localLoad();
 
   document.querySelector('[data-music="publish"]').addEventListener('click', () => {
@@ -17238,20 +17298,8 @@ const CA_ICE = { iceServers: [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
 ] };
-// تشخيص: سطور خضراء صغيرة أعلى الشاشة تُظهر خطوات الاتصال (مؤقتة)
-function caDbg(s) {
-  try {
-    let box = document.getElementById('caDbg');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'caDbg';
-      box.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:rgba(0,0,0,.8);color:#0f0;font:11px monospace;padding:4px 6px;max-height:40vh;overflow:auto;pointer-events:none;direction:ltr;white-space:pre-wrap;text-align:left';
-      document.body.append(box);
-    }
-    box.textContent += new Date().toTimeString().slice(0, 8) + ' ' + s + '\n';
-    box.scrollTop = box.scrollHeight;
-  } catch (e) { /* بلا أثر */ }
-}
+// تشخيص الاتصال أُوقف: لا تظهر أي رسالة على الشاشة
+function caDbg() {}
 // قنوات الإشارات الخاصة (تتطلب سياسات Realtime على الخادم). مُعطّل حتى تُطبَّق السياسات، فلا يتغير السلوك الحالي.
 const CA_PRIVATE = false;
 const CA_RING_MS = 45000;
