@@ -4046,6 +4046,13 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .adm-stats .adm-head { font-weight: 700; margin-bottom: 4px; }
 .adm-stats b { font-size: 16px; }
 
+/* الغلاف: إخفاء الأزرار الثلاثة (الصوت، الإعدادات، الأصدقاء) وإبقاء زر الخلفية، وزر التكبير */
+.pf-cover > .pf-pill, .pf-cover > .pf-wrench, .pf-cover > .pf-people { display: none !important; }
+.pf-expand { top: 10px; inset-inline-start: 10px; bottom: auto; }
+.pf-cover.pf-cover-full {
+  position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0; border-radius: 0; z-index: 500;
+}
+
 /* قناة الروضة: تنسيق الأزرار والقوائم والنماذج داخل نافذة الروضة (.nrW)، بنفس لغة نافذة الحلاقين الداكنة */
 .nrW {
   max-width: 560px;
@@ -4838,6 +4845,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
       <section class="pf-page" id="pfPage" hidden>
         <div class="pf-cover" id="pfCover">
           <button class="pf-pill" id="pfSoundBtn" type="button"></button>
+          <button class="pf-round pf-mini pf-expand" id="pfExpandBtn" type="button" aria-label="تكبير الغلاف"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
           <button class="pf-round pf-mini pf-star" id="pfCoverBtn" type="button" data-i18n-aria="cover.title"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg></button>
           <button class="pf-round pf-mini pf-wrench" id="pfSettingsBtn" type="button" data-i18n-aria="topbar.settings"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg></button>
           <button class="pf-round pf-mini pf-people" id="pfFriendsBtn" type="button" data-i18n-aria="topbar.friends"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.2-5 6.5-5s5.7 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 15c1.5.6 2.5 2 3 4.5"/></svg></button>
@@ -26025,6 +26033,10 @@ function setCover(bg, save) {
     try { localStorage.setItem('pf.cover', bg); } catch (e) {}
   }
 }
+// تكبير الغلاف لملء الشاشة وتصغيره: يبقى الغلاف كما هو بدون ضغط الزر
+document.getElementById('pfExpandBtn').addEventListener('click', () => {
+  document.getElementById('pfCover').classList.toggle('pf-cover-full');
+});
 function applySavedCover() {
   let saved = null;
   try { saved = localStorage.getItem('pf.cover'); } catch (e) {}
@@ -27085,6 +27097,17 @@ async function loadMyChannels() {
   if (otherIds.length) {
     const r = await sbClient.from('chans').select('id,name,icon,owner,data,code').in('id', otherIds);
     others = r.data || [];
+    // قنوات البث المتابَعة قد لا تُقرأ مباشرة لغير مالكها: نجلبها عبر chan_preview، ولا تسقط المتابعة من الواجهة أبدًا
+    const got = new Set(others.map((c) => c.id));
+    const missing = otherIds.filter((id) => !got.has(id));
+    for (const id of missing) {
+      let p = null;
+      try {
+        const pr = await sbClient.rpc('chan_preview', { p_chan: id });
+        p = Array.isArray(pr.data) ? pr.data[0] : pr.data;
+      } catch (e) { p = null; }
+      others.push({ id, name: (p && p.name) || '', icon: (p && p.icon) || '', owner: (p && p.owner) || '', data: { type: 'stars' }, code: '' });
+    }
   }
   myChannels.splice(0, myChannels.length,
     ...ownedRows.map((c) => ({ id: c.id, name: c.name, icon: c.icon, kind: (c.data || {}).kind || '', type: (c.data || {}).type || '', owner: c.owner || '', code: c.code || '', role: 'owner' })),
