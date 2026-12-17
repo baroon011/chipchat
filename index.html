@@ -3653,6 +3653,13 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 html[dir="rtl"] .pf-cover.pf-cover-full .cv-side { right: auto; left: 12px; }
 html[dir="ltr"] .pf-cover.pf-cover-full .cv-side { left: auto; right: 12px; }
 
+/* ترتيب الأزرار والحقل حتى لا يتداخلا مع المشغل: الأزرار تبدأ من الأسفل صعودًا ومرفوعة قليلًا، وزر الإرسال في الجهة البعيدة عن الأزرار */
+html[dir="rtl"] .pf-cover.pf-cover-full .cv-side { left: 12px; right: auto; top: auto; bottom: 74px; transform: none; flex-direction: column-reverse; }
+html[dir="ltr"] .pf-cover.pf-cover-full .cv-side { right: 12px; left: auto; top: auto; bottom: 74px; transform: none; flex-direction: column-reverse; }
+html[dir="rtl"] .pf-cover .cv-chat-list { left: 66px; right: 12px; }
+html[dir="ltr"] .pf-cover .cv-chat-list { left: 12px; right: 66px; }
+.cv-chat-send { order: -1; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
