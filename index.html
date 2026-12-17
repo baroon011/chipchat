@@ -3532,7 +3532,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .mb-wave { display: none !important; }
 
 /* مشغل الموسيقى داخل الغلاف: يظهر فقط عند تكبير الغلاف، ويتناسب حجم أزراره مع عرض الشاشة */
-.pf-cover:not(.pf-cover-full) #musicBar { display: none !important; }
+.pf-cover:not(.pf-cover-full):not(.pf-cover-min) #musicBar { display: none !important; }
 .pf-cover #musicBar.mb {
   position: absolute; z-index: 3; inset-inline: 12px; bottom: 16px; height: auto;
   flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px;
@@ -3586,6 +3586,14 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .pf-cover.pf-cover-full #pfExpandBtn { background: transparent; border: 0; box-shadow: none; }
 .pf-cover.pf-cover-full #pfExpandBtn svg { display: none; }
 .pf-cover.pf-cover-full #pfExpandBtn::after { content: "×"; font-size: 28px; line-height: 1; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
+
+/* الغلاف المصغّر: بحجم الغلاف مع المشغل كاملًا، والغلاف الصغير: كتم وعنوان الأغنية ما دامت تعمل */
+.pf-cover.pf-cover-min { height: auto; min-height: 300px; }
+.cv-mini { display: none; position: absolute; z-index: 3; inset-inline: 10px; bottom: 10px; align-items: center; gap: 8px; min-width: 0; }
+.pf-cover:not(.pf-cover-full):not(.pf-cover-min) .cv-mini:not([hidden]) { display: flex; }
+.cv-mute { width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: transparent; font-size: 20px; cursor: pointer; padding: 0; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .7)); }
+.cv-mini-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; font-size: 13px; font-weight: 700; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); cursor: pointer; }
+.cv-mini-name:empty { display: none; }
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
@@ -4900,9 +4908,14 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
           <div class="cv-top">
             <span class="cv-av"><img id="cvAvImg" alt=""></span>
             <button class="cv-chip" id="cvAddSong" type="button">+ أغنية</button>
+            <button class="cv-chip" id="cvMin" type="button">تصغير</button>
           </div>
           <div class="cv-side">
             <button class="cv-ico" id="cvList" type="button" aria-label="قائمة الأغاني">☰</button>
+          </div>
+          <div class="cv-mini" id="cvMini" hidden>
+            <button class="cv-mute" id="cvMute" type="button" aria-label="كتم الصوت"></button>
+            <span class="cv-mini-name" id="cvMiniName"></span>
           </div>
           <div id="musicBar" class="mb" hidden>
             <div class="mb-top">
@@ -26117,10 +26130,28 @@ function setCover(bg, save) {
   }
 }
 // تكبير الغلاف لملء الشاشة وتصغيره: يبقى الغلاف كما هو بدون ضغط الزر
-document.getElementById('pfExpandBtn').addEventListener('click', () => {
+// حالات الغلاف: صغير (مع زر الكتم وعنوان ما يُشغَّل)، ومكبّر (ملء الشاشة)، ومصغّر (بحجم الغلاف مع المشغل كاملًا)
+function cvSetState(st) {
   const cov = document.getElementById('pfCover');
-  const on = cov.classList.toggle('pf-cover-full');
-  if (on) document.getElementById('cvAvImg').src = document.getElementById('pfAvatarImg').src || '';
+  cov.classList.toggle('pf-cover-full', st === 'full');
+  cov.classList.toggle('pf-cover-min', st === 'min');
+  if (st === 'full') document.getElementById('cvAvImg').src = document.getElementById('pfAvatarImg').src || '';
+}
+document.getElementById('pfExpandBtn').addEventListener('click', () => {
+  cvSetState(document.getElementById('pfCover').classList.contains('pf-cover-full') ? 'small' : 'full');
+});
+document.getElementById('cvMin').addEventListener('click', () => cvSetState('min'));
+document.getElementById('cvMute').addEventListener('click', () => document.getElementById('mbMute').click());
+document.getElementById('cvMiniName').addEventListener('click', () => cvSetState('full'));
+// المزامنة مع المشغل: الكتم وعنوان الأغنية يبقيان ظاهرين على الغلاف الصغير ما دامت الموسيقى تعمل
+document.addEventListener('musicchange', () => {
+  const bar = document.getElementById('musicBar');
+  const silent = document.getElementById('mbMute').classList.contains('on');
+  const cm = document.getElementById('cvMini');
+  cm.hidden = bar.hidden;
+  document.getElementById('cvMute').textContent = silent ? '🔇' : '🔊';
+  document.getElementById('cvMute').classList.toggle('on', silent);
+  document.getElementById('cvMiniName').textContent = document.getElementById('mbName').textContent;
 });
 // أزرار الغلاف المكبّر: إضافة أغنية وقائمة الأغاني تفتحان القائمة الشخصية نفسها في المشغل
 document.getElementById('cvAddSong').addEventListener('click', () => document.getElementById('mbTitle').click());
