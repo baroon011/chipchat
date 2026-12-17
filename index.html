@@ -3606,6 +3606,24 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 #cvLike { color: #fff; }
 #cvLike.on { color: #ff5ad9; }
 
+/* تعليقات الأغنية: قائمة مرتبة، والردود مزاحة قليلًا، ونموذج الكتابة أسفلها */
+.cvc-wrap { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; }
+.cvc-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 60px; }
+.cvc-item { padding: 8px 10px; border-radius: 12px; background: rgba(124, 29, 255, .06); }
+.cvc-reply { margin-inline-start: 22px; background: rgba(255, 61, 242, .06); }
+.cvc-head { display: flex; align-items: baseline; gap: 8px; }
+.cvc-head b { font-size: 13px; }
+.cvc-head small { color: var(--muted); font-size: 11px; }
+.cvc-item p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cvc-acts { display: flex; gap: 12px; }
+.cvc-acts button { border: 0; background: none; color: var(--purple); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; padding: 0; }
+.cvc-empty { color: var(--muted); text-align: center; font-size: 13px; }
+.cvc-form { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.cvc-form textarea { flex: 1 1 200px; min-width: 0; resize: vertical; border-radius: 12px; border: 1px solid var(--line); padding: 8px 10px; font: inherit; }
+.cvc-send { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--purple); color: #fff; font-size: 16px; cursor: pointer; }
+.cvc-note { flex-basis: 100%; color: var(--purple); font-size: 12px; cursor: pointer; }
+.cvc-note:empty { display: none; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -4924,6 +4942,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
           <div class="cv-side">
             <button class="cv-ico" id="cvList" type="button" aria-label="قائمة الأغاني">☰</button>
             <button class="cv-ico" id="cvLike" type="button" aria-label="إعجاب">♡</button>
+            <button class="cv-ico" id="cvComment" type="button" aria-label="تعليقات الأغنية">💬</button>
           </div>
           <div class="cv-friends" id="cvFriends"></div>
           <div class="cv-mini" id="cvMini" hidden>
@@ -14496,6 +14515,12 @@ function listenShareOn() {
   try { return localStorage.getItem(LISTEN_KEY) === '1'; } catch (e) { return false; }
 }
 // ما يُعرض للأصدقاء الآن: عنوان الأغنية والفنان فقط، وإن كان المشغل يعمل فعلاً وكانت المشاركة مفعّلة
+// الأغنية الحالية في المشغل الشخصي (تعمل أو متوقفة)، لمفتاح الإعجاب والتعليقات
+function currentTrackInfo() {
+  if (musicMode !== 'local' || localCur < 0) return null;
+  const tr = localTracks[localCur];
+  return { t: tr.name || '', a: tr.artist || '' };
+}
 function nowPlaying() {
   if (!listenShareOn() || musicMode !== 'local' || !localPlaying || localHeld || localCur < 0) return null;
   const tr = localTracks[localCur];
@@ -26155,28 +26180,131 @@ document.getElementById('pfExpandBtn').addEventListener('click', () => {
 document.getElementById('cvMin').addEventListener('click', () => cvSetState('min'));
 document.getElementById('cvMute').addEventListener('click', () => document.getElementById('mbMute').click());
 // المزامنة مع المشغل: الكتم وعنوان الأغنية يبقيان ظاهرين على الغلاف الصغير ما دامت الموسيقى تعمل
-// زر الإعجاب بالأغنية الحالية: يُحفظ على هذا الجهاز بعنوان الأغنية
-function cvLikedList() {
-  try { const v = JSON.parse(localStorage.getItem('cc.liked') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+// ===== إعجاب وتعليقات الأغنية الحالية (جدولا song_likes و song_comments) =====
+function songKeyNow() {
+  const tr = typeof currentTrackInfo === 'function' ? currentTrackInfo() : null;
+  if (!tr || !tr.t) return '';
+  return (tr.t + '|' + (tr.a || '')).toLowerCase().trim().slice(0, 200);
 }
-function cvLikePaint() {
+function songGuestBlock() {
+  if (sessGuest !== false) { alert('سجّل حسابًا كاملًا للتفاعل مع الأغنية'); return true; }
+  return false;
+}
+let cvLikeState = { key: '', on: false, n: 0 };
+async function cvLikeRefresh() {
   const b = document.getElementById('cvLike');
   if (!b) return;
-  const key = document.getElementById('mbName').textContent || '';
-  const on = !!key && cvLikedList().includes(key);
+  const key = songKeyNow();
   b.hidden = !key;
-  b.textContent = on ? '♥' : '♡';
-  b.classList.toggle('on', on);
-}
-document.getElementById('cvLike').addEventListener('click', () => {
-  const key = document.getElementById('mbName').textContent || '';
   if (!key) return;
-  const arr = cvLikedList();
-  const i = arr.indexOf(key);
-  if (i >= 0) arr.splice(i, 1); else arr.push(key);
-  try { localStorage.setItem('cc.liked', JSON.stringify(arr.slice(-500))); } catch (e) { /* بلا تخزين */ }
-  cvLikePaint();
+  const cnt = await sbClient.from('song_likes').select('user_id', { count: 'exact', head: true }).eq('song_key', key);
+  const mine = pubMyId ? await sbClient.from('song_likes').select('user_id').eq('song_key', key).eq('user_id', pubMyId).maybeSingle() : { data: null };
+  cvLikeState = { key, on: !!(mine && mine.data), n: (cnt && cnt.count) || 0 };
+  b.textContent = (cvLikeState.on ? '♥' : '♡') + (cvLikeState.n ? ' ' + cvLikeState.n : '');
+  b.classList.toggle('on', cvLikeState.on);
+}
+document.getElementById('cvLike').addEventListener('click', async () => {
+  if (songGuestBlock()) return;
+  const key = songKeyNow();
+  if (!key || !pubMyId) return;
+  const b = document.getElementById('cvLike');
+  b.disabled = true;
+  if (cvLikeState.key === key && cvLikeState.on) {
+    await sbClient.from('song_likes').delete().eq('song_key', key).eq('user_id', pubMyId);
+  } else {
+    await sbClient.from('song_likes').insert({ song_key: key, user_id: pubMyId });
+  }
+  b.disabled = false;
+  cvLikeRefresh();
 });
+// نافذة تعليقات الأغنية: تعليق، ورد على تعليق، وحذف تعليقي
+async function openCvComments() {
+  const key = songKeyNow();
+  if (!key) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'st-card cvc-wrap';
+  const list = document.createElement('div');
+  list.className = 'cvc-list';
+  const form = document.createElement('form');
+  form.className = 'cvc-form';
+  const note = document.createElement('small');
+  note.className = 'cvc-note';
+  const ta = document.createElement('textarea');
+  ta.rows = 2; ta.maxLength = 500; ta.placeholder = 'اكتب تعليقك على الأغنية...';
+  const send = document.createElement('button');
+  send.type = 'submit'; send.className = 'cvc-send'; send.textContent = '➤';
+  form.append(note, ta, send);
+  wrap.append(list, form);
+  let parentId = null;
+  let parentNick = '';
+  const setParent = (id, nick) => {
+    parentId = id; parentNick = nick || '';
+    note.textContent = id ? ('ردًا على ' + parentNick + ' · إلغاء') : '';
+    if (id) note.onclick = () => setParent(null, '');
+  };
+  const load = async () => {
+    const r = await sbClient.from('song_comments').select('id,user_id,parent_id,body,created_at').eq('song_key', key).order('created_at', { ascending: true }).limit(300);
+    const rows = (r && r.data) || [];
+    const ids = [...new Set(rows.map((x) => x.user_id))];
+    const names = {};
+    if (ids.length) {
+      const p = await sbClient.from('profiles').select('id,nick').in('id', ids);
+      ((p && p.data) || []).forEach((x) => { names[x.id] = x.nick; });
+    }
+    list.textContent = '';
+    const byId = {};
+    rows.forEach((x) => { byId[x.id] = names[x.user_id] || '…'; });
+    const tops = rows.filter((x) => !x.parent_id);
+    const kids = {};
+    rows.filter((x) => x.parent_id).forEach((x) => { (kids[x.parent_id] = kids[x.parent_id] || []).push(x); });
+    const draw = (c, depth) => {
+      const it = document.createElement('div');
+      it.className = 'cvc-item' + (depth ? ' cvc-reply' : '');
+      const h = document.createElement('div');
+      h.className = 'cvc-head';
+      const nm = document.createElement('b');
+      nm.textContent = names[c.user_id] || '…';
+      const tm = document.createElement('small');
+      tm.textContent = timeAgo(c.created_at);
+      h.append(nm, tm);
+      const bd = document.createElement('p');
+      bd.textContent = c.body;
+      const acts = document.createElement('div');
+      acts.className = 'cvc-acts';
+      const rb = document.createElement('button');
+      rb.type = 'button'; rb.textContent = 'رد';
+      rb.addEventListener('click', () => { setParent(c.id, names[c.user_id]); ta.focus(); });
+      acts.append(rb);
+      if (c.user_id === pubMyId) {
+        const db = document.createElement('button');
+        db.type = 'button'; db.textContent = 'حذف';
+        db.addEventListener('click', async () => { await sbClient.from('song_comments').delete().eq('id', c.id); load(); });
+        acts.append(db);
+      }
+      it.append(h, bd, acts);
+      list.append(it);
+      (kids[c.id] || []).forEach((k) => draw(k, depth + 1));
+    };
+    tops.forEach((c) => draw(c, 0));
+    if (!rows.length) { const e = document.createElement('p'); e.className = 'cvc-empty'; e.textContent = 'لا توجد تعليقات بعد'; list.append(e); }
+  };
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = ta.value.trim();
+    if (!body || !pubMyId) return;
+    if (songGuestBlock()) return;
+    send.disabled = true;
+    const r = await sbClient.from('song_comments').insert({ song_key: key, user_id: pubMyId, parent_id: parentId, body });
+    send.disabled = false;
+    if (r.error) { note.textContent = r.error.message; return; }
+    ta.value = '';
+    setParent(null, '');
+    load();
+  });
+  appSettings.openSheet((currentTrackInfo() || {}).t || '', wrap);
+  load();
+}
+document.getElementById('cvComment').addEventListener('click', openCvComments);
 // أصدقاؤك الذين يستمعون الآن: يظهرون في أعلى يسار الغلاف المكبّر مع أغنية كل واحد
 function cvPaintFriends() {
   const box = document.getElementById('cvFriends');
@@ -26209,7 +26337,7 @@ document.addEventListener('musicchange', () => {
   cm.hidden = bar.hidden;
   document.getElementById('cvMute').textContent = silent ? '🔇' : '🔊';
   document.getElementById('cvMute').classList.toggle('on', silent);
-  cvLikePaint();
+  cvLikeRefresh();
 });
 // أزرار الغلاف المكبّر: إضافة أغنية وقائمة الأغاني تفتحان القائمة الشخصية نفسها في المشغل
 document.getElementById('cvAddSong').addEventListener('click', () => document.getElementById('mbTitle').click());
