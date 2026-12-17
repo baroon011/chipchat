@@ -3660,6 +3660,11 @@ html[dir="rtl"] .pf-cover .cv-chat-list { left: 66px; right: 12px; }
 html[dir="ltr"] .pf-cover .cv-chat-list { left: 12px; right: 66px; }
 .cv-chat-send { order: -1; }
 
+/* حقل التعليق أسفل الشاشة، والتعليقات تطفو فوقه لا في منتصف الشاشة */
+.pf-cover .cv-chat-form { position: absolute; z-index: 5; bottom: 14px; left: 66px; right: 12px; }
+html[dir="ltr"] .pf-cover .cv-chat-form { left: 12px; right: 66px; }
+.pf-cover .cv-chat-list { top: 42%; bottom: 66px; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -5000,14 +5005,14 @@ html[dir="ltr"] .pf-cover .cv-chat-list { left: 12px; right: 66px; }
               <button class="mb-btn" id="mbSettings" type="button" data-i18n-aria="music.settings" hidden></button>
             </div>
           </div>
-            <form class="cv-chat-form" id="cvChatForm" hidden>
+          </div>
+          <form class="cv-chat-form" id="cvChatForm" hidden>
               <small class="cv-chat-note" id="cvChatNote"></small>
               <div class="cv-chat-row">
                 <input class="cv-chat-in" id="cvChatIn" maxlength="500" autocomplete="off" placeholder="اكتب تعليقك...">
                 <button class="cv-chat-send" type="submit" aria-label="إرسال">➤</button>
               </div>
             </form>
-          </div>
           <div class="cv-chat-list" id="cvChatList" hidden></div>
         </div>
         <div class="pf-av-wrap">
