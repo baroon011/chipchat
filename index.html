@@ -16195,9 +16195,9 @@ async function mfLoadPlays(it) {
 }
 
 // أشكال بديلة للمشغل: تظهر فقط في الغلاف الكامل وفي التصفح، والوردة الرسمية تبقى ثابتة
-const VA_MODES = ['rose', 'letters', 'lines', 'react'];
-const VA_LABEL = { rose: 'الوردة', letters: 'الحروف', lines: 'الخطوط', react: 'متفاعلة' };
-let vaMode = (() => { try { const v = localStorage.getItem('cc.visAlt'); return VA_MODES.includes(v) ? v : 'rose'; } catch (e) { return 'rose'; } })();
+const VA_MODES = ['rose', 'aurora'];
+const VA_LABEL = { rose: 'الوردة', aurora: 'ضباب ملوّن' };
+let vaMode = (() => { try { const v = localStorage.getItem('cc.visAlt'); return VA_MODES.includes(v) ? v : 'aurora'; } catch (e) { return 'aurora'; } })();
 // هل يُستبدل الشكل الآن في هذا المكان؟
 function vaActive(anchorId) {
   if (vaMode === 'rose') return false;
@@ -16210,7 +16210,34 @@ function vaDraw(ctx, W, H, t, data, playing, mode) {
   const n = data ? data.length : 0;
   const avg = (a, b) => { if (!n || !playing) return 0; let s = 0; const e = Math.min(b, n); for (let i = a; i < e; i++) s += data[i]; return e > a ? s / (e - a) / 255 : 0; };
   const bass = avg(1, 5), mid = avg(5, 16), high = avg(16, 32);
-  if (mode === 'letters' || mode === 'react') {
+  if (mode === 'aurora') {
+    // ضباب ملوّن ناعم يتحرك خلف الاسم الثابت، ويتسع مع الأصوات المتوسطة
+    const blobs = [['#ff7ab8', -0.25, -0.1], ['#8b6bff', 0.25, 0.05], ['#4fd8ef', 0, 0.25]];
+    blobs.forEach(([c, dx, dy], i) => {
+      const x = W / 2 + dx * W + Math.sin(t * 0.5 + i) * W * 0.08;
+      const y = H / 2 + dy * H + Math.cos(t * 0.4 + i * 2) * H * 0.05;
+      const r = Math.max(W, H) * (0.32 + mid * 0.18 + i * 0.02);
+      const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, c);
+      rg.addColorStop(1, 'rgba(7,5,15,0)');
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, W, H);
+    });
+    ctx.globalAlpha = 1;
+    const fs = Math.min(W * 0.13, 70);
+    ctx.font = `800 ${fs * (1 + bass * 0.04)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const grad = ctx.createLinearGradient(W / 2 - fs * 2, 0, W / 2 + fs * 2, 0);
+    grad.addColorStop(0, '#ffb3d9');
+    grad.addColorStop(0.5, '#c9b8ff');
+    grad.addColorStop(1, '#9ef0ff');
+    ctx.fillStyle = grad;
+    ctx.fillText('ChipChat', W / 2, H / 2);
+    return;
+  }
+  if (mode === 'letters') {
     const word = 'ChipChat';
     const fs = Math.min(W * 0.14, 64);
     ctx.font = `900 ${fs}px system-ui, sans-serif`;
@@ -16229,27 +16256,6 @@ function vaDraw(ctx, W, H, t, data, playing, mode) {
       ctx.restore();
       x += widths[i];
     });
-  }
-  if (mode === 'lines' || mode === 'react') {
-    const react = mode === 'react';
-    const cols = react ? 44 : 30, hues = [330, 265, 190];
-    const gain = react ? 1.6 : 1;
-    const kick = react ? bass * 90 : 0;
-    ctx.globalCompositeOperation = 'source-over';
-    for (let c = 0; c < cols; c++) {
-      const x0 = (c / (cols - 1)) * W;
-      const idx = Math.min(n - 1, Math.floor((c / cols) * n * 0.5));
-      const amp = n && playing ? Math.min(1, (data[idx] / 255) * gain) : 0.05 * Math.abs(Math.sin(t + c));
-      const ph = c * 0.7;
-      ctx.beginPath();
-      for (let y = 0; y <= H; y += 6) {
-        const w = Math.sin(y * 0.012 + t * 2.2 + ph) * (6 + amp * 60 + kick * 0.3) + Math.sin(y * 0.035 - t * 3.1 + c * 0.4) * (3 + amp * 22) + Math.sin(y * 0.004 + t * 0.7) * amp * 34;
-        y ? ctx.lineTo(x0 + w, y) : ctx.moveTo(x0 + w, y);
-      }
-      ctx.strokeStyle = `hsla(${hues[c % 3] + t * 20 + amp * 40},95%,70%,${0.12 + amp * 0.4})`;
-      ctx.lineWidth = (0.6 + amp * 1.6) * (react ? 1.5 : 1);
-      ctx.stroke();
-    }
   }
 }
 // زر تبديل الشكل: يظهر داخل الغلاف الكامل وفي التصفح فقط
@@ -26574,7 +26580,7 @@ const musicRosePage = {
 };
 mountRose({ anchor: document.getElementById('sheetBody'), parent: document.getElementById('appSheet'), page: musicRosePage });
 // الوردة الراقصة خلف تصفح الأغاني العامة، كما في الغلاف
-mountRose({ anchor: document.getElementById('mfStage'), parent: document.getElementById('mf'), page: { get hidden() { const m = document.getElementById('mf'); return !m || m.hidden; } }, sens: 4, alt: true, source: () => mfSourceNow() });
+mountRose({ anchor: document.getElementById('mfStage'), parent: document.getElementById('mf'), page: { get hidden() { const m = document.getElementById('mf'); return !m || m.hidden; } }, sens: 1.2, alt: true, source: () => mfSourceNow() });
 
 // تبويبات الدخول (المشتركين، القنوات، زائر، إنشاء حساب): كل تبويب يعرض حقوله الخاصة كما في التطبيق القديم
 let authKind = 'members';
