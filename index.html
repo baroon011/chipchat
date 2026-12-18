@@ -3647,7 +3647,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .pf-cover .cv-center { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(80%, 440px); display: flex; flex-direction: column; gap: 10px; }
 .pf-cover:not(.pf-cover-full):not(.pf-cover-min) .cv-center { display: none; }
 .pf-cover.pf-cover-full #musicBar.mb, .pf-cover.pf-cover-min #musicBar.mb { position: relative; top: auto; bottom: auto; inset: auto; width: 100%; transition: opacity .5s ease; }
-.pf-cover.pf-cover-full #musicBar.mb.cv-faded { opacity: 0; pointer-events: none; }
+.pf-cover.pf-cover-full #musicBar.mb.cv-faded, .pf-cover.pf-cover-min #musicBar.mb.cv-faded { opacity: 0; pointer-events: none; }
 .cv-chat-form[hidden], .cv-chat-list[hidden] { display: none !important; }
 .cv-chat-form { display: flex; flex-direction: column; gap: 4px; }
 .cv-chat-note { color: #fff; font-size: 12px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); cursor: pointer; }
@@ -3722,6 +3722,14 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .cv-mute-ico { width: 38px; height: 38px; border-radius: 50%; background: rgba(0, 0, 0, .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .cv-cnt{position:absolute;bottom:-2px;inset-inline-end:-2px;font-size:10px;font-weight:700;background:#ff5ad9;color:#fff;border-radius:9px;padding:0 4px;line-height:16px;min-width:16px;text-align:center}
 #cvLike{position:relative}
+
+/* توحيد حجم عناصر الأصدقاء في الشريط: الصورة بنفس حجم الحالات المصوّرة (58px) */
+.st-music .st-mi { width: 76px; flex: 0 0 auto; }
+.st-mi .st-mp { display: block; width: 58px; height: 58px; padding: 0; margin: 0 auto; }
+.st-mi .st-mp .st-ring { width: 58px !important; height: 58px !important; }
+.st-mi .st-av-wrap { width: 100%; height: 100%; overflow: hidden; }
+.st-mi .st-av-wrap img { position: static; width: 100% !important; height: 100% !important; max-width: none; object-fit: cover; display: block; }
+.st-mi .st-mt { width: 76px; max-width: 76px; }
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
@@ -26411,7 +26419,8 @@ function cvSetState(st) {
   if (st === 'full') { document.getElementById('cvAvImg').src = document.getElementById('pfAvatarImg').src || ''; cvPaintFriends(); cvBarWake(); }
   if (st === 'small' && cvChatOn) cvChatSet(false);
   if (st === 'small') cvTracksToggle(false);
-  cvBarWake();
+  if (st === 'min') { clearTimeout(cvBarTimer); document.getElementById('musicBar').classList.add('cv-faded'); }
+  else cvBarWake();
 }
 document.getElementById('pfExpandBtn').addEventListener('click', () => {
   cvSetState(document.getElementById('pfCover').classList.contains('pf-cover-full') ? 'small' : 'full');
@@ -26535,8 +26544,9 @@ function cvBarWake() {
   if (!bar) return;
   bar.classList.remove('cv-faded');
   clearTimeout(cvBarTimer);
-  // الإخفاء التلقائي في ملء الشاشة فقط؛ في الحالات الأخرى يبقى المشغل ظاهرًا
-  if (!cvFullOn()) return;
+  // المشغل يظهر عند لمس الغلاف ويختفي بعد 3 ثوانٍ في الحالتين: ملء الشاشة والمصغّر
+  const cov = document.getElementById('pfCover');
+  if (!cov || !(cov.classList.contains('pf-cover-full') || cov.classList.contains('pf-cover-min'))) return;
   const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#cvChatForm');
   if (typing) return;
   cvBarTimer = setTimeout(() => bar.classList.add('cv-faded'), 3000);
