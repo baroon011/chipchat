@@ -27389,6 +27389,13 @@ setInterval(() => { if (document.getElementById('pfCover') && document.getElemen
   if (!av) return;
   av.addEventListener('click', (e) => {
     e.stopPropagation();
+    // أغنيتي الشخصية تُشغَّل: يتوقف صوت صديقي فورًا، ويبقى صوت واحد فقط
+    if (typeof localPlaying !== 'undefined' && localPlaying) {
+      if (cvFr && cvFr.audio) { cvFr.audio.pause(); cvPaintFriends(); }
+      cvBarSync();
+      cvTracksToggle(true);
+      return;
+    }
     // أغنية صديق تُشغَّل الآن: تنتقل القائمة إلى صفها
     if (cvFr && cvFr.audio && !cvFr.audio.paused) {
       const row = document.querySelector('#cvFriends .cv-fr.on') || document.querySelector('#cvFriends .cv-fr');
