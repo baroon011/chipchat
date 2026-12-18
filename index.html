@@ -15990,6 +15990,9 @@ async function mfActivate() {
     if (!it.url) { mfNote('تعذّر تشغيل هذه الأغنية'); return; }
   }
   if (mfItems[mfIdx] !== it || !mfOpen) return; // تغيّر الشريحة أثناء التحميل
+  // CORS لازم قبل تحميل المصدر، وإلا يصل الصوت للرسم البياني صامتًا رغم أن الوقت يتحرك
+  mfEl.crossOrigin = 'anonymous';
+  if (mfCtx && mfCtx.state !== 'running') mfCtx.resume().catch(() => {});
   mfEl.src = it.url;
   mfEl.muted = musicMuted;
   mfEl.play().catch(() => mfArmPlay());
@@ -16005,7 +16008,7 @@ async function mfPrefetch(it) {
 // إن منع المتصفح التشغيل التلقائي: يعيد المحاولة عند أول لمسة على التصفح
 function mfArmPlay() {
   const st = document.getElementById('mfStage');
-  const once = () => { st.removeEventListener('pointerup', once, true); if (mfOpen && mfAudio && mfAudio.paused && mfEl.src) mfEl.play().catch(() => {}); };
+  const once = () => { st.removeEventListener('pointerup', once, true); if (mfCtx && mfCtx.state !== 'running') mfCtx.resume().catch(() => {}); if (mfOpen && mfEl.paused && mfEl.src) mfEl.play().catch(() => {}); };
   st.addEventListener('pointerup', once, true);
 }
 
