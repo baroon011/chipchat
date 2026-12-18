@@ -19965,8 +19965,11 @@ function initStatus(deps) {
       const av = m.avatar ? '<img src="' + stEsc(m.avatar) + '" alt="">' : '<span class="st-av-ph">' + stEsc((m.nick || '?').charAt(0)) + '</span>';
       // الصورة: حالة الصديق المصوّرة، أو صفحته الشخصية إن لم تكن له حالة
       // اسم الأغنية: يفتح الغلاف ملء الشاشة ويشغّل أغنيته
-      return '<div class="st-it st-mi" data-mi="' + i + '">' +
-        '<button class="st-mp" data-mp="' + i + '" type="button"><span class="st-ring"><span class="st-av-wrap">' + av + '</span><i class="st-dot" style="background:' + stEsc(m.dot) + '"></i></span></button>' +
+      const ringSt = 'position:relative;display:block;width:58px;height:58px;border-radius:50%;padding:3px;box-sizing:border-box;background:linear-gradient(135deg,#ff3df2,#7c1dff);';
+      const wrapSt = 'display:block;width:52px;height:52px;border-radius:50%;overflow:hidden;';
+      const avSt = av.replace('<img ', '<img style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block;max-width:none" ');
+      return '<div class="st-it st-mi" data-mi="' + i + '" style="width:76px">' +
+        '<button class="st-mp" data-mp="' + i + '" type="button" style="display:block;width:58px;height:58px;margin:0 auto;padding:0;border:0;background:none;"><span class="st-ring" style="' + ringSt + '"><span class="st-av-wrap" style="' + wrapSt + '">' + avSt + '</span><i class="st-dot" style="background:' + stEsc(m.dot) + '"></i></span></button>' +
         '<span class="st-nm">' + stEsc(m.nick || '') + '</span>' +
         '<button class="st-mt" data-mt="' + i + '" type="button">' + stTicker(m.t, m.a) + '</button></div>';
     }).join('');
@@ -30774,8 +30777,9 @@ async function songShareUpload(uid) {
   const flag = 'cc.usong.' + tr.id;
   const path = uid + '/' + tr.id + '.' + ((tr.name && /\.[a-z0-9]+$/i.test(tr.name) ? tr.name.split('.').pop() : 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3');
   try { if (localStorage.getItem(flag) === path) return path; } catch (e) { /* بلا تخزين */ }
-  const up = await sbClient.storage.from('usongs').upload(path, tr.blob, { contentType: tr.blob.type || 'audio/mpeg', upsert: true });
-  if (up.error) return null;
+  // بدون upsert: الملف إن كان موجودًا مسبقًا يُعدّ ناجحًا (لا تُمنح صلاحية التحديث)
+  const up = await sbClient.storage.from('usongs').upload(path, tr.blob, { contentType: tr.blob.type || 'audio/mpeg', upsert: false });
+  if (up.error && !/exist|duplicate|already|409/i.test(String(up.error.message || '') + ' ' + String(up.error.statusCode || ''))) return null;
   try { localStorage.setItem(flag, path); } catch (e) { /* بلا تخزين */ }
   return path;
 }
