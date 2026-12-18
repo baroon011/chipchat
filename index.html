@@ -3734,6 +3734,22 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .cv-tshare { align-self: flex-start; flex: none; border: 1px solid var(--pink, #ff3df2); border-radius: 999px; padding: 6px 14px; background: transparent; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-shadow: 0 1px 6px rgba(0, 0, 0, .85); }
 .cv-tshare.on { background: var(--pink, #ff3df2); border-color: var(--pink, #ff3df2); }
 
+/* التفاعلات بالإيموجي بجانب حقل الكتابة */
+.cv-react-btn { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .32); font-size: 20px; cursor: pointer; padding: 0; }
+.cv-react-tray { display: flex; gap: 6px; align-self: flex-start; background: rgba(0, 0, 0, .45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-radius: 999px; padding: 6px 10px; }
+.cv-react-tray[hidden] { display: none; }
+.cv-react-tray button { background: none; border: 0; padding: 2px 6px; font-size: 24px; line-height: 1; color: #fff; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.cv-react-tray button span { font-size: 13px; font-weight: 700; color: #fff; }
+.cv-react-tray button.on { transform: scale(1.18); }
+.cv-react-tray button.on span { color: #ff9ef5; }
+.cv-burst { position: absolute; left: 50%; top: 42%; font-size: 84px; line-height: 1; pointer-events: none; z-index: 9; transform: translate(-50%, -50%) scale(2.6); opacity: 0; animation: cvBurst 1.4s ease-out forwards; }
+@keyframes cvBurst {
+  0% { transform: translate(-50%, -50%) scale(2.6); opacity: 0; }
+  15% { opacity: 1; }
+  60% { transform: translate(-50%, -110%) scale(1.1); opacity: 1; }
+  100% { transform: translate(-50%, -230%) scale(.6); opacity: 0; }
+}
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -5049,7 +5065,6 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
           </div>
           <div class="cv-side">
             <button class="cv-ico" id="cvAddSong" type="button" aria-label="إضافة أغنية">+</button>
-            <button class="cv-ico" id="cvLike" type="button" aria-label="إعجاب"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.1C1 8.6 3.2 5 6.7 5c2 0 3.6 1.1 4.3 2.6C11.7 6.1 13.3 5 15.3 5 18.8 5 21 8.6 21.5 11.9 19.5 16.4 12 21 12 21z"/></svg></button>
             <button class="cv-ico" id="cvComment" type="button" aria-label="تعليقات الأغنية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/></svg></button>
           </div>
           <button class="cv-min-btn" id="cvMin" type="button" aria-label="تصغير">−</button>
@@ -5076,7 +5091,13 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
           </div>
           <form class="cv-chat-form" id="cvChatForm" hidden>
               <small class="cv-chat-note" id="cvChatNote"></small>
+              <div class="cv-react-tray" id="cvReactTray" hidden>
+                <button type="button" data-e="🥰" aria-label="🥰">🥰<span></span></button>
+                <button type="button" data-e="🔥" aria-label="🔥">🔥<span></span></button>
+                <button type="button" data-e="❤️" aria-label="❤️">❤️<span></span></button>
+              </div>
               <div class="cv-chat-row">
+                <button class="cv-react-btn" id="cvReactBtn" type="button" aria-label="تفاعل" hidden>😊</button>
                 <input class="cv-chat-in" id="cvChatIn" maxlength="500" autocomplete="off" placeholder="اكتب تعليقك...">
                 <button class="cv-chat-send" type="submit" aria-label="إرسال">➤</button>
               </div>
@@ -14682,8 +14703,13 @@ let localHeld = false; // موقوف مؤقتاً بسبب مكالمة أو ف�
 const LOCAL_DB = 'chipchat-music';
 const TAG_VERSION = 2; // إصدار قراءة الوسوم: يُعاد قراءة الأغاني القديمة إذا اختلف
 const LISTEN_KEY = 'cc.listenShare'; // مشاركة ما أستمع إليه مع الأصدقاء: اختيارية ومُطفأة افتراضياً
+// مشاركة ما أستمع إليه: مفعّلة افتراضيًا للجميع، ويغيّرها المشترك: عامة | الأصدقاء | أنا فقط | متوقفة
+const LISTEN_VIS_KEY = 'cc.listenVis';
 function listenShareOn() {
-  try { return localStorage.getItem(LISTEN_KEY) === '1'; } catch (e) { return false; }
+  try { const v = localStorage.getItem(LISTEN_KEY); return v === null ? true : v === '1'; } catch (e) { return true; }
+}
+function listenVis() {
+  try { const v = localStorage.getItem(LISTEN_VIS_KEY); return v === 'friends' || v === 'me' ? v : 'public'; } catch (e) { return 'public'; }
 }
 // ما يُعرض للأصدقاء الآن: عنوان الأغنية والفنان فقط، وإن كان المشغل يعمل فعلاً وكانت المشاركة مفعّلة
 // الأغنية الحالية في المشغل الشخصي (تعمل أو متوقفة)، لمفتاح الإعجاب والتعليقات
@@ -15492,15 +15518,22 @@ function musicTracksPanel(box) {
   // زر مشاركة ما أستمع إليه مع الأصدقاء: يظهر في القائمة كما كان سابقًا
   const sh = document.createElement('button');
   sh.type = 'button';
+  const VIS_LABEL = { public: 'عامة', friends: 'الأصدقاء', me: 'أنا فقط', off: 'متوقفة' };
   const paintSh = () => {
-    const on = listenShareOn();
-    sh.className = 'cv-tshare' + (on ? ' on' : '');
-    sh.textContent = t(on ? 'music.shareOn' : 'music.shareOff');
+    const cur = listenShareOn() ? listenVis() : 'off';
+    sh.className = 'cv-tshare' + (cur !== 'off' ? ' on' : '');
+    sh.textContent = 'مشاركة ما أستمع إليه: ' + VIS_LABEL[cur];
   };
   paintSh();
   sh.addEventListener('click', () => {
-    try { localStorage.setItem(LISTEN_KEY, listenShareOn() ? '0' : '1'); } catch (e) { /* بلا تخزين */ }
-    musicPaint(); // يُطلق musicchange فيُنشر التغيير للأصدقاء
+    const order = ['public', 'friends', 'me', 'off'];
+    const cur = listenShareOn() ? listenVis() : 'off';
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    try {
+      if (next === 'off') localStorage.setItem(LISTEN_KEY, '0');
+      else { localStorage.setItem(LISTEN_KEY, '1'); localStorage.setItem(LISTEN_VIS_KEY, next); }
+    } catch (e) { /* بلا تخزين */ }
+    document.dispatchEvent(new Event('listenvischange')); // يُنشر التغيير للأصدقاء
     paintSh();
   });
   box.append(add, sh, input);
@@ -20184,6 +20217,8 @@ function initStatus(deps) {
   }
 
   // السحب الأفقي يفتح الصديق التالي، ولا ينقر النقر الذي يليه
+  // التنقل: النقر يمينًا للصديق التالي ويسارًا للصديق السابق، والسحب للأعلى/للأسفل للحالة التالية/السابقة
+  stage.style.touchAction = 'none';
   let sx = null;
   let swiped = false;
   stage.addEventListener('pointerdown', (e) => { sx = { x: e.clientX, y: e.clientY }; swiped = false; });
@@ -20192,10 +20227,20 @@ function initStatus(deps) {
     const dx = e.clientX - sx.x;
     const dy = e.clientY - sx.y;
     sx = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.2) { swiped = true; nextFriend(); }
+    if (Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+      swiped = true;
+      if (dy < 0) nextStatus(); else prevStatus();
+    } else if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      swiped = true;
+      if (dx < 0) nextFriend(); else prevFriend();
+    }
   });
-  $f('.st-zone-next').addEventListener('click', () => { if (swiped) { swiped = false; return; } nextStatus(); });
-  $f('.st-zone-prev').addEventListener('click', () => { if (swiped) { swiped = false; return; } prevStatus(); });
+  const tapSide = (e) => {
+    if (swiped) { swiped = false; return; }
+    if (e.clientX > window.innerWidth / 2) nextFriend(); else prevFriend();
+  };
+  $f('.st-zone-next').addEventListener('click', tapSide);
+  $f('.st-zone-prev').addEventListener('click', tapSide);
 
   const cur = () => (groups[gi] && groups[gi].items[si]) || null;
 
@@ -20226,6 +20271,9 @@ function initStatus(deps) {
   function nextFriend() {
     if (gi < groups.length - 1) { gi++; si = 0; showCur(); return; }
     closeFull();
+  }
+  function prevFriend() {
+    if (gi > 0) { gi--; si = 0; showCur(); }
   }
 
   async function mediaUrl(r) {
@@ -26450,6 +26498,8 @@ document.getElementById('cvMute').addEventListener('click', () => document.getEl
 // المزامنة مع المشغل: الكتم وعنوان الأغنية يبقيان ظاهرين على الغلاف الصغير ما دامت الموسيقى تعمل
 // ===== إعجاب وتعليقات الأغنية الحالية (جدولا song_likes و song_comments) =====
 function songKeyNow() {
+  // أغنية صديق تعمل الآن: مفتاحها معرّف ملفها
+  if (cvFr && !cvFr.audio.paused && !cvFr.audio.ended) return 'sid:' + cvFr.sid;
   const tr = typeof currentTrackInfo === 'function' ? currentTrackInfo() : null;
   if (!tr || !tr.t) return '';
   return (tr.t + '|' + (tr.a || '')).toLowerCase().trim().slice(0, 200);
@@ -26458,32 +26508,60 @@ function songGuestBlock() {
   if (sessGuest !== false) { alert('سجّل حسابًا كاملًا للتفاعل مع الأغنية'); return true; }
   return false;
 }
-let cvLikeState = { key: '', on: false, n: 0 };
+// التفاعلات بالإيموجي على الأغنية الحالية (جدول song_reacts): سطر لكل مستخدم ولكل إيموجي
+const CV_REACTS = ['🥰', '🔥', '❤️'];
+let cvReactState = { key: '', mine: [], counts: {} };
 async function cvLikeRefresh() {
-  const b = document.getElementById('cvLike');
-  if (!b) return;
+  const tray = document.getElementById('cvReactTray');
+  const btn = document.getElementById('cvReactBtn');
+  if (!tray || !btn) return;
   const key = songKeyNow();
-  b.hidden = !key;
-  if (!key) return;
-  const cnt = await sbClient.from('song_likes').select('user_id', { count: 'exact', head: true }).eq('song_key', key);
-  const mine = pubMyId ? await sbClient.from('song_likes').select('user_id').eq('song_key', key).eq('user_id', pubMyId).maybeSingle() : { data: null };
-  cvLikeState = { key, on: !!(mine && mine.data), n: (cnt && cnt.count) || 0 };
-  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.1C1 8.6 3.2 5 6.7 5c2 0 3.6 1.1 4.3 2.6C11.7 6.1 13.3 5 15.3 5 18.8 5 21 8.6 21.5 11.9 19.5 16.4 12 21 12 21z"/></svg>' + (cvLikeState.n ? '<span class="cv-cnt">' + cvLikeState.n + '</span>' : '');
-  b.classList.toggle('on', cvLikeState.on);
+  btn.hidden = !key;
+  if (!key) { tray.hidden = true; return; }
+  const r = await sbClient.from('song_reacts').select('emoji,user_id').eq('song_key', key);
+  const rows = (r && r.data) || [];
+  const counts = {};
+  rows.forEach((x) => { counts[x.emoji] = (counts[x.emoji] || 0) + 1; });
+  const mine = rows.filter((x) => x.user_id === pubMyId).map((x) => x.emoji);
+  cvReactState = { key, mine, counts };
+  tray.querySelectorAll('[data-e]').forEach((b) => {
+    const e = b.dataset.e;
+    b.classList.toggle('on', mine.includes(e));
+    const n = counts[e] || 0;
+    b.querySelector('span').textContent = n ? String(n) : '';
+  });
 }
-document.getElementById('cvLike').addEventListener('click', async () => {
-  if (songGuestBlock()) return;
-  const key = songKeyNow();
-  if (!key || !pubMyId) return;
-  const b = document.getElementById('cvLike');
-  b.disabled = true;
-  if (cvLikeState.key === key && cvLikeState.on) {
-    await sbClient.from('song_likes').delete().eq('song_key', key).eq('user_id', pubMyId);
-  } else {
-    await sbClient.from('song_likes').insert({ song_key: key, user_id: pubMyId });
-  }
-  b.disabled = false;
-  cvLikeRefresh();
+// تفاعل كبير يبدأ ضخمًا ثم يصغر ويطير للأعلى فوق الغلاف
+function cvBurst(e) {
+  const cov = document.getElementById('pfCover');
+  if (!cov) return;
+  const el = document.createElement('div');
+  el.className = 'cv-burst';
+  el.textContent = e;
+  cov.append(el);
+  setTimeout(() => el.remove(), 1500);
+}
+document.getElementById('cvReactBtn').addEventListener('click', () => {
+  const tray = document.getElementById('cvReactTray');
+  tray.hidden = !tray.hidden;
+  if (!tray.hidden) cvLikeRefresh();
+});
+document.querySelectorAll('#cvReactTray [data-e]').forEach((b) => {
+  b.addEventListener('click', async () => {
+    if (songGuestBlock()) return;
+    const key = songKeyNow();
+    if (!key || !pubMyId) return;
+    const e = b.dataset.e;
+    b.disabled = true;
+    if (cvReactState.key === key && cvReactState.mine.includes(e)) {
+      await sbClient.from('song_reacts').delete().eq('song_key', key).eq('user_id', pubMyId).eq('emoji', e);
+    } else {
+      await sbClient.from('song_reacts').insert({ song_key: key, user_id: pubMyId, emoji: e });
+      cvBurst(e);
+    }
+    b.disabled = false;
+    cvLikeRefresh();
+  });
 });
 // تعليقات الأغنية تطفو فوق الغلاف المكبّر، بنفس أسلوب تعليقات الحالة، وتُخفى بإيقاف زر التعليقات
 let cvChatOn = false;
@@ -30835,11 +30913,13 @@ async function listenPublish() {
       title: np ? np.t.slice(0, 200) : null,
       artist: np ? np.a.slice(0, 200) : null,
       sid: sid || null,
+      vis: listenVis(),
       updated_at: new Date().toISOString(),
     });
   } catch (e) { upNote('تعذّر نشر ما تستمع إليه: ' + (e && e.message ? e.message : e), 6000); }
 }
 // يُنشر فقط عند تغيّر الأغنية أو توقفها، ويتحدث دورياً أثناء التشغيل
+document.addEventListener('listenvischange', () => { listenKey = '\u0000'; clearTimeout(listenDebounce); listenDebounce = setTimeout(listenPublish, 300); });
 document.addEventListener('musicchange', () => {
   cvBarSync();
   const np = nowPlaying();
