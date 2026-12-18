@@ -26579,8 +26579,14 @@ document.getElementById('pfCover').addEventListener('click', () => cvBarWake());
 // المشغل يعرض اسم أغنية الصديق والصديق نفسه حين تكون أغنيته هي التي تعمل
 function cvBarSync() {
   const nm = document.getElementById('mbName');
-  if (!nm || !cvFr || cvFr.audio.ended) return;
-  if (!cvFr.audio.paused || !localPlaying) nm.textContent = '🎧 ' + cvFr.label;
+  const pl = document.getElementById('mbPlay');
+  if (!nm || !pl || !cvFr || cvFr.audio.ended) return;
+  const on = !cvFr.audio.paused;
+  if (!on && localPlaying) return; // المشغل الشخصي يعمل فعلًا: تتولى musicPaint عرضه
+  nm.textContent = '🎧 ' + cvFr.label;
+  pl.hidden = false;
+  pl.classList.toggle('on', on);
+  pl.setAttribute('aria-label', on ? 'إيقاف' : 'تشغيل');
 }
 // زر التشغيل والإيقاف في المشغل يتحكم بأغنية الصديق حين تكون هي المفعّلة
 window.addEventListener('click', (e) => {
