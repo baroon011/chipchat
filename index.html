@@ -3607,7 +3607,8 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 /* الغلاف المصغّر: بحجم الغلاف مع المشغل كاملًا، والغلاف الصغير: كتم وعنوان الأغنية ما دامت تعمل */
 .pf-cover.pf-cover-min { height: auto; min-height: 300px; }
 .cv-mini { display: none; position: absolute; z-index: 3; inset-inline: auto 10px; bottom: 10px; align-items: center; min-width: 0; }
-.pf-cover:not(.pf-cover-full):not(.pf-cover-min) .cv-mini:not([hidden]) { display: flex; }
+.pf-cover:not(.pf-cover-full) .cv-mini:not([hidden]) { display: flex; }
+.pf-cover.pf-cover-min #mbMode, .pf-cover.pf-cover-min #mbSettings { display: none !important; }
 .cv-mute { width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: transparent; font-size: 20px; cursor: pointer; padding: 0; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .7)); }
 
 /* أصدقاء يستمعون الآن: في أعلى يسار الغلاف المكبّر، كل صف صورة واسم وأغنية */
@@ -3646,7 +3647,7 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .pf-cover .cv-center { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(80%, 440px); display: flex; flex-direction: column; gap: 10px; }
 .pf-cover:not(.pf-cover-full):not(.pf-cover-min) .cv-center { display: none; }
 .pf-cover.pf-cover-full #musicBar.mb, .pf-cover.pf-cover-min #musicBar.mb { position: relative; top: auto; bottom: auto; inset: auto; width: 100%; transition: opacity .5s ease; }
-.pf-cover #musicBar.mb.cv-faded { opacity: 0; pointer-events: none; }
+.pf-cover.pf-cover-full #musicBar.mb.cv-faded { opacity: 0; pointer-events: none; }
 .cv-chat-form[hidden], .cv-chat-list[hidden] { display: none !important; }
 .cv-chat-form { display: flex; flex-direction: column; gap: 4px; }
 .cv-chat-note { color: #fff; font-size: 12px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); cursor: pointer; }
@@ -3707,6 +3708,20 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 /* شريط الحالات: الصورة تفتح الحالة أو الصفحة، واسم الأغنية يفتح الغلاف المكبّر */
 .st-mi .st-mp { background: none; border: 0; padding: 0; cursor: pointer; }
 .st-mi .st-mt { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; max-width: 100%; }
+
+/* صورة الصديق في شريط الحالات بنفس حجم الحالات المصوّرة */
+.st-mi .st-av-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.st-mi .st-mt { display: block; width: 100%; min-width: 0; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+.st-mi .st-mp, .st-mi .st-mt { outline: none; box-shadow: none; -webkit-appearance: none; appearance: none; }
+
+/* أزرار الإعجاب والتعليق بشكل زجاجي موحّد */
+.pf-cover .cv-side .cv-ico { width: 46px; height: 46px; border-radius: 50%; background: rgba(0, 0, 0, .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; text-shadow: none; }
+.pf-cover .cv-side .cv-ico svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+#cvLike.on svg { fill: currentColor; }
+#cvComment { color: #fff; }
+.cv-mute-ico { width: 38px; height: 38px; border-radius: 50%; background: rgba(0, 0, 0, .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.cv-cnt{position:absolute;bottom:-2px;inset-inline-end:-2px;font-size:10px;font-weight:700;background:#ff5ad9;color:#fff;border-radius:9px;padding:0 4px;line-height:16px;min-width:16px;text-align:center}
+#cvLike{position:relative}
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
@@ -5023,8 +5038,8 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
           </div>
           <div class="cv-side">
             <button class="cv-ico" id="cvAddSong" type="button" aria-label="إضافة أغنية">+</button>
-            <button class="cv-ico" id="cvLike" type="button" aria-label="إعجاب">♡</button>
-            <button class="cv-ico" id="cvComment" type="button" aria-label="تعليقات الأغنية">💬</button>
+            <button class="cv-ico" id="cvLike" type="button" aria-label="إعجاب"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.1C1 8.6 3.2 5 6.7 5c2 0 3.6 1.1 4.3 2.6C11.7 6.1 13.3 5 15.3 5 18.8 5 21 8.6 21.5 11.9 19.5 16.4 12 21 12 21z"/></svg></button>
+            <button class="cv-ico" id="cvComment" type="button" aria-label="تعليقات الأغنية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/></svg></button>
           </div>
           <button class="cv-min-btn" id="cvMin" type="button" aria-label="تصغير">−</button>
           <div class="cv-friends" id="cvFriends"></div>
@@ -26396,6 +26411,7 @@ function cvSetState(st) {
   if (st === 'full') { document.getElementById('cvAvImg').src = document.getElementById('pfAvatarImg').src || ''; cvPaintFriends(); cvBarWake(); }
   if (st === 'small' && cvChatOn) cvChatSet(false);
   if (st === 'small') cvTracksToggle(false);
+  cvBarWake();
 }
 document.getElementById('pfExpandBtn').addEventListener('click', () => {
   cvSetState(document.getElementById('pfCover').classList.contains('pf-cover-full') ? 'small' : 'full');
@@ -26423,7 +26439,7 @@ async function cvLikeRefresh() {
   const cnt = await sbClient.from('song_likes').select('user_id', { count: 'exact', head: true }).eq('song_key', key);
   const mine = pubMyId ? await sbClient.from('song_likes').select('user_id').eq('song_key', key).eq('user_id', pubMyId).maybeSingle() : { data: null };
   cvLikeState = { key, on: !!(mine && mine.data), n: (cnt && cnt.count) || 0 };
-  b.textContent = (cvLikeState.on ? '♥' : '♡') + (cvLikeState.n ? ' ' + cvLikeState.n : '');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.1C1 8.6 3.2 5 6.7 5c2 0 3.6 1.1 4.3 2.6C11.7 6.1 13.3 5 15.3 5 18.8 5 21 8.6 21.5 11.9 19.5 16.4 12 21 12 21z"/></svg>' + (cvLikeState.n ? '<span class="cv-cnt">' + cvLikeState.n + '</span>' : '');
   b.classList.toggle('on', cvLikeState.on);
 }
 document.getElementById('cvLike').addEventListener('click', async () => {
@@ -26519,6 +26535,7 @@ function cvBarWake() {
   if (!bar) return;
   bar.classList.remove('cv-faded');
   clearTimeout(cvBarTimer);
+  // الإخفاء التلقائي في ملء الشاشة فقط؛ في الحالات الأخرى يبقى المشغل ظاهرًا
   if (!cvFullOn()) return;
   const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#cvChatForm');
   if (typing) return;
@@ -26528,11 +26545,11 @@ document.getElementById('musicBar').addEventListener('pointerdown', cvBarWake, t
 document.getElementById('musicBar').addEventListener('input', cvBarWake, true);
 document.getElementById('cvChatForm').addEventListener('focusin', () => clearTimeout(cvBarTimer));
 document.getElementById('cvChatForm').addEventListener('focusout', () => setTimeout(cvBarWake, 200));
-document.getElementById('pfCover').addEventListener('click', () => { if (cvFullOn()) cvBarWake(); });
+document.getElementById('pfCover').addEventListener('click', () => cvBarWake());
 // تشغيل أغنية صديق من حالته: تُوقف مشغلك الشخصي، ويعاد الضغط لإيقافها
 let cvFr = null; // { audio, sid }
 async function cvPlayFriend(f) {
-  if (!f || !f.sid) { alert('هذه الأغنية غير متاحة للاستماع حاليًا'); return; }
+  if (!f || !f.sid) return;
   if (cvFr && cvFr.sid === f.sid) {
     if (cvFr.audio.paused) cvFr.audio.play(); else cvFr.audio.pause();
     cvPaintFriends();
@@ -26551,7 +26568,7 @@ async function cvPlayFriend(f) {
 // من شريط الحالات: اسم الأغنية يفتح الغلاف ملء الشاشة ويشغّل أغنية الصديق
 function cvOpenFriendSong(m) {
   cvSetState('full');
-  if (!m || !m.sid) { alert('هذه الأغنية غير متاحة للاستماع حاليًا'); return; }
+  if (!m || !m.sid) return;
   if (cvFr && cvFr.sid === m.sid) {
     if (cvFr.audio.paused) cvFr.audio.play();
     cvPaintFriends();
