@@ -26576,6 +26576,19 @@ document.getElementById('musicBar').addEventListener('input', cvBarWake, true);
 document.getElementById('cvChatForm').addEventListener('focusin', () => clearTimeout(cvBarTimer));
 document.getElementById('cvChatForm').addEventListener('focusout', () => setTimeout(cvBarWake, 200));
 document.getElementById('pfCover').addEventListener('click', () => cvBarWake());
+// المشغل يعرض اسم أغنية الصديق والصديق نفسه حين تكون أغنيته هي التي تعمل
+function cvBarSync() {
+  const nm = document.getElementById('mbName');
+  if (!nm || !cvFr || cvFr.audio.ended) return;
+  if (!cvFr.audio.paused || !localPlaying) nm.textContent = '🎧 ' + cvFr.label;
+}
+// زر التشغيل والإيقاف في المشغل يتحكم بأغنية الصديق حين تكون هي المفعّلة
+window.addEventListener('click', (e) => {
+  if (!cvFr || cvFr.audio.ended || !e.target.closest || !e.target.closest('#mbPlay')) return;
+  e.stopImmediatePropagation();
+  e.preventDefault();
+  if (cvFr.audio.paused) cvFr.audio.play(); else cvFr.audio.pause();
+}, true);
 // تشغيل أغنية صديق من حالته: تُوقف مشغلك الشخصي، ويعاد الضغط لإيقافها
 let cvFr = null; // { audio, sid }
 async function cvPlayFriend(f) {
@@ -26590,8 +26603,10 @@ async function cvPlayFriend(f) {
   if (error || !data) { alert('تعذّر تشغيل الأغنية'); return; }
   if (typeof localPlaying !== 'undefined' && localPlaying) localToggle();
   const audio = new Audio(data.signedUrl);
-  audio.addEventListener('ended', () => cvPaintFriends());
-  cvFr = { audio, sid: f.sid };
+  audio.addEventListener('ended', () => { cvPaintFriends(); cvBarSync(); });
+  audio.addEventListener('play', () => { cvPaintFriends(); cvBarSync(); });
+  audio.addEventListener('pause', () => { cvPaintFriends(); cvBarSync(); });
+  cvFr = { audio, sid: f.sid, label: (f.nick ? f.nick + ': ' : '') + (f.t || '') };
   audio.play().catch(() => alert('تعذّر تشغيل الأغنية'));
   cvPaintFriends();
 }
@@ -30788,6 +30803,7 @@ function upNote(msg, ms) {
 async function songShareUpload(uid) {
   const tr = typeof currentTrackFull === 'function' ? currentTrackFull() : null;
   if (!tr || !tr.blob) { upNote('لا توجد نسخة من الأغنية للرفع', 4000); return null; }
+  if (tr.blob.size > 25 * 1024 * 1024) { upNote('الأغنية أكبر من 25 ميجا، لا تُرفع للأصدقاء', 6000); return null; }
   const flag = 'cc.usong.' + tr.id;
   const path = uid + '/' + tr.id + '.' + ((tr.name && /\.[a-z0-9]+$/i.test(tr.name) ? tr.name.split('.').pop() : 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3');
   try { if (localStorage.getItem(flag) === path) { upNote('الأغنية مرفوعة للأصدقاء', 2500); return path; } } catch (e) { /* بلا تخزين */ }
@@ -30819,6 +30835,7 @@ async function listenPublish() {
 }
 // يُنشر فقط عند تغيّر الأغنية أو توقفها، ويتحدث دورياً أثناء التشغيل
 document.addEventListener('musicchange', () => {
+  cvBarSync();
   const np = nowPlaying();
   const key = np ? np.t + '|' + np.a : '';
   if (key === listenKey) return;
