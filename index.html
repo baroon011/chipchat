@@ -15853,6 +15853,7 @@ async function mfOpenFeed() {
   });
   mfIdx = 0;
   mfBuild(stage);
+  mfPrefetch(mfItems[0]);
   mfShow();
 }
 
@@ -15931,12 +15932,16 @@ function mfShow() {
 }
 
 // شريحة إعلان بملء الشاشة: فيديو يعمل بالصوت أو صورة أو نص، وبالنقر يفتح الرابط
+// كل الأبعاد هنا مكتوبة داخل العنصر نفسه، فلا يؤثر فيها أي تنسيق عام
+const MF_FULL = 'position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;display:block;object-fit:cover;';
 function mfAdSlide(ad) {
   const sl = document.createElement('div');
   sl.className = 'mf-slide mf-ad';
+  sl.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;background:#000;';
   if (ad.type === 'video' && /^https:\/\//i.test(ad.vid || '')) {
     const v = document.createElement('video');
     v.className = 'mf-ad-media';
+    v.style.cssText = MF_FULL;
     v.src = ad.vid;
     v.loop = true;
     v.playsInline = true;
@@ -15947,6 +15952,7 @@ function mfAdSlide(ad) {
   } else if (ad.img) {
     const im = document.createElement('img');
     im.className = 'mf-ad-media';
+    im.style.cssText = MF_FULL;
     im.src = ad.img;
     im.alt = '';
     sl.append(im);
@@ -15978,16 +15984,29 @@ async function mfActivate() {
   const it = mfItems[mfIdx];
   if (!it) return;
   if (it.ad) { mfAdPlay(); mfPaintPlay(); return; }
+  // الرابط محفوظ مسبقًا غالبًا، فيبدأ التشغيل فورًا داخل لمسة التمرير (فيسمح المتصفح به)
   if (!it.url) {
-    const { data } = await sbClient.storage.from('usongs').createSignedUrl(it.sid, 3600);
-    if (!data) { mfNote('تعذّر تشغيل هذه الأغنية'); return; }
-    it.url = data.signedUrl;
+    await mfPrefetch(it);
+    if (!it.url) { mfNote('تعذّر تشغيل هذه الأغنية'); return; }
   }
   if (mfItems[mfIdx] !== it || !mfOpen) return; // تغيّر الشريحة أثناء التحميل
   mfEl.src = it.url;
   mfEl.muted = musicMuted;
-  mfEl.play().catch(() => mfNote('اضغط الزر للتشغيل'));
+  mfEl.play().catch(() => mfArmPlay());
   mfLoadReacts(it);
+  mfPrefetch(mfItems[mfIdx + 1]); // تحميل رابط الأغنية التالية مسبقًا
+}
+// جلب رابط تشغيل الأغنية (يُحفظ في العنصر نفسه)
+async function mfPrefetch(it) {
+  if (!it || it.ad || it.url) return;
+  const { data } = await sbClient.storage.from('usongs').createSignedUrl(it.sid, 3600);
+  if (data) it.url = data.signedUrl;
+}
+// إن منع المتصفح التشغيل التلقائي: يعيد المحاولة عند أول لمسة على التصفح
+function mfArmPlay() {
+  const st = document.getElementById('mfStage');
+  const once = () => { st.removeEventListener('pointerup', once, true); if (mfOpen && mfAudio && mfAudio.paused && mfEl.src) mfEl.play().catch(() => {}); };
+  st.addEventListener('pointerup', once, true);
 }
 
 function mfPaintPlay() {
