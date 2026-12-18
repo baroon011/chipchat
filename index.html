@@ -15793,7 +15793,7 @@ async function mfOpenFeed() {
   if (localPlaying) localToggle(); // مشغّل واحد في كل وقت
   if (cvFr) cvFr.audio.pause();
   stage.textContent = '';
-  const r = await sbClient.from('listening').select('user_id,title,artist,sid').eq('vis', 'public').not('sid', 'is', null).order('updated_at', { ascending: false }).limit(30);
+  const r = await sbClient.from('shared_songs').select('user_id,title,artist,sid').eq('vis', 'public').order('created_at', { ascending: false }).limit(30);
   const rows = ((r && r.data) || []).filter((x) => x.sid && x.title);
   const ids = [...new Set(rows.map((x) => x.user_id))];
   const pr = ids.length ? await sbClient.from('profiles').select('id,nick,avatar').in('id', ids) : { data: [] };
@@ -31271,13 +31271,18 @@ function upNote(msg, ms) {
   clearTimeout(el._t);
   if (ms) el._t = setTimeout(() => { el.hidden = true; }, ms);
 }
+// يسجّل الأغنية في shared_songs لتبقى في التصفح، وجمهورها حسب إعداد المشاركة الحالي
+async function shareRecord(uid, path, tr) {
+  const vis = listenShareOn() ? listenVis() : 'me';
+  await sbClient.from('shared_songs').upsert({ user_id: uid, sid: path, title: (tr.name || '').slice(0, 200), artist: (tr.artist || '').slice(0, 200), vis }, { onConflict: 'sid' });
+}
 async function songShareUpload(uid) {
   const tr = typeof currentTrackFull === 'function' ? currentTrackFull() : null;
   if (!tr || !tr.blob) { upNote('لا توجد نسخة من الأغنية للرفع', 4000); return null; }
-  if (tr.blob.size > 25 * 1024 * 1024) { upNote('الأغنية أكبر من 25 ميجا، لا تُرفع للأصدقاء', 6000); return null; }
+  if (tr.blob.size > 50 * 1024 * 1024) { upNote('الأغنية أكبر من 50 ميجا، لا تُرفع للأصدقاء', 6000); return null; }
   const flag = 'cc.usong.' + tr.id;
   const path = uid + '/' + tr.id + '.' + ((tr.name && /\.[a-z0-9]+$/i.test(tr.name) ? tr.name.split('.').pop() : 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3');
-  try { if (localStorage.getItem(flag) === path) { upNote('الأغنية مرفوعة للأصدقاء', 2500); return path; } } catch (e) { /* بلا تخزين */ }
+  try { if (localStorage.getItem(flag) === path) { shareRecord(uid, path, tr); return path; } } catch (e) { /* بلا تخزين */ }
   upNote('جاري رفع الأغنية للأصدقاء...');
   // بدون upsert: الملف إن كان موجودًا مسبقًا يُعدّ ناجحًا (لا تُمنح صلاحية التحديث)
   const up = await sbClient.storage.from('usongs').upload(path, tr.blob, { contentType: tr.blob.type || 'audio/mpeg', upsert: false });
@@ -31287,6 +31292,7 @@ async function songShareUpload(uid) {
   }
   try { localStorage.setItem(flag, path); } catch (e) { /* بلا تخزين */ }
   upNote('تم رفع الأغنية للأصدقاء', 2500);
+  shareRecord(uid, path, tr);
   return path;
 }
 async function listenPublish() {
@@ -31306,7 +31312,7 @@ async function listenPublish() {
   } catch (e) { upNote('تعذّر نشر ما تستمع إليه: ' + (e && e.message ? e.message : e), 6000); }
 }
 // يُنشر فقط عند تغيّر الأغنية أو توقفها، ويتحدث دورياً أثناء التشغيل
-document.addEventListener('listenvischange', () => { listenKey = '\u0000'; clearTimeout(listenDebounce); listenDebounce = setTimeout(listenPublish, 300); });
+document.addEventListener('listenvischange', () => { if (pubMyId) sbClient.from('shared_songs').update({ vis: listenShareOn() ? listenVis() : 'me' }).eq('user_id', pubMyId).then(() => {}); listenKey = '\u0000'; clearTimeout(listenDebounce); listenDebounce = setTimeout(listenPublish, 300); });
 document.addEventListener('musicchange', () => {
   cvBarSync();
   const np = nowPlaying();
