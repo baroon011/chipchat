@@ -3774,7 +3774,7 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .mf .cv-burst { position: absolute; }
 
 /* زر التصفح داخل الغلاف، أسفل اليمين */
-.cv-browse { position: absolute; z-index: 5; bottom: 14px; inset-inline-end: 14px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff; font-size: 20px; line-height: 1; padding: 0; cursor: pointer; }
+.cv-browse { position: absolute; z-index: 5; bottom: 14px; inset-inline-start: 14px; inset-inline-end: auto; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff; font-size: 20px; line-height: 1; padding: 0; cursor: pointer; }
 .pf-cover.pf-cover-full .cv-browse { bottom: 14px; }
 .mf-cmbtn { background: rgba(0, 0, 0, .35) !important; }
 .mf-cm { position: absolute; left: 0; right: 0; bottom: 0; max-height: 62%; z-index: 30; background: none; padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 6px; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
@@ -15387,6 +15387,7 @@ async function localRemove(i) {
 
 function localPlay(i) {
   if (!localTracks.length) return;
+  if (typeof caStopBroadcastForMusic === 'function' && caStopBroadcastForMusic() && typeof paintChanLive === 'function') paintChanLive();
   const idx = ((i % localTracks.length) + localTracks.length) % localTracks.length;
   const tr = localTracks[idx];
   if (!tr.url) tr.url = URL.createObjectURL(tr.blob);
@@ -15991,6 +15992,9 @@ function mfAdPlay() {
 }
 async function mfActivate() {
   mfEl.pause();
+  if (cvFr && cvFr.audio && !cvFr.audio.paused) cvFr.audio.pause();
+  if (typeof localPlaying !== 'undefined' && localPlaying) localToggle();
+  if (caStopBroadcastForMusic()) paintChanLive();
   const it = mfItems[mfIdx];
   if (!it) return;
   if (it.ad) { mfAdPlay(); mfPaintPlay(); return; }
@@ -19249,6 +19253,11 @@ function caLeaveAsViewer() {
   }
 }
 
+// تشغيل موسيقى (شخصية أو صديق أو التصفح) يوقف البث المباشر، كما يوقفه الاتصال والفيديو
+function caStopBroadcastForMusic() {
+  if (caCall && caBc) { caChanEnd(); return true; }
+  return false;
+}
 function caChanEnd() {
   if (!caBc || !caCall) return;
   caSend(caBc.room, '*', 'end', {});
@@ -27327,6 +27336,8 @@ async function cvPlayFriend(f) {
   const { data, error } = await sbClient.storage.from('usongs').createSignedUrl(f.sid, 3600);
   if (error || !data) { alert('تعذّر تشغيل الأغنية'); return; }
   if (typeof localPlaying !== 'undefined' && localPlaying) localToggle();
+  if (typeof musicAudio !== 'undefined' && musicAudio && !musicAudio.paused) musicAudio.pause();
+  if (caStopBroadcastForMusic()) paintChanLive();
   const audio = new Audio();
   audio.crossOrigin = 'anonymous'; // لازم قبل المصدر لتحليل الصوت للوردة
   audio.src = data.signedUrl;
