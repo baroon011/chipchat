@@ -16282,6 +16282,32 @@ function vaButtons() {
 }
 vaButtons();
 
+// تحليل صوت أغنية الصديق لتتفاعل الوردة في الغلاف مع ما يُسمع فعلًا
+let cvACtx = null, cvAn = null, cvAData = null;
+function cvFrGraph(f) {
+  try {
+    if (!cvACtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      cvACtx = new AC();
+      cvAn = cvACtx.createAnalyser();
+      cvAn.fftSize = 128;
+      cvAData = new Uint8Array(cvAn.frequencyBinCount);
+      cvAn.connect(cvACtx.destination);
+    }
+    if (cvACtx.state !== 'running') cvACtx.resume().catch(() => {});
+    const src = cvACtx.createMediaElementSource(f.audio);
+    src.connect(cvAn);
+    f.an = cvAn; f.data = cvAData;
+    // إن علّق المتصفح السياق، يُوقَظ عند كل تشغيل حتى لا تصمت الأغنية أو تتوقف الوردة
+    f.audio.addEventListener('play', () => { if (cvACtx.state !== 'running') cvACtx.resume().catch(() => {}); });
+  } catch (e) { f.an = null; }
+}
+// مصدر الصوت للوردة في الغلاف: أغنية الصديق إن كانت تُشغَّل، وإلا المشغل المحلي
+function cvSourceNow() {
+  if (typeof cvFr !== 'undefined' && cvFr && cvFr.an && !cvFr.audio.paused) return { analyser: cvFr.an, data: cvFr.data, playing: true };
+  return { analyser: musicAnalyser, data: musicData, playing: !!(musicCtx && musicAudio && !musicAudio.paused) };
+}
+
 // الوردة الراقصة: نفس تصميم غلاف الصفحة الشخصية في التطبيق القديم، تظهر في وسط حائط الدردشة العامة
 // وتتأثر بصوت الموسيقى المشغّلة. الخلفية شفافة وخفيفة حتى لا تؤثر على قراءة الرسائل.
 const RS_RINGS = [
@@ -26570,7 +26596,7 @@ setAdsSaver((v) => {
   sbClient.rpc('admin_config_set', { p_key: 'ads', p_value: v }).then(({ error }) => { if (error) console.warn('ads save', error.message); });
 });
 mountRose({ anchor: document.getElementById('chatList'), parent: document.getElementById('chatView'), page: document.getElementById('chatView') });
-mountRose({ anchor: document.getElementById('pfCover'), parent: document.getElementById('pfCover'), page: document.getElementById('pfPage'), alt: true });
+mountRose({ anchor: document.getElementById('pfCover'), parent: document.getElementById('pfCover'), page: document.getElementById('pfPage'), alt: true, source: () => cvSourceNow() });
 // الوردة نفسها في حائط القناة (النجوم والنشر والتعلم) بنفس شفافية حائط الدردشة العامة
 mountRose({ anchor: document.getElementById('chanViewBody'), parent: document.getElementById('chanView'), page: document.getElementById('chanView') });
 // الوردة الراقصة خلف قائمة "أغانيي" فقط كجمالية، فلا تظهر في بقية النوافذ
@@ -27298,11 +27324,14 @@ async function cvPlayFriend(f) {
   const { data, error } = await sbClient.storage.from('usongs').createSignedUrl(f.sid, 3600);
   if (error || !data) { alert('تعذّر تشغيل الأغنية'); return; }
   if (typeof localPlaying !== 'undefined' && localPlaying) localToggle();
-  const audio = new Audio(data.signedUrl);
+  const audio = new Audio();
+  audio.crossOrigin = 'anonymous'; // لازم قبل المصدر لتحليل الصوت للوردة
+  audio.src = data.signedUrl;
   audio.addEventListener('ended', () => { cvPaintFriends(); cvBarSync(); cvNextFriend(f.sid); });
   audio.addEventListener('play', () => { cvPaintFriends(); cvBarSync(); });
   audio.addEventListener('pause', () => { cvPaintFriends(); cvBarSync(); });
   cvFr = { audio, sid: f.sid, label: (f.nick ? f.nick + ': ' : '') + (f.t || '') };
+  cvFrGraph(cvFr);
   audio.play().catch(() => alert('تعذّر تشغيل الأغنية'));
   cvPaintFriends();
 }
