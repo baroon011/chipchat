@@ -27389,16 +27389,18 @@ setInterval(() => { if (document.getElementById('pfCover') && document.getElemen
   if (!av) return;
   av.addEventListener('click', (e) => {
     e.stopPropagation();
-    const on = document.querySelector('#cvFriends .cv-fr.on');
-    if (on) {
-      on.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      on.classList.add('cv-fr-flash');
-      setTimeout(() => on.classList.remove('cv-fr-flash'), 1200);
+    // أغنية صديق تُشغَّل الآن: تنتقل القائمة إلى صفها
+    if (cvFr && cvFr.audio && !cvFr.audio.paused) {
+      const row = document.querySelector('#cvFriends .cv-fr.on') || document.querySelector('#cvFriends .cv-fr');
+      if (row) {
+        row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        row.classList.add('cv-fr-flash');
+        setTimeout(() => row.classList.remove('cv-fr-flash'), 1200);
+      }
       return;
     }
-    const mb = document.getElementById('mbName');
-    const label = mb && mb.textContent.trim();
-    upNote(label ? 'تُشغَّل الآن: ' + label : 'لا توجد أغنية تُشغَّل الآن', 2500);
+    // غير ذلك: تُفتح قائمة أغانيك الشخصية
+    cvTracksToggle(true);
   });
 })();
 document.addEventListener('musicchange', () => {
