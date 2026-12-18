@@ -30771,16 +30771,35 @@ function listenOf(id) {
 let listenKey = '';
 let listenDebounce = null;
 // رفع الأغنية الحالية مرة واحدة إلى مخزن الأغاني المشتركة، ويعود مسارها لتشغيله عند الأصدقاء
+// شريط إشعار صغير أعلى الشاشة: يُظهر حالة رفع الأغنية للأصدقاء (جارٍ، تم، أو سبب الفشل)
+function upNote(msg, ms) {
+  let el = document.getElementById('upNote');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'upNote';
+    el.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9999;background:rgba(0,0,0,.82);color:#fff;padding:8px 14px;border-radius:12px;font-size:13px;max-width:90%;text-align:center;pointer-events:none';
+    document.body.append(el);
+  }
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(el._t);
+  if (ms) el._t = setTimeout(() => { el.hidden = true; }, ms);
+}
 async function songShareUpload(uid) {
   const tr = typeof currentTrackFull === 'function' ? currentTrackFull() : null;
-  if (!tr || !tr.blob) return null;
+  if (!tr || !tr.blob) { upNote('لا توجد نسخة من الأغنية للرفع', 4000); return null; }
   const flag = 'cc.usong.' + tr.id;
   const path = uid + '/' + tr.id + '.' + ((tr.name && /\.[a-z0-9]+$/i.test(tr.name) ? tr.name.split('.').pop() : 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3');
-  try { if (localStorage.getItem(flag) === path) return path; } catch (e) { /* بلا تخزين */ }
+  try { if (localStorage.getItem(flag) === path) { upNote('الأغنية مرفوعة للأصدقاء', 2500); return path; } } catch (e) { /* بلا تخزين */ }
+  upNote('جاري رفع الأغنية للأصدقاء...');
   // بدون upsert: الملف إن كان موجودًا مسبقًا يُعدّ ناجحًا (لا تُمنح صلاحية التحديث)
   const up = await sbClient.storage.from('usongs').upload(path, tr.blob, { contentType: tr.blob.type || 'audio/mpeg', upsert: false });
-  if (up.error && !/exist|duplicate|already|409/i.test(String(up.error.message || '') + ' ' + String(up.error.statusCode || ''))) return null;
+  if (up.error && !/exist|duplicate|already|409/i.test(String(up.error.message || '') + ' ' + String(up.error.statusCode || ''))) {
+    upNote('فشل رفع الأغنية: ' + (up.error.message || up.error.statusCode || ''), 8000);
+    return null;
+  }
   try { localStorage.setItem(flag, path); } catch (e) { /* بلا تخزين */ }
+  upNote('تم رفع الأغنية للأصدقاء', 2500);
   return path;
 }
 async function listenPublish() {
@@ -30796,7 +30815,7 @@ async function listenPublish() {
       sid: sid || null,
       updated_at: new Date().toISOString(),
     });
-  } catch (e) { /* بلا اتصال: يُعاد النشر عند التغيير أو التحديث الدوري */ }
+  } catch (e) { upNote('تعذّر نشر ما تستمع إليه: ' + (e && e.message ? e.message : e), 6000); }
 }
 // يُنشر فقط عند تغيّر الأغنية أو توقفها، ويتحدث دورياً أثناء التشغيل
 document.addEventListener('musicchange', () => {
