@@ -3704,6 +3704,10 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .cv-fr { cursor: pointer; }
 .cv-fr.on .cv-fr-av { border-color: #ff3df2; box-shadow: 0 0 0 2px rgba(255, 61, 242, .45); }
 
+/* شريط الحالات: الصورة تفتح الحالة أو الصفحة، واسم الأغنية يفتح الغلاف المكبّر */
+.st-mi .st-mp { background: none; border: 0; padding: 0; cursor: pointer; }
+.st-mi .st-mt { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; max-width: 100%; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -19906,7 +19910,7 @@ function initStatus(deps) {
     const dotOf = (uid) => (deps.presenceColor ? deps.presenceColor(uid) : '') || '#9ca3af';
     const addMusic = (uid, g, nick) => {
       const mu = deps.musicOf ? deps.musicOf(uid) : null;
-      if (mu && mu.t) musicItems.push({ g, nick, avatar: g ? g.avatar : '', dot: dotOf(uid), t: mu.t, a: mu.a });
+      if (mu && mu.t) musicItems.push({ g, uid, nick, avatar: g ? g.avatar : '', dot: dotOf(uid), t: mu.t, a: mu.a, sid: mu.sid || '' });
     };
     const selfI = (deps.selfInfo && deps.selfInfo()) || {};
     const meNick = (mine && mine.nick) || selfI.nick || '';
@@ -19915,12 +19919,16 @@ function initStatus(deps) {
     if (mu0 && mu0.t) musicItems.push({ g: mine, nick: meNick, avatar: meAv, dot: dotOf(me), t: mu0.t, a: mu0.a });
     groups.filter((g) => g.uid !== me).forEach((g) => addMusic(g.uid, g, g.nick));
     (deps.listening ? deps.listening() : []).forEach((x) => {
-      if (x.uid !== me && !groups.some((g) => g.uid === x.uid)) musicItems.push({ g: null, nick: x.nick, avatar: x.avatar || '', dot: x.dot || '#9ca3af', t: x.t, a: x.a });
+      if (x.uid !== me && !groups.some((g) => g.uid === x.uid)) musicItems.push({ g: null, uid: x.uid, nick: x.nick, avatar: x.avatar || '', dot: x.dot || '#9ca3af', t: x.t, a: x.a, sid: x.sid || '' });
     });
     const musicHtml = musicItems.map((m, i) => {
       const av = m.avatar ? '<img src="' + stEsc(m.avatar) + '" alt="">' : '<span class="st-av-ph">' + stEsc((m.nick || '?').charAt(0)) + '</span>';
-      return '<button class="st-it st-mi" data-mi="' + i + '" type="button"><span class="st-ring"><span class="st-av-wrap">' + av + '</span><i class="st-dot" style="background:' + stEsc(m.dot) + '"></i></span>' +
-        '<span class="st-nm">' + stEsc(m.nick || '') + '</span>' + stTicker(m.t, m.a) + '</button>';
+      // الصورة: حالة الصديق المصوّرة، أو صفحته الشخصية إن لم تكن له حالة
+      // اسم الأغنية: يفتح الغلاف ملء الشاشة ويشغّل أغنيته
+      return '<div class="st-it st-mi" data-mi="' + i + '">' +
+        '<button class="st-mp" data-mp="' + i + '" type="button"><span class="st-ring"><span class="st-av-wrap">' + av + '</span><i class="st-dot" style="background:' + stEsc(m.dot) + '"></i></span></button>' +
+        '<span class="st-nm">' + stEsc(m.nick || '') + '</span>' +
+        '<button class="st-mt" data-mt="' + i + '" type="button">' + stTicker(m.t, m.a) + '</button></div>';
     }).join('');
 
     strip.innerHTML = stackBtn + '<div class="st-music">' + musicHtml + '</div>';
@@ -19933,9 +19941,17 @@ function initStatus(deps) {
       };
     });
     strip.querySelector('.st-plus').addEventListener('click', (e) => { e.stopPropagation(); openPublish(); });
-    strip.querySelectorAll('[data-mi]').forEach((b) => {
-      const m = musicItems[+b.dataset.mi];
-      if (m && m.g) b.onclick = () => openAt(groups.indexOf(m.g), 0);
+    strip.querySelectorAll('[data-mp]').forEach((b) => {
+      const m = musicItems[+b.dataset.mp];
+      if (!m) return;
+      b.onclick = () => {
+        if (m.g) openAt(groups.indexOf(m.g), 0);
+        else if (deps.onMusicPhoto) deps.onMusicPhoto(m);
+      };
+    });
+    strip.querySelectorAll('[data-mt]').forEach((b) => {
+      const m = musicItems[+b.dataset.mt];
+      if (m && deps.onMusicTick) b.onclick = () => deps.onMusicTick(m);
     });
   }
 
@@ -26532,6 +26548,17 @@ async function cvPlayFriend(f) {
   audio.play().catch(() => alert('تعذّر تشغيل الأغنية'));
   cvPaintFriends();
 }
+// من شريط الحالات: اسم الأغنية يفتح الغلاف ملء الشاشة ويشغّل أغنية الصديق
+function cvOpenFriendSong(m) {
+  cvSetState('full');
+  if (!m || !m.sid) { alert('هذه الأغنية غير متاحة للاستماع حاليًا'); return; }
+  if (cvFr && cvFr.sid === m.sid) {
+    if (cvFr.audio.paused) cvFr.audio.play();
+    cvPaintFriends();
+    return;
+  }
+  cvPlayFriend(m);
+}
 // أصدقاؤك الذين يستمعون الآن: يظهرون في أعلى يسار الغلاف المكبّر مع أغنية كل واحد
 function cvPaintFriends() {
   const box = document.getElementById('cvFriends');
@@ -31209,6 +31236,8 @@ const statusApi = initStatus({
   avatarMap: (nicks) => avatarsByNick(nicks),
   musicOf: (uid) => musicOfUid(uid),
   listening: () => listeningFriendsList(),
+  onMusicPhoto: (m) => { if (m && m.uid) openPersonAny({ id: m.uid, name: m.nick }); },
+  onMusicTick: (m) => cvOpenFriendSong(m),
   presenceColor: (uid) => presColor(presStatusOf(uid)),
   selfInfo: () => myProfInfo,
   openSheet: (title, el) => appSettings.openSheet(title, el),
