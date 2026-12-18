@@ -3800,6 +3800,11 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .mf-ad-txt { position: absolute; bottom: 40px; inset-inline: 16px 90px; display: flex; flex-direction: column; gap: 6px; text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
 .mf-ad-tag { align-self: flex-start; font-size: 11px; background: rgba(255, 255, 255, .2); border-radius: 999px; padding: 2px 8px; }
 
+/* زر شكل المشغل: داخل الغلاف الكامل وفي التصفح فقط */
+.va-btn { position: absolute; z-index: 7; font: inherit; font-size: 12px; color: #fff; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 6px 12px; cursor: pointer; display: none; }
+.pf-cover.pf-cover-full .va-cover { display: block; top: 56px; inset-inline-end: 10px; }
+.mf .va-feed { display: block; top: max(12px, env(safe-area-inset-top, 0px)); inset-inline-start: 12px; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -15775,6 +15780,8 @@ function mfGraph() {
 // مصدر الوردة في التصفح: فقط حين يكون التصفح مفتوحًا
 function mfSourceNow() {
   if (!mfOpen || !mfAnalyser) return null;
+  // إن علّق المتصفح سياق الصوت أثناء التشغيل تتوقف الوردة، فنوقظه
+  if (!mfEl.paused && mfCtx && mfCtx.state !== 'running') mfCtx.resume().catch(() => {});
   return { analyser: mfAnalyser, data: mfData, playing: !mfEl.paused };
 }
 mfEl.addEventListener('play', () => { mfPaintPlay(); flRefresh(); if (mfItems[mfIdx]) mfRecordPlay(mfItems[mfIdx]); });
@@ -15847,7 +15854,7 @@ async function mfOpenFeed() {
   mfItems = [];
   songs.forEach((sg, i) => {
     mfItems.push(sg);
-    if (ads.length && every > 0 && (i + 1) % every === 0 && i < songs.length - 1) {
+    if (ads.length && every > 0 && (i + 1) % every === 0) {
       mfItems.push({ ad: ads[Math.floor(i / every) % ads.length], el: null });
     }
   });
@@ -16187,6 +16194,86 @@ async function mfLoadPlays(it) {
   if (el) el.textContent = '🎧 ' + n + ' استمع';
 }
 
+// أشكال بديلة للمشغل: تظهر فقط في الغلاف الكامل وفي التصفح، والوردة الرسمية تبقى ثابتة
+const VA_MODES = ['rose', 'letters', 'lines', 'react'];
+const VA_LABEL = { rose: 'الوردة', letters: 'الحروف', lines: 'الخطوط', react: 'متفاعلة' };
+let vaMode = (() => { try { const v = localStorage.getItem('cc.visAlt'); return VA_MODES.includes(v) ? v : 'rose'; } catch (e) { return 'rose'; } })();
+// هل يُستبدل الشكل الآن في هذا المكان؟
+function vaActive(anchorId) {
+  if (vaMode === 'rose') return false;
+  if (anchorId === 'mfStage') return true;
+  if (anchorId === 'pfCover') { const c = document.getElementById('pfCover'); return !!(c && c.classList.contains('pf-cover-full')); }
+  return false;
+}
+// رسم الشكل البديل على كانفاس الوردة نفسه
+function vaDraw(ctx, W, H, t, data, playing, mode) {
+  const n = data ? data.length : 0;
+  const avg = (a, b) => { if (!n || !playing) return 0; let s = 0; const e = Math.min(b, n); for (let i = a; i < e; i++) s += data[i]; return e > a ? s / (e - a) / 255 : 0; };
+  const bass = avg(1, 5), mid = avg(5, 16), high = avg(16, 32);
+  if (mode === 'letters' || mode === 'react') {
+    const word = 'ChipChat';
+    const fs = Math.min(W * 0.14, 64);
+    ctx.font = `900 ${fs}px system-ui, sans-serif`;
+    const widths = [...word].map(ch => ctx.measureText(ch).width);
+    const total = widths.reduce((a, b) => a + b, 0);
+    let x = (W - total) / 2;
+    const g = ctx.createLinearGradient(0, H / 2 - fs / 2, 0, H / 2 + fs / 2);
+    g.addColorStop(0, '#ff3d9a'); g.addColorStop(0.55, '#7c5cff'); g.addColorStop(1, '#22d3ee');
+    word.split('').forEach((ch, i) => {
+      const bob = -bass * 16 * Math.sin(i * 0.6 + t * 3) - mid * 22 * Math.abs(Math.sin(t * 2 + i * 0.7));
+      ctx.save();
+      ctx.shadowColor = i % 2 ? '#22d3ee' : '#ff3d9a';
+      ctx.shadowBlur = 6 + bass * 26;
+      ctx.fillStyle = g;
+      ctx.fillText(ch, x, H / 2 + fs * 0.35 + bob);
+      ctx.restore();
+      x += widths[i];
+    });
+  }
+  if (mode === 'lines' || mode === 'react') {
+    const react = mode === 'react';
+    const cols = react ? 44 : 30, hues = [330, 265, 190];
+    const gain = react ? 1.6 : 1;
+    const kick = react ? bass * 90 : 0;
+    ctx.globalCompositeOperation = 'source-over';
+    for (let c = 0; c < cols; c++) {
+      const x0 = (c / (cols - 1)) * W;
+      const idx = Math.min(n - 1, Math.floor((c / cols) * n * 0.5));
+      const amp = n && playing ? Math.min(1, (data[idx] / 255) * gain) : 0.05 * Math.abs(Math.sin(t + c));
+      const ph = c * 0.7;
+      ctx.beginPath();
+      for (let y = 0; y <= H; y += 6) {
+        const w = Math.sin(y * 0.012 + t * 2.2 + ph) * (6 + amp * 60 + kick * 0.3) + Math.sin(y * 0.035 - t * 3.1 + c * 0.4) * (3 + amp * 22) + Math.sin(y * 0.004 + t * 0.7) * amp * 34;
+        y ? ctx.lineTo(x0 + w, y) : ctx.moveTo(x0 + w, y);
+      }
+      ctx.strokeStyle = `hsla(${hues[c % 3] + t * 20 + amp * 40},95%,70%,${0.12 + amp * 0.4})`;
+      ctx.lineWidth = (0.6 + amp * 1.6) * (react ? 1.5 : 1);
+      ctx.stroke();
+    }
+  }
+}
+// زر تبديل الشكل: يظهر داخل الغلاف الكامل وفي التصفح فقط
+function vaButtons() {
+  const place = (host, cls) => {
+    if (!host || host.querySelector('.va-btn')) return;
+    const b = document.createElement('button');
+    b.className = 'va-btn ' + cls;
+    b.type = 'button';
+    const paint = () => { b.textContent = 'شكل: ' + VA_LABEL[vaMode]; };
+    paint();
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      vaMode = VA_MODES[(VA_MODES.indexOf(vaMode) + 1) % VA_MODES.length];
+      try { localStorage.setItem('cc.visAlt', vaMode); } catch (e2) {}
+      document.querySelectorAll('.va-btn').forEach(x => { x.textContent = 'شكل: ' + VA_LABEL[vaMode]; });
+    });
+    host.append(b);
+  };
+  place(document.getElementById('pfCover'), 'va-cover');
+  place(document.getElementById('mf'), 'va-feed');
+}
+vaButtons();
+
 // الوردة الراقصة: نفس تصميم غلاف الصفحة الشخصية في التطبيق القديم، تظهر في وسط حائط الدردشة العامة
 // وتتأثر بصوت الموسيقى المشغّلة. الخلفية شفافة وخفيفة حتى لا تؤثر على قراءة الرسائل.
 const RS_RINGS = [
@@ -16231,7 +16318,7 @@ function rsPetal(ctx, cx, cy, ang, L, hw, r0, fill, stroke) {
 
 // يركّب وردة فوق عنصر (anchor) داخل حاوية (parent)، وتظهر فقط حين تكون الشاشة (page) مفتوحة.
 // يقرأ الصوت من محلل الموسيقى المشترك. ringR: حجم الوردة نسبة لأصغر بُعد
-function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null }) {
+function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null, alt = false }) {
   if (!anchor || !parent || !page) return;
   if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
   const cv = document.createElement('canvas');
@@ -16314,6 +16401,7 @@ function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null
     const src = source ? source() : null;
     const playing = source ? !!(src && src.playing) : !!(musicCtx && musicAudio && !musicAudio.paused);
     readAudio(playing, source ? (src && src.analyser) : musicAnalyser, source ? (src && src.data) : musicData);
+    if (alt && vaActive(anchor.id)) { vaDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing, vaMode); return; }
     const idle = 0.12 + 0.12 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.6), 2);
     const beat = playing ? Math.min(1, kick * 1.0 + level * 0.6) : idle;
     const sway = Math.sin(t * 0.9) * 0.16 + (playing ? Math.sin(t * 1.7) * 0.06 * (0.5 + beat) : 0);
@@ -26474,7 +26562,7 @@ setAdsSaver((v) => {
   sbClient.rpc('admin_config_set', { p_key: 'ads', p_value: v }).then(({ error }) => { if (error) console.warn('ads save', error.message); });
 });
 mountRose({ anchor: document.getElementById('chatList'), parent: document.getElementById('chatView'), page: document.getElementById('chatView') });
-mountRose({ anchor: document.getElementById('pfCover'), parent: document.getElementById('pfCover'), page: document.getElementById('pfPage'), ringR: 0.46 });
+mountRose({ anchor: document.getElementById('pfCover'), parent: document.getElementById('pfCover'), page: document.getElementById('pfPage'), ringR: 0.46 , alt: true });
 // الوردة نفسها في حائط القناة (النجوم والنشر والتعلم) بنفس شفافية حائط الدردشة العامة
 mountRose({ anchor: document.getElementById('chanViewBody'), parent: document.getElementById('chanView'), page: document.getElementById('chanView') });
 // الوردة الراقصة خلف قائمة "أغانيي" فقط كجمالية، فلا تظهر في بقية النوافذ
@@ -26486,7 +26574,7 @@ const musicRosePage = {
 };
 mountRose({ anchor: document.getElementById('sheetBody'), parent: document.getElementById('appSheet'), page: musicRosePage });
 // الوردة الراقصة خلف تصفح الأغاني العامة، كما في الغلاف
-mountRose({ anchor: document.getElementById('mfStage'), parent: document.getElementById('mf'), page: { get hidden() { const m = document.getElementById('mf'); return !m || m.hidden; } }, sens: 4, source: () => mfSourceNow() });
+mountRose({ anchor: document.getElementById('mfStage'), parent: document.getElementById('mf'), page: { get hidden() { const m = document.getElementById('mf'); return !m || m.hidden; } }, sens: 4, alt: true, source: () => mfSourceNow() });
 
 // تبويبات الدخول (المشتركين، القنوات، زائر، إنشاء حساب): كل تبويب يعرض حقوله الخاصة كما في التطبيق القديم
 let authKind = 'members';
