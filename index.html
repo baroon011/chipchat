@@ -3805,6 +3805,9 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .pf-cover.pf-cover-full .va-cover { display: block; top: 56px; inset-inline-end: 10px; }
 .mf .va-feed { display: block; top: max(12px, env(safe-area-inset-top, 0px)); inset-inline-start: 12px; }
 
+.cv-av { cursor: pointer; }
+.cv-fr.cv-fr-flash { outline: 2px solid #ff3df2; outline-offset: -2px; border-radius: 12px; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -27380,6 +27383,24 @@ function cvPaintFriends() {
   });
 }
 setInterval(() => { if (document.getElementById('pfCover') && document.getElementById('pfCover').classList.contains('pf-cover-full')) cvPaintFriends(); }, 15000);
+// الصورة في أعلى الغلاف: تعيد المستمع إلى الأغنية التي تُشغَّل الآن
+(function cvAvTap() {
+  const av = document.querySelector('.cv-av');
+  if (!av) return;
+  av.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const on = document.querySelector('#cvFriends .cv-fr.on');
+    if (on) {
+      on.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      on.classList.add('cv-fr-flash');
+      setTimeout(() => on.classList.remove('cv-fr-flash'), 1200);
+      return;
+    }
+    const mb = document.getElementById('mbName');
+    const label = mb && mb.textContent.trim();
+    upNote(label ? 'تُشغَّل الآن: ' + label : 'لا توجد أغنية تُشغَّل الآن', 2500);
+  });
+})();
 document.addEventListener('musicchange', () => {
   const bar = document.getElementById('musicBar');
   const silent = document.getElementById('mbMute').classList.contains('on');
