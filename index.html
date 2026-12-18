@@ -3757,10 +3757,10 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .fl-btn[hidden] { display: none !important; }
 
 /* تصفح الأغاني العامة: شريحة كاملة لكل أغنية، والسحب للأعلى/للأسفل للتنقل */
-.mf { position: fixed; inset: 0; z-index: 9600; background: #000; color: #fff; }
+.mf { position: fixed; inset: 0; z-index: 9600; background: linear-gradient(160deg, #2a1245, #000 70%); color: #fff; }
 .mf[hidden] { display: none !important; }
 .mf-stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
-.mf-slide { position: absolute; inset: 0; transition: transform .35s ease; background: linear-gradient(160deg, #2a1245, #000 70%); }
+.mf-slide { position: absolute; inset: 0; transition: transform .35s ease; background: transparent; }
 .mf-close { position: absolute; top: 12px; inset-inline-start: 12px; z-index: 20; background: none; border: 0; color: #fff; font-size: 28px; cursor: pointer; }
 .mf-info { position: absolute; bottom: 40px; inset-inline: 16px 90px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
 .mf-info b { font-size: 17px; }
@@ -26358,6 +26358,8 @@ const musicRosePage = {
   },
 };
 mountRose({ anchor: document.getElementById('sheetBody'), parent: document.getElementById('appSheet'), page: musicRosePage });
+// الوردة الراقصة خلف تصفح الأغاني العامة، كما في الغلاف
+mountRose({ anchor: document.getElementById('mfStage'), parent: document.getElementById('mf'), page: { get hidden() { const m = document.getElementById('mf'); return !m || m.hidden; } } });
 
 // تبويبات الدخول (المشتركين، القنوات، زائر، إنشاء حساب): كل تبويب يعرض حقوله الخاصة كما في التطبيق القديم
 let authKind = 'members';
