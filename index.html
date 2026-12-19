@@ -21005,6 +21005,19 @@ function initStatus(deps) {
       vid.playsInline = true;
       vid.autoplay = true;
       media.append(vid);
+      // تشخيص: إن لم يبدأ الفيديو خلال ثوانٍ تظهر تفاصيل التعثر بدل الدوران الصامت
+      const diag = () => {
+        if (vid.readyState >= 2 || !vid.isConnected) return;
+        let host = ''; try { host = new URL(u).host; } catch (e) {}
+        const code = vid.error ? vid.error.code : 'لا خطأ';
+        const box = document.createElement('div');
+        box.className = 'st-wait';
+        box.style.cssText = 'position:absolute;bottom:12px;left:8px;right:8px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;padding:8px;border-radius:8px;direction:ltr;text-align:left;z-index:3';
+        box.textContent = 'diag: err=' + code + ' net=' + vid.networkState + ' ready=' + vid.readyState + ' host=' + host;
+        media.append(box);
+      };
+      vid.addEventListener('error', diag);
+      setTimeout(diag, 6000);
     } catch (e) {
       media.replaceChildren(stBox('st-wait', stTr('status.mediaErr') + ': ' + ((e && e.message) || e)));
     }
