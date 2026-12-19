@@ -20983,7 +20983,9 @@ function initStatus(deps) {
       if (cur() !== r) return;
       media.replaceChildren();
       if (!u) { media.append(stBox('st-wait', stTr('status.mediaErr'))); return; }
-      if (r.kind === 'image') {
+      // النوع يُحدَّد من امتداد الملف: الخادم يحفظ الفيديو أحيانًا بنوع "image"
+      const isVid = /\.(mp4|m4v|mov|webm|3gp)$/i.test(r.media_path || '');
+      if (r.kind === 'image' && !isVid) {
         const im = document.createElement('img');
         im.src = u;
         im.alt = '';
@@ -21215,15 +21217,17 @@ function initStatus(deps) {
   async function publish({ kind, body, bg, note, path, aud }) {
     try {
       note.textContent = stTr('status.publishing');
-      const { data, error } = await sb.rpc('status_publish', { p_kind: kind, p_body: body || null, p_bg: kind === 'text' ? bg : null, p_path: path || null });
+      // مهلة للنشر: إن تأخر الخادم لا تبقى الحالة على "جاري النشر" إلى ما لا نهاية
+      const withTo = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+      const { data, error } = await withTo(sb.rpc('status_publish', { p_kind: kind, p_body: body || null, p_bg: kind === 'text' ? bg : null, p_path: path || null }), 15000).catch((e) => ({ data: null, error: e.message === 'timeout' ? { message: 'انتهت المهلة، أعد المحاولة' } : e }));
       if (error) {
         if (path) sb.storage.from('statuses').remove([path]);
         throw error;
       }
       const old = (data && data.old_paths) || [];
       if (old.length) sb.storage.from('statuses').remove(old);
-      const { error: aErr } = await sb.rpc('status_set_audience', { p_audience: aud || 'friends' });
-      if (aErr) throw aErr;
+      // الجمهور لا يمنع إغلاق النشر إن تأخر
+      await withTo(sb.rpc('status_set_audience', { p_audience: aud || 'friends' }), 8000).catch(() => {});
       deps.closeSheet();
       toast(stTr('status.done'));
       load();
