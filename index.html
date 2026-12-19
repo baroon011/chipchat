@@ -3812,6 +3812,33 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 #appSheet .status-compose { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; }
 #appSheet .status-compose * { max-width: 100%; box-sizing: border-box; }
 
+/* المجموعات */
+.menu .row { position: relative; }
+.grp-badge { position: absolute; top: 6px; inset-inline-end: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e5484d; color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 700; }
+.grp-badge[hidden] { display: none !important; }
+.grp-badge.grp-inline { position: static; display: inline-block; }
+.ibtn { position: relative; }
+#mail .grp-badge, .ibtn .grp-badge { top: 2px; inset-inline-end: 0; }
+.grp-wrap { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 10px; }
+.grp-in { font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(127,127,127,.35); background: transparent; color: inherit; width: 100%; box-sizing: border-box; }
+.grp-btn { font: inherit; padding: 10px 14px; border-radius: 12px; border: 0; background: #0f6b7a; color: #fff; cursor: pointer; }
+.grp-btn:disabled { opacity: .6; }
+.grp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.grp-chip { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid #0f6b7a; background: transparent; color: inherit; cursor: pointer; }
+.grp-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.grp-row { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; text-align: start; padding: 10px; border-radius: 12px; border: 1px solid rgba(127,127,127,.25); background: transparent; color: inherit; cursor: pointer; }
+.grp-info { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.grp-info small { opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp-note { font-size: 13px; opacity: .8; margin: 0; }
+.grp-log { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; }
+.grp-msg { max-width: 82%; padding: 8px 10px; border-radius: 12px; background: rgba(127,127,127,.15); align-self: flex-start; }
+.grp-msg.mine { align-self: flex-end; background: rgba(15,107,122,.25); }
+.grp-msg p { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; }
+.grp-msg b { font-size: 12px; }
+.grp-media { display: block; max-width: 100%; max-height: 240px; border-radius: 10px; margin-top: 4px; }
+.grp-bar { display: flex; gap: 6px; align-items: center; }
+.grp-bar .grp-in { flex: 1; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -5385,6 +5412,14 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
     </div>
     <div class="backdrop" id="callMenu" hidden>
       <div class="menu">
+        <button class="row" type="button" data-call="group-new">
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.5 3.2-5.5 6.5-5.5s5.8 2 6.5 5.5"/><path d="M18 8v6M15 11h6"/></svg>
+          <span>إنشاء مجموعة</span>
+        </button>
+        <button class="row" type="button" data-call="group-mine">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="8" rx="2"/><rect x="13" y="4" width="8" height="8" rx="2"/><rect x="3" y="14" width="8" height="6" rx="2"/><rect x="13" y="14" width="8" height="6" rx="2"/></svg>
+          <span>مجموعاتي</span><b class="grp-badge" id="grpMineBadge" hidden></b>
+        </button>
         <button class="row" type="button" data-call="friends">
           <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.5 3.2-5.5 6.5-5.5s5.8 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .8 3.2 2.6 3.5 5.5"/></svg>
           <span data-i18n="nav.callFriends"></span>
@@ -21059,19 +21094,7 @@ function stBox(cls, text, bg) {
       vid.playsInline = true;
       vid.autoplay = true;
       media.append(vid);
-      // تشخيص: إن لم يبدأ الفيديو خلال ثوانٍ تظهر تفاصيل التعثر بدل الدوران الصامت
-      const diag = () => {
-        if (vid.readyState >= 2 || !vid.isConnected) return;
-        let host = ''; try { host = new URL(u).host; } catch (e) {}
-        const code = vid.error ? vid.error.code : 'لا خطأ';
-        const box = document.createElement('div');
-        box.className = 'st-wait';
-        box.style.cssText = 'position:absolute;bottom:12px;left:8px;right:8px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;padding:8px;border-radius:8px;direction:ltr;text-align:left;z-index:3';
-        box.textContent = 'diag: err=' + code + ' net=' + vid.networkState + ' ready=' + vid.readyState + ' host=' + host;
-        media.append(box);
-      };
-      vid.addEventListener('error', diag);
-      setTimeout(diag, 6000);
+
     } catch (e) {
       media.replaceChildren(stBox('st-wait', stTr('status.mediaErr') + ': ' + ((e && e.message) || e)));
     }
@@ -26655,6 +26678,233 @@ rideDemoSeed();
   }
 })();
 
+// المجموعات: إنشاء مجموعة، ومجموعاتي مع عدد غير المقروء، والمحادثة داخل المجموعة
+const GRP_BUCKET = 'group-media';
+let grpMeId = null;
+let grpCh = null;
+
+function grpEl(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+async function grpMyId() {
+  if (grpMeId) return grpMeId;
+  const { data: { user } } = await sbClient.auth.getUser();
+  grpMeId = user ? user.id : null;
+  return grpMeId;
+}
+async function grpSignedUrl(path) {
+  const { data } = await sbClient.storage.from(GRP_BUCKET).createSignedUrl(path, 3600);
+  return data ? data.signedUrl : null;
+}
+function grpMarkRead(gid) {
+  sbClient.rpc('group_mark_read', { p_group: gid }).then(() => grpRefreshBadges(), () => {});
+}
+
+// شارة غير المقروء: على زر "مجموعاتي" في قائمة الاتصال، وعلى زر "البريد" في الشريط العلوي
+function grpMountMailBadge() {
+  const mailBtn = document.querySelector('[data-action="mail"]');
+  if (mailBtn && !document.getElementById('grpMailBadge')) {
+    const b = grpEl('b', 'grp-badge');
+    b.id = 'grpMailBadge';
+    b.hidden = true;
+    mailBtn.append(b);
+  }
+}
+async function grpRefreshBadges() {
+  grpMountMailBadge();
+  try {
+    const { data, error } = await sbClient.rpc('group_list');
+    if (error) return;
+    const total = (data || []).reduce((s, g) => s + Number(g.unread || 0), 0);
+    [document.getElementById('grpMineBadge'), document.getElementById('grpMailBadge')].forEach((b) => {
+      if (!b) return;
+      b.hidden = !total;
+      b.textContent = total > 99 ? '99+' : String(total);
+    });
+  } catch (e) { /* بلا شارة عند الخطأ */ }
+}
+
+// إنشاء مجموعة: اسم، وبحث بالاسم عن أي مستخدم مسجّل في التطبيق
+function grpOpenCreate() {
+  const wrap = grpEl('div', 'grp-wrap');
+  const name = grpEl('input', 'grp-in');
+  name.placeholder = 'اسم المجموعة';
+  name.maxLength = 60;
+  const q = grpEl('input', 'grp-in');
+  q.placeholder = 'ابحث بالاسم عن أعضاء';
+  const chips = grpEl('div', 'grp-chips');
+  const res = grpEl('div', 'grp-list');
+  const note = grpEl('p', 'grp-note');
+  const go = grpEl('button', 'grp-btn', 'إنشاء المجموعة');
+  go.type = 'button';
+  const chosen = new Map();
+  const paintChips = () => {
+    chips.replaceChildren();
+    chosen.forEach((nick, id) => {
+      const c = grpEl('button', 'grp-chip', nick + '  ✕');
+      c.type = 'button';
+      c.onclick = () => { chosen.delete(id); paintChips(); };
+      chips.append(c);
+    });
+  };
+  let timer = null;
+  q.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const term = q.value.trim();
+      res.replaceChildren();
+      if (term.length < 2) return;
+      const { data } = await sbClient.from('profiles').select('id,nick,avatar').ilike('nick', '%' + term + '%').limit(10);
+      const me = await grpMyId();
+      (data || []).forEach((p) => {
+        if (p.id === me) return;
+        const row = grpEl('button', 'grp-row');
+        row.type = 'button';
+        const av = grpEl('span', 'dm-avatar');
+        if (p.avatar) { const im = grpEl('img'); im.src = p.avatar; im.alt = ''; av.append(im); } else av.textContent = (p.nick || '?').charAt(0);
+        row.append(av, grpEl('span', 'grp-info', p.nick || ''));
+        const mark = () => (chosen.has(p.id) ? '✓' : '+');
+        const tag = grpEl('b', '', mark());
+        row.append(tag);
+        row.onclick = () => {
+          if (chosen.has(p.id)) chosen.delete(p.id); else chosen.set(p.id, p.nick || '');
+          tag.textContent = mark();
+          paintChips();
+        };
+        res.append(row);
+      });
+    }, 300);
+  });
+  go.onclick = async () => {
+    note.textContent = '';
+    const title = name.value.trim();
+    if (!title) { note.textContent = 'اكتب اسم المجموعة أولًا'; return; }
+    go.disabled = true;
+    const { data, error } = await sbClient.rpc('group_create', { p_name: title, p_members: [...chosen.keys()] });
+    go.disabled = false;
+    if (error) { note.textContent = 'تعذّر الإنشاء: ' + error.message; return; }
+    grpRefreshBadges();
+    grpOpenChat({ id: data, name: title });
+  };
+  wrap.append(name, q, chips, res, note, go);
+  appSettings.openSheet('إنشاء مجموعة', wrap);
+}
+
+// مجموعاتي: المجموعات التي أنشأتها أو انضممت إليها، مع عدد غير المقروء
+async function grpOpenMine() {
+  const wrap = grpEl('div', 'grp-wrap');
+  const list = grpEl('div', 'grp-list');
+  wrap.append(list);
+  appSettings.openSheet('مجموعاتي', wrap);
+  const { data, error } = await sbClient.rpc('group_list');
+  if (error) { list.append(grpEl('p', 'grp-note', 'تعذّر التحميل: ' + error.message)); return; }
+  if (!data || !data.length) { list.append(grpEl('p', 'grp-note', 'لست في أي مجموعة بعد')); return; }
+  data.forEach((g) => {
+    const row = grpEl('button', 'grp-row');
+    row.type = 'button';
+    const info = grpEl('span', 'grp-info');
+    const sub = (g.role === 'owner' ? 'أنشأتها · ' : '') + g.member_count + ' عضو' + (g.last_body ? ' · ' + g.last_body : '');
+    info.append(grpEl('b', '', g.name), grpEl('small', '', sub));
+    row.append(info);
+    if (Number(g.unread) > 0) row.append(grpEl('b', 'grp-badge grp-inline', String(g.unread)));
+    row.onclick = () => grpOpenChat({ id: g.id, name: g.name });
+    list.append(row);
+  });
+}
+
+// المحادثة داخل المجموعة: نص ووسائط، وتحديث مباشر للرسائل الجديدة
+async function grpOpenChat(g) {
+  const me = await grpMyId();
+  const wrap = grpEl('div', 'grp-wrap grp-chat');
+  const log = grpEl('div', 'grp-log');
+  const bar = grpEl('div', 'grp-bar');
+  const clip = grpEl('button', 'grp-btn', '📎');
+  clip.type = 'button';
+  const txt = grpEl('input', 'grp-in');
+  txt.placeholder = 'اكتب رسالة';
+  const send = grpEl('button', 'grp-btn', 'إرسال');
+  send.type = 'button';
+  const file = grpEl('input');
+  file.type = 'file';
+  file.accept = 'image/*,video/*,audio/*';
+  file.hidden = true;
+  bar.append(clip, txt, send, file);
+  wrap.append(log, bar);
+  appSettings.openSheet(g.name, wrap);
+
+  const seen = new Set();
+  const nickOf = new Map();
+  const addMsg = async (m) => {
+    if (seen.has(m.id)) return;
+    seen.add(m.id);
+    if (!nickOf.has(m.user_id)) {
+      const { data } = await sbClient.from('profiles').select('nick,avatar').eq('id', m.user_id).maybeSingle();
+      nickOf.set(m.user_id, data || {});
+    }
+    const p = nickOf.get(m.user_id);
+    const item = grpEl('div', 'grp-msg' + (m.user_id === me ? ' mine' : ''));
+    item.append(grpEl('b', '', p.nick || '?'));
+    if (m.media_path) {
+      const url = await grpSignedUrl(m.media_path);
+      if (url) {
+        let el;
+        if (m.media_kind === 'image') { el = grpEl('img', 'grp-media'); el.src = url; el.alt = ''; }
+        else { el = grpEl(m.media_kind === 'audio' ? 'audio' : 'video', 'grp-media'); el.src = url; el.controls = true; el.preload = 'metadata'; el.playsInline = true; }
+        item.append(el);
+      }
+    }
+    if (m.body) item.append(grpEl('p', '', m.body));
+    log.append(item);
+    log.scrollTop = log.scrollHeight;
+  };
+
+  const { data: rows } = await sbClient.from('group_messages').select('id,user_id,body,media_path,media_kind,created_at').eq('group_id', g.id).order('created_at', { ascending: true }).limit(200);
+  for (const m of rows || []) await addMsg(m);
+  grpMarkRead(g.id);
+
+  if (grpCh) { sbClient.removeChannel(grpCh); grpCh = null; }
+  grpCh = sbClient.channel('grp-' + g.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages', filter: 'group_id=eq.' + g.id }, async (payload) => {
+    await addMsg(payload.new);
+    grpMarkRead(g.id);
+  }).subscribe();
+
+  const doSend = async (body, f) => {
+    let media_path = null, media_kind = null;
+    if (f) {
+      const kind = f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : null;
+      if (!kind) { alert('نوع الملف غير مدعوم'); return; }
+      const ext = (f.name.split('.').pop() || 'bin').toLowerCase();
+      media_path = g.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+      const up = await sbClient.storage.from(GRP_BUCKET).upload(media_path, f, { upsert: false, contentType: f.type });
+      if (up.error) { alert('تعذّر رفع الملف: ' + up.error.message); return; }
+      media_kind = kind;
+    }
+    const { data, error } = await sbClient.from('group_messages').insert({ group_id: g.id, user_id: me, body: body || null, media_path, media_kind }).select('id,user_id,body,media_path,media_kind,created_at').single();
+    if (error) { alert('تعذّر الإرسال: ' + error.message); return; }
+    await addMsg(data);
+  };
+  send.onclick = async () => {
+    const v = txt.value.trim();
+    if (!v) return;
+    txt.value = '';
+    await doSend(v, null);
+  };
+  txt.addEventListener('keydown', (e) => { if (e.key === 'Enter') send.onclick(); });
+  clip.onclick = () => file.click();
+  file.onchange = async () => {
+    const f = file.files && file.files[0];
+    file.value = '';
+    if (f) await doSend(txt.value.trim(), f);
+  };
+}
+
+// تحديث الشارات دوريًا، وعند فتح المجموعة تُقرأ وتختفي
+setTimeout(grpRefreshBadges, 2500);
+setInterval(grpRefreshBadges, 20000);
+
 
 
 
@@ -28060,6 +28310,8 @@ const bar = initBottomBar({
   onCall: (kind) => {
     if (kind === 'friends') openFriendsSheet();
     if (kind === 'device') openDeviceSheet();
+    if (kind === 'group-new') grpOpenCreate();
+    if (kind === 'group-mine') grpOpenMine();
   },
 });
 
