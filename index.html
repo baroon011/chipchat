@@ -20890,12 +20890,9 @@ function initStatus(deps) {
       if (dx < 0) nextFriend(); else prevFriend();
     }
   });
-  const tapSide = (e) => {
-    if (swiped) { swiped = false; return; }
-    if (e.clientX > window.innerWidth / 2) nextFriend(); else prevFriend();
-  };
-  $f('.st-zone-next').addEventListener('click', tapSide);
-  $f('.st-zone-prev').addEventListener('click', tapSide);
+  // النقر على الجانبين ينقل بين الحالات: اليسار التالي، واليمين السابق
+  $f('.st-zone-next').addEventListener('click', () => { if (swiped) { swiped = false; return; } nextStatus(); });
+  $f('.st-zone-prev').addEventListener('click', () => { if (swiped) { swiped = false; return; } prevStatus(); });
 
   const cur = () => (groups[gi] && groups[gi].items[si]) || null;
 
@@ -20988,7 +20985,7 @@ function initStatus(deps) {
       }
       media.append(stBox('st-wait', '…'));
       const u = await mediaUrl(r);
-      if (cur() !== r) return;
+      if (!(cur() && cur().id === r.id)) return;
       media.replaceChildren();
       if (!u) { media.append(stBox('st-wait', stTr('status.mediaErr'))); return; }
       // النوع يُحدَّد من امتداد الملف: الخادم يحفظ الفيديو أحيانًا بنوع "image"
