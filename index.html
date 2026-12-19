@@ -21168,9 +21168,11 @@ function initStatus(deps) {
       bar.style.width = Math.round(f * 100) + '%';
     };
     wrap.querySelectorAll('[data-k="image"],[data-k="video"]').forEach((b) => b.addEventListener('click', async () => {
-      const k = b.dataset.k;
-      const picked = await deps.pickFile(k === 'image' ? 'image/*' : 'video/*');
+      const picked = await deps.pickFile(b.dataset.k === 'image' ? 'image/*' : 'video/*');
       if (!picked) return;
+      // النوع يُحدَّد من الملف نفسه، لا من الزر: اختيار فيديو من زر الصورة يُحفظ فيديو
+      const isVidFile = /^video\//.test(picked.type || '') || /\.(mp4|m4v|mov|webm|3gp)$/i.test(picked.name || '');
+      const k = isVidFile ? 'video' : 'image';
       // بعض الهواتف لا تعطي نوع الملف، فيُرفع كملف عام ولا يعمل الفيديو: نحدد النوع من الامتداد
       const f = picked.type ? picked : new File([picked], picked.name, { type: guessMime(picked.name, k) });
       let vmeta = null;
