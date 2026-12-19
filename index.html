@@ -22015,7 +22015,7 @@ async function openChannel(c) {
   e.list.textContent = '';
   stopTimer();
   await loadMessages(true);
-  timer = setInterval(() => { if (!document.hidden) loadMessages(false).catch(() => {}); }, 8000);
+  timer = setInterval(() => { if (!document.hidden) loadMessages(false).catch(() => {}); }, 15000);
 }
 
 async function loadMessages(scroll) {
@@ -26994,7 +26994,7 @@ async function grpOpenChat(g) {
 
 // تحديث الشارات دوريًا، وعند فتح المجموعة تُقرأ وتختفي
 setTimeout(grpRefreshBadges, 2500);
-setInterval(grpRefreshBadges, 20000);
+setInterval(() => { if (!document.hidden) grpRefreshBadges(); }, 60000);
 
 
 
@@ -27234,7 +27234,7 @@ async function renderAdminStats() {
     box.append(row(name, c.n));
   }
 }
-setInterval(() => { if (isAdmin) renderAdminStats(); }, 20000);
+setInterval(() => { if (isAdmin && !document.hidden) renderAdminStats(); }, 60000);
 
 function pfRefresh() {
   renderAdminStats();
@@ -27696,7 +27696,7 @@ function cvChatSet(on) {
   document.getElementById('cvChatForm').hidden = !on;
   document.getElementById('cvComment').classList.toggle('on', on);
   clearInterval(cvChatTimer);
-  if (on) { cvChatLoad(); cvChatTimer = setInterval(cvChatLoad, 4000); cvBarWake(); }
+  if (on) { cvChatLoad(); cvChatTimer = setInterval(() => { if (!document.hidden) cvChatLoad(); }, 8000); cvBarWake(); }
   else { cvChatReply = null; cvChatNoteSet(); document.getElementById('cvChatList').textContent = ''; }
 }
 document.getElementById('cvComment').addEventListener('click', () => {
