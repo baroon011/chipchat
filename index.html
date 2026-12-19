@@ -3857,6 +3857,10 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .pp-post { border: 1px solid rgba(127,127,127,.2); border-radius: 12px; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .pp-date { font-size: 12px; opacity: .7; margin-bottom: 6px; }
 .pp-note { opacity: .8; text-align: center; margin: 0; }
+.pp-ask { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid rgba(127,127,127,.25); border-radius: 14px; }
+.pp-q { font-weight: 700; margin: 0; text-align: center; }
+.pp-btn-2 { background: rgba(127,127,127,.18); color: inherit; }
+.pp-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 10001; background: #222; color: #fff; padding: 12px 18px; border-radius: 12px; max-width: calc(100% - 32px); text-align: center; }
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
@@ -32786,6 +32790,22 @@ sharedAudioRule(mfEl);
   root.append(head, body);
   document.body.append(root);
 
+  // ينقل فوراً إلى نموذج التسجيل، ويحفظ الطلب ليُرسل بعد تأكيد البريد
+  const startSignup = (p) => {
+    try {
+      localStorage.setItem('cc_pending_friend', JSON.stringify({ id: p.id, nick: p.nick || '' }));
+      localStorage.setItem('cc_after_signup', '1');
+    } catch (e) { /* تجاهل: المتصفح قد يمنع التخزين */ }
+    close();
+    const a = document.getElementById('auth');
+    if (a) a.hidden = false;
+    if (typeof renderAuthForm === 'function') renderAuthForm('signup');
+    if (typeof authFormEl !== 'undefined' && authFormEl) {
+      const note = el('p', 'auth-note', 'لإضافة ' + (p.nick || 'هذا الشخص') + ' صديقاً نحتاج إلى حسابك. أكمل التسجيل، وبعد تأكيد بريدك يرسل التطبيق طلب الصداقة تلقائياً.');
+      authFormEl.prepend(note);
+    }
+  };
+
   const fill = async () => {
     let meId = null;
     let guest = true;
@@ -32825,12 +32845,24 @@ sharedAudioRule(mfEl);
       const note = el('p', 'pp-note');
       body.append(btn, note);
     } else {
-      const btn = el('button', 'pp-btn', 'سجّل دخولك لإضافته صديقاً');
+      // الزائر غير المسجل: يُسأل أولاً، ثم يُنقل إلى التسجيل إن وافق
+      const btn = el('button', 'pp-btn', 'إضافة صديق');
       btn.type = 'button';
       btn.onclick = () => {
-        close();
-        const a = document.getElementById('auth');
-        if (a) a.hidden = false;
+        if (body.querySelector('.pp-ask')) return;
+        const box = el('div', 'pp-ask');
+        box.append(
+          el('p', 'pp-q', 'أنت لست مشتركاً في ChipChat. هل تريد تسجيل اشتراك الآن؟'),
+          el('p', 'pp-note', 'الاشتراك ضروري لإرسال طلب الصداقة وقبوله، ولكي يظهر حسابك لصاحب الصفحة ويتعرف عليك.')
+        );
+        const yes = el('button', 'pp-btn', 'نعم، سجّل الآن');
+        yes.type = 'button';
+        yes.onclick = () => startSignup(p);
+        const no = el('button', 'pp-btn pp-btn-2', 'لا، شكراً');
+        no.type = 'button';
+        no.onclick = () => box.remove();
+        box.append(yes, no);
+        body.append(box);
       };
       body.append(btn);
     }
@@ -32864,6 +32896,38 @@ sharedAudioRule(mfEl);
     body.replaceChildren(el('p', 'pp-note', 'تعذّر تحميل الصفحة، حاول لاحقاً'));
   });
 })();
+
+// بعد التسجيل وتأكيد البريد: يرسل طلب الصداقة المعلّق، ويعرض دليل تثبيت التطبيق مرة واحدة
+(function afterSignupBoot() {
+  let pend = null;
+  let after = null;
+  try {
+    pend = JSON.parse(localStorage.getItem('cc_pending_friend') || 'null');
+    after = localStorage.getItem('cc_after_signup');
+  } catch (e) { /* تجاهل */ }
+  if (!pend && !after) return;
+  const toastBox = (text) => {
+    const d = document.createElement('div');
+    d.className = 'pp-toast';
+    d.textContent = text;
+    document.body.append(d);
+    setTimeout(() => d.remove(), 4500);
+  };
+  sbClient.auth.getSession().then(async ({ data }) => {
+    const u = data && data.session && data.session.user;
+    if (!u || u.is_anonymous) return;
+    try { localStorage.removeItem('cc_after_signup'); } catch (e) { /* تجاهل */ }
+    if (after) setTimeout(() => { if (typeof openInstallGuide === 'function') openInstallGuide(); }, 2000);
+    if (pend && pend.id) {
+      try { localStorage.removeItem('cc_pending_friend'); } catch (e) { /* تجاهل */ }
+      if (pend.id === u.id) return;
+      const fid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const r = await sbClient.rpc('fr_send', { fid, target: pend.id });
+      toastBox(r.error ? 'تعذّر إرسال طلب الصداقة' : 'تم إرسال طلب الصداقة إلى ' + (pend.nick || 'الشخص'));
+    }
+  }).catch(() => { /* تجاهل */ });
+})();
+
 
   </script>
 </body>
