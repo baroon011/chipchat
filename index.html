@@ -27401,24 +27401,17 @@ setInterval(() => { if (document.getElementById('pfCover') && document.getElemen
   if (!av) return;
   av.addEventListener('click', (e) => {
     e.stopPropagation();
-    // أغنيتي الشخصية تُشغَّل: يتوقف صوت صديقي فورًا، ويبقى صوت واحد فقط
-    if (typeof localPlaying !== 'undefined' && localPlaying) {
+    const box = document.getElementById('cvTracks');
+    if (box && !box.hidden) { cvTracksToggle(false); return; }
+    const mine = typeof localCur !== 'undefined' && localCur >= 0;
+    const friendOn = !!(cvFr && cvFr.audio && !cvFr.audio.paused);
+    const mineOn = typeof localPlaying !== 'undefined' && localPlaying;
+    // أعِدني لأغانيّ: أوقف صوت الصديق وشغّل آخر أغنية شخصية
+    if (mine && (friendOn || !mineOn)) {
       if (cvFr && cvFr.audio) { cvFr.audio.pause(); cvPaintFriends(); }
+      if (!mineOn) localToggle();
       cvBarSync();
-      cvTracksToggle(true);
-      return;
     }
-    // أغنية صديق تُشغَّل الآن: تنتقل القائمة إلى صفها
-    if (cvFr && cvFr.audio && !cvFr.audio.paused) {
-      const row = document.querySelector('#cvFriends .cv-fr.on') || document.querySelector('#cvFriends .cv-fr');
-      if (row) {
-        row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        row.classList.add('cv-fr-flash');
-        setTimeout(() => row.classList.remove('cv-fr-flash'), 1200);
-      }
-      return;
-    }
-    // غير ذلك: تُفتح قائمة أغانيك الشخصية
     cvTracksToggle(true);
   });
 })();
@@ -27439,12 +27432,30 @@ document.addEventListener('musicchange', () => {
 // زر + أغنية يفتح القائمة الشفافة نفسها (بزر الإضافة وأزرار التشغيل الملوّنة) بدل اللوحة البيضاء
 document.getElementById('cvAddSong').addEventListener('click', () => cvTracksToggle());
 // زر + : يفتح قائمة الموسيقى الطافية فوق الغلاف، ويغلقها عند الضغط عليه مرة أخرى
+let cvTracksTimer = null;
+function cvTracksReset() {
+  clearTimeout(cvTracksTimer);
+  cvTracksTimer = setTimeout(() => cvTracksToggle(false), 8000);
+}
 function cvTracksToggle(force) {
   const box = document.getElementById('cvTracks');
   const show = typeof force === 'boolean' ? force : box.hidden;
   box.hidden = !show;
-  if (show) musicTracksPanel(box);
+  if (show) {
+    musicTracksPanel(box);
+    if (!box.__idle) { box.__idle = true; box.addEventListener('pointerdown', cvTracksReset, true); }
+    cvTracksReset(); // تختفي تلقائيًا إن لم تُستخدم
+  } else {
+    clearTimeout(cvTracksTimer);
+  }
 }
+// الضغط في أي مكان خارج القائمة يغلقها (الصورة لها منطقها الخاص)
+document.addEventListener('pointerdown', (e) => {
+  const box = document.getElementById('cvTracks');
+  if (!box || box.hidden || box.contains(e.target)) return;
+  if (e.target.closest && e.target.closest('.cv-av')) return;
+  cvTracksToggle(false);
+}, true);
 
 function applySavedCover() {
   let saved = null;
