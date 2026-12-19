@@ -3839,6 +3839,25 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .grp-bar { display: flex; gap: 6px; align-items: center; }
 .grp-bar .grp-in { flex: 1; }
 
+.grp-codes { display: flex; gap: 8px; align-items: center; }
+.grp-codes .grp-in { flex: 1; min-width: 0; }
+.grp-codes .grp-btn { flex: 0 0 auto; }
+
+/* الصفحة العامة بالكود */
+.pp-wrap { position: fixed; inset: 0; z-index: 10000; background: var(--bg, #fff); color: var(--fg, #111); overflow-y: auto; direction: rtl; }
+.pp-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid rgba(127,127,127,.2); }
+.pp-close { background: none; border: 0; font-size: 28px; cursor: pointer; color: inherit; line-height: 1; }
+.pp-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 560px; margin: 0 auto; min-width: 0; }
+.pp-card { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.pp-av { width: 96px; height: 96px; border-radius: 50%; background: rgba(127,127,127,.2); display: flex; align-items: center; justify-content: center; font-size: 36px; overflow: hidden; }
+.pp-av img { width: 100%; height: 100%; object-fit: cover; }
+.pp-name { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.pp-btn { padding: 12px; border-radius: 12px; border: 0; background: #7c5cff; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.pp-btn:disabled { opacity: .6; }
+.pp-post { border: 1px solid rgba(127,127,127,.2); border-radius: 12px; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.pp-date { font-size: 12px; opacity: .7; margin-bottom: 6px; }
+.pp-note { opacity: .8; text-align: center; margin: 0; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -18150,8 +18169,7 @@ async function mcCopy(text) {
 }
 
 function buildMyCode() {
-  const code = mcGetCode();
-  const link = 'chipchat.app/u/' + code;
+  let code = mcGetCode();
 
   const wrap = mcEl('div', 'mc-wrap');
   const card = mcEl('div', 'mc-card');
@@ -18160,11 +18178,26 @@ function buildMyCode() {
   av.alt = '';
   const name = mcEl('b', 'mc-name', t('topbar.userName'));
   const stage = mcEl('div', 'mc-stage');
-  stage.innerHTML = mcSvg(code);
-  stage.append(mcEl('i', 'mc-scan'));
-  const codeTxt = mcEl('div', 'mc-code', code.split('').join(' '));
-  const linkTxt = mcEl('div', 'mc-link', link);
+  const codeTxt = mcEl('div', 'mc-code', '');
+  const pageUrl = (c) => 'https://baroon011.github.io/chipchat/#u/' + c;
+  const linkTxt = mcEl('div', 'mc-link', '');
   card.append(av, name, stage, codeTxt, linkTxt);
+  // الكود الحقيقي من الحساب (يعمل من أي جهاز). إن فشل الجلب يبقى الكود المحلي
+  const setCode = (c) => {
+    code = c;
+    stage.innerHTML = mcSvg(code);
+    stage.append(mcEl('i', 'mc-scan'));
+    codeTxt.textContent = code.split('').join(' ');
+    linkTxt.textContent = pageUrl(code);
+  };
+  codeTxt.textContent = '...';
+  (async () => {
+    try {
+      const r = await sbClient.rpc('my_code_get');
+      if (!r.error && r.data) { setCode(r.data); return; }
+    } catch (e) {}
+    setCode(code);
+  })();
 
   const hint = mcEl('p', 'app-note', t('mycode.hint'));
   const actions = mcEl('div', 'mc-actions');
@@ -18187,13 +18220,13 @@ function buildMyCode() {
   bShare.addEventListener('click', async () => {
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'ChipChat', text: code + ' · ' + link });
+        await navigator.share({ title: 'ChipChat', text: pageUrl(code) });
         return;
       } catch (e) {
         return;
       }
     }
-    if (await mcCopy(code + ' · ' + link)) flash(bShare, t('mycode.copied'));
+    if (await mcCopy(pageUrl(code))) flash(bShare, t('mycode.copied'));
   });
   const bDown = mcEl('button', 'mc-btn', t('mycode.download'));
   bDown.type = 'button';
@@ -26750,34 +26783,62 @@ function grpOpenCreate() {
       chips.append(c);
     });
   };
+  // يرسم قائمة أشخاص (أصدقاء أو نتائج بحث) مع زر + / ✓ لكل شخص
+  const paintPeople = (people, emptyText) => {
+    res.replaceChildren();
+    if (!people.length) { res.append(grpEl('p', 'grp-note', emptyText)); return; }
+    people.forEach((p) => {
+      const row = grpEl('button', 'grp-row');
+      row.type = 'button';
+      const av = grpEl('span', 'dm-avatar');
+      if (p.avatar) { const im = grpEl('img'); im.src = p.avatar; im.alt = ''; av.append(im); } else av.textContent = (p.nick || '?').charAt(0);
+      row.append(av, grpEl('span', 'grp-info', p.nick || ''));
+      const mark = () => (chosen.has(p.id) ? '✓' : '+');
+      const tag = grpEl('b', '', mark());
+      row.append(tag);
+      row.onclick = () => {
+        if (chosen.has(p.id)) chosen.delete(p.id); else chosen.set(p.id, p.nick || '');
+        tag.textContent = mark();
+        paintChips();
+      };
+      res.append(row);
+    });
+  };
+  // قائمة الأصدقاء المقبولين (تظهر افتراضياً قبل البحث)
+  let friends = null;
+  const loadFriends = async () => {
+    if (friends) return friends;
+    const me = await grpMyId();
+    const { data } = await sbClient.from('friendships').select('from_id,to_id').eq('st', 'accepted');
+    const ids = [...new Set((data || []).map((f) => (f.from_id === me ? f.to_id : f.from_id)).filter((id) => id && id !== me))];
+    let list = [];
+    if (ids.length) {
+      const r = await sbClient.from('profiles').select('id,nick,avatar').in('id', ids);
+      list = r.data || [];
+    }
+    friends = list.sort((a, b) => (a.nick || '').localeCompare(b.nick || '', 'ar'));
+    return friends;
+  };
+  const showFriends = async () => {
+    res.replaceChildren(grpEl('p', 'grp-note', 'جاري تحميل الأصدقاء...'));
+    const list = await loadFriends();
+    const term = q.value.trim();
+    const filtered = term ? list.filter((p) => (p.nick || '').includes(term)) : list;
+    paintPeople(filtered, term ? 'لا يوجد صديق بهذا الاسم' : 'لا يوجد أصدقاء بعد. ابحث بالاسم عن أي مستخدم');
+  };
   let timer = null;
   q.addEventListener('input', () => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const term = q.value.trim();
-      res.replaceChildren();
-      if (term.length < 2) return;
+      if (term.length < 2) { showFriends(); return; }
+      res.replaceChildren(grpEl('p', 'grp-note', 'جاري البحث...'));
       const { data } = await sbClient.from('profiles').select('id,nick,avatar').ilike('nick', '%' + term + '%').limit(10);
       const me = await grpMyId();
-      (data || []).forEach((p) => {
-        if (p.id === me) return;
-        const row = grpEl('button', 'grp-row');
-        row.type = 'button';
-        const av = grpEl('span', 'dm-avatar');
-        if (p.avatar) { const im = grpEl('img'); im.src = p.avatar; im.alt = ''; av.append(im); } else av.textContent = (p.nick || '?').charAt(0);
-        row.append(av, grpEl('span', 'grp-info', p.nick || ''));
-        const mark = () => (chosen.has(p.id) ? '✓' : '+');
-        const tag = grpEl('b', '', mark());
-        row.append(tag);
-        row.onclick = () => {
-          if (chosen.has(p.id)) chosen.delete(p.id); else chosen.set(p.id, p.nick || '');
-          tag.textContent = mark();
-          paintChips();
-        };
-        res.append(row);
-      });
+      paintPeople((data || []).filter((p) => p.id !== me), 'لا توجد نتائج');
     }, 300);
   });
+  showFriends();
   go.onclick = async () => {
     note.textContent = '';
     const title = name.value.trim();
@@ -26789,7 +26850,33 @@ function grpOpenCreate() {
     grpRefreshBadges();
     grpOpenChat({ id: data, name: title });
   };
-  wrap.append(name, q, chips, res, note, go);
+  // إضافة شخص بكود حسابه الشخصي
+  const codeRow = grpEl('div', 'grp-codes');
+  const codeIn = grpEl('input', 'grp-in');
+  codeIn.placeholder = 'كود الشخص (8 أحرف)';
+  codeIn.maxLength = 12;
+  codeIn.autocapitalize = 'characters';
+  const codeBtn = grpEl('button', 'grp-btn', 'إضافة بالكود');
+  codeBtn.type = 'button';
+  codeBtn.onclick = async () => {
+    note.textContent = '';
+    const c = codeIn.value.trim().toUpperCase();
+    if (!c) { note.textContent = 'اكتب الكود أولًا'; return; }
+    codeBtn.disabled = true;
+    const { data, error } = await sbClient.rpc('profile_by_code', { p_code: c });
+    codeBtn.disabled = false;
+    if (error) { note.textContent = 'تعذّر البحث: ' + error.message; return; }
+    const p = Array.isArray(data) ? data[0] : data;
+    if (!p || !p.id) { note.textContent = 'لا يوجد حساب بهذا الكود'; return; }
+    const me = await grpMyId();
+    if (p.id === me) { note.textContent = 'هذا كودك أنت'; return; }
+    chosen.set(p.id, p.nick || '');
+    codeIn.value = '';
+    paintChips();
+    note.textContent = 'تمت إضافة ' + (p.nick || 'العضو');
+  };
+  codeRow.append(codeIn, codeBtn);
+  wrap.append(name, codeRow, q, chips, res, note, go);
   appSettings.openSheet('إنشاء مجموعة', wrap);
 }
 
@@ -32669,6 +32756,114 @@ function sharedAudioRule(el) {
 }
 sharedAudioRule(musicAudioEl());
 sharedAudioRule(mfEl);
+
+// الصفحة العامة بالكود: تُفتح من الرابط #u/الكود، ويراها أي زائر حتى دون تسجيل دخول.
+// تعرض الاسم والصورة والمنشورات العامة فقط، ويمكن للمسجل إرسال طلب صداقة.
+(function pubProfileBoot() {
+  const m = /(?:^|[#&])u\/([A-Za-z0-9]{4,12})/.exec(location.hash || '');
+  if (!m) return;
+  const code = m[1].toUpperCase();
+
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const root = el('div', 'pp-wrap');
+  root.setAttribute('role', 'dialog');
+  const close = () => {
+    root.remove();
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* تجاهل */ }
+  };
+  const x = el('button', 'pp-close', '×');
+  x.type = 'button';
+  x.setAttribute('aria-label', 'إغلاق');
+  x.onclick = close;
+  const head = el('div', 'pp-head');
+  head.append(el('b', '', 'الصفحة الشخصية'), x);
+  const body = el('div', 'pp-body', 'جاري التحميل...');
+  root.append(head, body);
+  document.body.append(root);
+
+  const fill = async () => {
+    let meId = null;
+    let guest = true;
+    try {
+      const { data: sd } = await sbClient.auth.getSession();
+      const u = sd && sd.session && sd.session.user;
+      if (u) { meId = u.id; guest = !!u.is_anonymous; }
+    } catch (e) { /* زائر */ }
+
+    const { data, error } = await sbClient.rpc('public_profile_by_code', { p_code: code });
+    const p = Array.isArray(data) ? data[0] : data;
+    if (error || !p || !p.id) {
+      body.replaceChildren(el('p', 'pp-note', error ? 'تعذّر تحميل الصفحة، حاول لاحقاً' : 'لا توجد صفحة بهذا الكود'));
+      return;
+    }
+
+    const card = el('div', 'pp-card');
+    const av = el('div', 'pp-av');
+    if (p.avatar) { const im = el('img'); im.src = p.avatar; im.alt = ''; av.append(im); }
+    else av.textContent = (p.nick || '?').charAt(0);
+    card.append(av, el('div', 'pp-name', p.nick || ''));
+    body.replaceChildren(card);
+
+    // الإجراء حسب حالة الزائر
+    if (meId && meId === p.id) {
+      body.append(el('p', 'pp-note', 'هذا كودك أنت'));
+    } else if (meId && !guest) {
+      const btn = el('button', 'pp-btn', 'إضافة صديق');
+      btn.type = 'button';
+      btn.onclick = async () => {
+        btn.disabled = true;
+        const fid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        const r = await sbClient.rpc('fr_send', { fid, target: p.id });
+        if (r.error) { btn.disabled = false; note.textContent = 'تعذّر إرسال الطلب'; return; }
+        btn.textContent = 'تم إرسال طلب الصداقة';
+      };
+      const note = el('p', 'pp-note');
+      body.append(btn, note);
+    } else {
+      const btn = el('button', 'pp-btn', 'سجّل دخولك لإضافته صديقاً');
+      btn.type = 'button';
+      btn.onclick = () => {
+        close();
+        const a = document.getElementById('auth');
+        if (a) a.hidden = false;
+      };
+      body.append(btn);
+    }
+
+    if (p.only_me) {
+      body.append(el('p', 'pp-note', 'هذا الحساب خاص، ولا تُعرض منشوراته للعامة'));
+      return;
+    }
+
+    // المنشورات العامة فقط (audience = all) حسب سياسة الخصوصية
+    const pr = await sbClient
+      .from('personal_posts')
+      .select('id,body,created_at,img,vid')
+      .eq('user_id', p.id)
+      .eq('audience', 'all')
+      .order('created_at', { ascending: false })
+      .limit(20);
+    const posts = pr.data || [];
+    if (!posts.length) { body.append(el('p', 'pp-note', 'لا توجد منشورات عامة بعد')); return; }
+    posts.forEach((po) => {
+      const box = el('div', 'pp-post');
+      const d = po.created_at ? new Date(po.created_at) : null;
+      if (d) box.append(el('div', 'pp-date', d.toLocaleDateString('ar', { year: 'numeric', month: 'short', day: 'numeric' })));
+      if (po.body) box.append(el('div', '', po.body));
+      if (po.img || po.vid) box.append(el('div', 'pp-date', '(يحتوي على وسائط، لا تُعرض هنا بعد)'));
+      body.append(box);
+    });
+  };
+
+  fill().catch(() => {
+    body.replaceChildren(el('p', 'pp-note', 'تعذّر تحميل الصفحة، حاول لاحقاً'));
+  });
+})();
 
   </script>
 </body>
