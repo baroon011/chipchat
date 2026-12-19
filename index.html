@@ -15407,6 +15407,8 @@ function localPlay(i) {
 
 function localToggle() {
   if (!localTracks.length) return;
+  // إن علّق المتصفح سياق الصوت يُوقَظ مع كل تشغيل، فلا تبقى الأغنية صامتة
+  if (musicCtx && musicCtx.state !== 'running') musicCtx.resume().catch(() => {});
   if (localCur < 0) return localPlay(0);
   const a = musicAudioEl();
   if (localPlaying) {
