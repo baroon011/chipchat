@@ -20939,7 +20939,61 @@ function initStatus(deps) {
     return u || null;
   }
 
-  function stBox(cls, text, bg) {
+  
+// نقل فهرس الفيديو (moov) إلى بداية ملف MP4، وتعديل مواقع البيانات بقدر حجمه. يعيد null إن كان الملف جاهزًا أو غير مفهوم
+function faststartMp4(buf) {
+  const u8 = new Uint8Array(buf);
+  const dv = new DataView(buf);
+  const boxes = [];
+  let p = 0;
+  while (p + 8 <= u8.length) {
+    let sz = dv.getUint32(p);
+    const t = String.fromCharCode(u8[p + 4], u8[p + 5], u8[p + 6], u8[p + 7]);
+    if (sz === 1) sz = Number(dv.getBigUint64(p + 8));
+    else if (sz === 0) sz = u8.length - p;
+    if (sz < 8 || p + sz > u8.length) return null;
+    boxes.push({ t, p, sz });
+    p += sz;
+  }
+  const moov = boxes.find((b) => b.t === 'moov');
+  const mdat = boxes.find((b) => b.t === 'mdat');
+  if (!moov || !mdat || moov.p < mdat.p) return null; // جاهز أصلًا
+  const mb = u8.slice(moov.p, moov.p + moov.sz);
+  const mv = new DataView(mb.buffer);
+  const shift = moov.sz;
+  const patch = (start, end) => {
+    let q = start;
+    while (q + 8 <= end) {
+      let sz = mv.getUint32(q);
+      const t = String.fromCharCode(mb[q + 4], mb[q + 5], mb[q + 6], mb[q + 7]);
+      let hdr = 8;
+      if (sz === 1) { sz = Number(mv.getBigUint64(q + 8)); hdr = 16; }
+      if (sz < 8) return false;
+      if (t === 'trak' || t === 'mdia' || t === 'minf' || t === 'stbl') {
+        if (!patch(q + hdr, q + sz)) return false;
+      } else if (t === 'stco') {
+        const n = mv.getUint32(q + 12);
+        for (let i = 0; i < n; i++) { const o = q + 16 + i * 4; mv.setUint32(o, mv.getUint32(o) + shift); }
+      } else if (t === 'co64') {
+        const n = mv.getUint32(q + 12);
+        for (let i = 0; i < n; i++) { const o = q + 16 + i * 8; mv.setBigUint64(o, mv.getBigUint64(o) + BigInt(shift)); }
+      }
+      q += sz;
+    }
+    return true;
+  };
+  if (!patch(8, mb.length)) return null;
+  const out = new Uint8Array(u8.length);
+  let w = 0;
+  boxes.forEach((b) => {
+    if (b.t === 'moov') return;
+    if (b === mdat) { out.set(mb, w); w += mb.length; }
+    out.set(u8.subarray(b.p, b.p + b.sz), w); w += b.sz;
+  });
+  return w === u8.length ? out : null;
+}
+
+function stBox(cls, text, bg) {
     const d = document.createElement('div');
     d.className = cls;
     d.textContent = text;
@@ -21192,7 +21246,14 @@ function initStatus(deps) {
       const isVidFile = /^video\//.test(picked.type || '') || /\.(mp4|m4v|mov|webm|3gp)$/i.test(picked.name || '');
       const k = isVidFile ? 'video' : 'image';
       // بعض الهواتف لا تعطي نوع الملف، فيُرفع كملف عام ولا يعمل الفيديو: نحدد النوع من الامتداد
-      const f = picked.type ? picked : new File([picked], picked.name, { type: guessMime(picked.name, k) });
+      let f = picked.type ? picked : new File([picked], picked.name, { type: guessMime(picked.name, k) });
+      // فيديو الهاتف قد يضع فهرس التشغيل (moov) في آخر الملف، فيبدأ المتصفح بعد تحميل كامل. ننقله للبداية قبل الرفع
+      if (k === 'video') {
+        try {
+          const fixed = faststartMp4(await f.arrayBuffer());
+          if (fixed) f = new File([fixed], f.name, { type: 'video/mp4' });
+        } catch (e) { /* يُرفع الملف كما هو */ }
+      }
       let vmeta = null;
       if (k === 'video') {
         vmeta = await videoMeta(f);
