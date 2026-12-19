@@ -15417,7 +15417,10 @@ function localToggle() {
     a.pause();
   } else {
     localPlaying = true;
-    a.play().catch(() => { localPlaying = false; musicPaint(); });
+    // التشغيل ينتظر استئناف سياق الصوت، فلا تبقى الأغنية تعمل بلا صوت
+    const go = () => { if (localPlaying) a.play().catch(() => { localPlaying = false; musicPaint(); }); };
+    if (musicCtx && musicCtx.state !== 'running') musicCtx.resume().then(go, go);
+    else go();
   }
   musicPaint();
 }
