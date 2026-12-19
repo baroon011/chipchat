@@ -20926,8 +20926,10 @@ function initStatus(deps) {
   async function mediaUrl(r) {
     if (!r.media_path) return null;
     if (urlCache[r.id]) return urlCache[r.id];
-    const { data } = await sb.storage.from('statuses').createSignedUrl(r.media_path, 600);
-    const u = data && data.signedUrl;
+    // مهلة: إن تأخر طلب الرابط لا تبقى الحالة على "…" بلا نهاية، بل تظهر رسالة الخطأ
+    const req = sb.storage.from('statuses').createSignedUrl(r.media_path, 600).then((x) => (x && x.data && x.data.signedUrl) || null, () => null);
+    const timeout = new Promise((res) => setTimeout(() => res(null), 8000));
+    const u = await Promise.race([req, timeout]);
     if (u) urlCache[r.id] = u;
     return u || null;
   }
