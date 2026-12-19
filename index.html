@@ -27339,6 +27339,7 @@ async function cvPlayFriend(f) {
   if (typeof musicAudio !== 'undefined' && musicAudio && !musicAudio.paused) musicAudio.pause();
   if (caStopBroadcastForMusic()) paintChanLive();
   const audio = new Audio();
+  sharedAudioRule(audio);
   audio.crossOrigin = 'anonymous'; // لازم قبل المصدر لتحليل الصوت للوردة
   audio.src = data.signedUrl;
   audio.addEventListener('ended', () => { cvPaintFriends(); cvBarSync(); cvNextFriend(f.sid); });
@@ -32299,6 +32300,20 @@ document.getElementById('btnNotifClearAll')?.addEventListener('click', () => not
 document.getElementById('btnNotifClearRead')?.addEventListener('click', () => notifClear(true));
 setTimeout(() => shareInboxCheck(), 1500);
 initChanLinkAuth();
+
+// قاعدة واحدة للصوت: عند بدء أي مشغّل (شخصي أو صديق أو التصفح) تتوقف المشغّلات الأخرى.
+// المشغّلات غير متصلة بالصفحة، لذلك يُربط الحدث بكل مشغّل مباشرة
+function sharedAudioRule(el) {
+  if (!el || el.__shared) return;
+  el.__shared = true;
+  el.addEventListener('play', () => {
+    [typeof musicAudio !== 'undefined' ? musicAudio : null, cvFr ? cvFr.audio : null, typeof mfEl !== 'undefined' ? mfEl : null]
+      .forEach((x) => { if (x && x !== el && !x.paused) x.pause(); });
+    if (cvFr && cvFr.audio === el) cvPaintFriends();
+  });
+}
+sharedAudioRule(musicAudioEl());
+sharedAudioRule(mfEl);
 
   </script>
 </body>
