@@ -3932,6 +3932,85 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .gc-ring { position: fixed; bottom: 24px; inset-inline-start: 16px; inset-inline-end: 16px; z-index: 10040; background: #151d27; color: #fff; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.4); direction: rtl; }
 .gc-ring .gc-btn { width: auto; border-radius: 12px; padding: 10px 18px; font-size: 15px; }
 
+/* ===================== تصميم المجموعات النهائي ===================== */
+.grp-chat { display: flex; flex-direction: column; height: calc(100dvh - 150px); min-height: 440px; direction: rtl; text-align: right; padding: 8px; border-radius: 18px; background-color: #f4f7f6; background-size: auto, auto; overflow: hidden; }
+.grp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px 8px 12px; border-radius: 18px; background: rgba(255,255,255,.94); box-shadow: 0 2px 10px rgba(0,0,0,.08); color: #14202b; flex: 0 0 auto; }
+.grp-title { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; color: #14202b; }
+.grp-acts { display: flex; gap: 6px; flex: 0 0 auto; }
+.grp-ib, .grp-ib-head, .grp-ib-primary, .grp-ib-sm { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; flex: 0 0 auto; padding: 0; }
+.grp-ib-head { background: #eaf4f4; color: #0f6b75; }
+.grp-ib-head:active { transform: scale(.94); }
+.grp-ib { background: transparent; color: #5b6b75; }
+.grp-ib-primary { background: #0f6b75; color: #fff; box-shadow: 0 3px 10px rgba(15,107,117,.35); }
+.grp-ib-sm { background: #eef1f3; color: #5b6b75; width: 38px; height: 38px; }
+.grp-ib svg, .grp-ib-head svg, .grp-ib-primary svg, .grp-ib-sm svg, .gc-btn svg, .gcam svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.grp-panel { flex: 0 0 auto; max-height: 40%; overflow-y: auto; background: rgba(255,255,255,.96); border-radius: 16px; padding: 10px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; color: #14202b; box-shadow: 0 4px 16px rgba(0,0,0,.1); }
+.grp-panel[hidden] { display: none; }
+.grp-bgs { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; background: rgba(255,255,255,.96); border-radius: 16px; padding: 10px; margin-top: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.1); }
+.grp-bgs[hidden] { display: none; }
+.grp-bgcard { display: flex; flex-direction: column; gap: 4px; align-items: center; background: transparent; border: 0; padding: 4px; cursor: pointer; font: inherit; color: #14202b; }
+.grp-bgsw { display: block; width: 100%; aspect-ratio: 1 / 1.2; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.grp-bgcard.on .grp-bgsw { box-shadow: 0 0 0 2.5px #0f6b75, inset 0 0 0 1px rgba(0,0,0,.08); }
+.grp-bglbl { font-size: 12px; }
+.grp-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 6px; direction: rtl; }
+.grp-msg { max-width: 82%; align-self: flex-start; text-align: right; overflow-wrap: anywhere; background: #ffffff; color: #14202b; border-radius: 16px 16px 16px 4px; padding: 8px 12px 9px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.grp-msg.mine { align-self: flex-end; background: #0f6b75; color: #ffffff; border-radius: 16px 16px 4px 16px; text-align: right; }
+.grp-msg.mine .grp-who { color: #cfeeee; }
+.grp-who { display: block; font-size: 12px; color: #0f6b75; margin-bottom: 2px; }
+.grp-body { margin: 2px 0 0; color: inherit; white-space: pre-wrap; }
+.grp-msg .grp-media { display: block; max-width: 100%; border-radius: 12px; margin-top: 6px; }
+.grp-msg audio.grp-media { width: 220px; }
+.grp-file { display: inline-block; margin-top: 6px; color: inherit; text-decoration: underline; }
+.grp-composer { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+.grp-bar { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.97); border-radius: 26px; padding: 5px 6px 5px 6px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.grp-txt { flex: 1 1 auto; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 15px; color: #14202b; padding: 8px 6px; }
+.grp-mic { background: #eaf4f4; color: #0f6b75; }
+.grp-mic.rec { background: #d93f3f; color: #fff; animation: grpPulse 1.1s infinite; }
+@keyframes grpPulse { 0% { box-shadow: 0 0 0 0 rgba(217,63,63,.45); } 100% { box-shadow: 0 0 0 12px rgba(217,63,63,0); } }
+.grp-vwrap { display: flex; flex-direction: column; gap: 6px; }
+.grp-vrec { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.97); border-radius: 22px; padding: 8px 14px; box-shadow: 0 4px 14px rgba(0,0,0,.12); color: #14202b; font-size: 14px; }
+.grp-vrec[hidden] { display: none; }
+.grp-vdot { width: 10px; height: 10px; border-radius: 50%; background: #d93f3f; }
+.grp-vtime { font-variant-numeric: tabular-nums; font-weight: 700; }
+.grp-vprev { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.97); border-radius: 26px; padding: 5px 6px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.grp-vprev[hidden] { display: none; }
+.grp-vaudio { flex: 1 1 auto; min-width: 0; height: 36px; }
+
+/* الكاميرا داخل التطبيق */
+.gcam { position: fixed; inset: 0; z-index: 10050; background: #000; display: flex; flex-direction: column; color: #fff; }
+.gcam-v { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gcam-top { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 14px 14px; }
+.gcam-top[hidden] { display: none; }
+.gcam-x { width: 42px; height: 42px; border-radius: 50%; border: 0; background: rgba(0,0,0,.4); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.gcam-timer { margin: 0 auto; background: #d93f3f; border-radius: 12px; padding: 4px 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gcam-timer[hidden] { display: none; }
+.gcam-hint { position: absolute; bottom: 150px; inset-inline: 0; text-align: center; margin: 0; font-size: 13px; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+.gcam-hint[hidden] { display: none; }
+.gcam-foot { position: absolute; bottom: 28px; inset-inline: 0; display: flex; align-items: center; justify-content: space-around; padding: 0 28px; }
+.gcam-foot[hidden] { display: none; }
+.gcam-side { width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(255,255,255,.2); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.gcam-side-ph { width: 52px; height: 52px; }
+.gcam-shutter { width: 84px; height: 84px; border-radius: 50%; border: 5px solid #fff; background: transparent; padding: 0; cursor: pointer; position: relative; touch-action: none; }
+.gcam-shutter::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: #fff; transition: all .18s; }
+.gcam-shutter.rec { border-color: #d93f3f; }
+.gcam-shutter.rec::after { inset: 24px; border-radius: 8px; background: #d93f3f; }
+.gcam-prev { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; }
+.gcam-prev[hidden] { display: none; }
+.gcam-pv { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 0; }
+.gcam-pv img, .gcam-pv video { max-width: 100%; max-height: 100%; }
+.gcam-pbar { display: flex; justify-content: space-around; padding: 18px 28px 30px; }
+.gcam-cancel, .gcam-send { width: 60px; height: 60px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: #fff; }
+.gcam-cancel { background: rgba(255,255,255,.2); }
+.gcam-send { background: #0f6b75; }
+
+/* مكالمات المجموعات: أزرار واضحة */
+.gc-ov { background: radial-gradient(circle at 50% 0%, #1e3a4a 0%, #0b1118 70%); }
+.gc-btn { width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.gc-btn.gc-end { background: #d93f3f; }
+.gc-top { background: rgba(0,0,0,.25); }
+.gc-ok { background: #1e8e5a; color: #fff; border: 0; border-radius: 14px; padding: 12px 22px; cursor: pointer; font: inherit; font-weight: 700; }
+.gc-ring .gc-end { background: #d93f3f; color: #fff; border: 0; border-radius: 14px; padding: 12px 22px; cursor: pointer; font: inherit; font-weight: 700; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -26812,15 +26891,16 @@ rideDemoSeed();
 
 // المجموعات: إنشاء مجموعة، ومجموعاتي مع عدد غير المقروء، والمحادثة داخل المجموعة
 const GRP_BUCKET = 'group-media';
+const GRP_SVG = (s) => 'url("data:image/svg+xml,' + encodeURIComponent(s) + '")';
 const GRP_BGS = {
   none: { label: 'افتراضي', css: '' },
-  sand: { label: 'رمل', css: 'linear-gradient(160deg,#f6efe2,#efe1c8)' },
-  mint: { label: 'نعناع', css: 'linear-gradient(160deg,#e6f6ef,#c9ebdc)' },
-  sky: { label: 'سماء', css: 'linear-gradient(160deg,#e7f1fb,#cfe3f7)' },
-  rose: { label: 'وردي', css: 'linear-gradient(160deg,#fbe9ee,#f4cfdb)' },
-  lavender: { label: 'lavender', css: 'linear-gradient(160deg,#eeeafc,#d9d0f5)' },
-  dots: { label: 'نقاط', css: 'radial-gradient(#d7cfbd 1px,transparent 1px) 0 0/14px 14px,#f5f1e8' },
-  night: { label: 'ليل', css: 'linear-gradient(160deg,#1f2a3a,#0f1620)' }
+  sand: { label: 'رملي', css: GRP_SVG('<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26"><circle cx="6" cy="6" r="1.3" fill="#8a6a3c" fill-opacity=".16"/><circle cx="19" cy="17" r="1.1" fill="#8a6a3c" fill-opacity=".12"/></svg>') + ',linear-gradient(160deg,#faf4e8,#eedfc4)' },
+  mint: { label: 'نعناعي', css: GRP_SVG('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="24"><path d="M0 12Q16 2 32 12T64 12" fill="none" stroke="#0f6b75" stroke-opacity=".13" stroke-width="1.6"/></svg>') + ',linear-gradient(170deg,#ecf9f3,#cbeedf)' },
+  sky: { label: 'سماء', css: GRP_SVG('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><g fill="#ffffff" fill-opacity=".6"><ellipse cx="30" cy="34" rx="16" ry="9"/><ellipse cx="44" cy="28" rx="14" ry="12"/><ellipse cx="60" cy="36" rx="14" ry="8"/></g><g fill="#ffffff" fill-opacity=".4"><ellipse cx="96" cy="12" rx="12" ry="6"/><ellipse cx="106" cy="9" rx="9" ry="7"/></g></svg>') + ',linear-gradient(170deg,#eaf5ff,#bfdcf7)' },
+  rose: { label: 'وردي', css: GRP_SVG('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><path d="M24 6C28 14 34 18 34 26a10 10 0 0 1-20 0c0-8 6-12 10-20z" fill="#c0457a" fill-opacity=".1"/></svg>') + ',linear-gradient(160deg,#fdeef3,#f4cfdc)' },
+  lavender: { label: 'لافندر', css: GRP_SVG('<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><path d="M0 18L18 0" stroke="#5b3fa0" stroke-opacity=".08" stroke-width="2"/></svg>') + ',linear-gradient(160deg,#f5f2fe,#d9cff4)' },
+  dots: { label: 'نقاط', css: GRP_SVG('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="1.4" fill="#0f6b75" fill-opacity=".18"/></svg>') + ',#f4f7f6' },
+  night: { label: 'ليلي', css: GRP_SVG('<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140"><g fill="#ffffff"><circle cx="20" cy="30" r="1" fill-opacity=".7"/><circle cx="90" cy="18" r="1.3" fill-opacity=".5"/><circle cx="60" cy="90" r="1" fill-opacity=".6"/><circle cx="120" cy="110" r="1.2" fill-opacity=".45"/><circle cx="40" cy="120" r=".9" fill-opacity=".5"/></g></svg>') + ',linear-gradient(170deg,#1c2a40,#0b1220)' }
 };
 let grpMeId = null;
 let grpCh = null;
@@ -27015,96 +27095,94 @@ async function grpOpenMine() {
 async function grpOpenChat(g) {
   const me = await grpMyId();
   const wrap = grpEl('div', 'grp-wrap grp-chat');
+
+  // ----- الرأس: عنوان وأزرار دائرية -----
   const head = grpEl('div', 'grp-head');
-  const mgmt = grpEl('button', 'grp-btn', 'إدارة ⋯');
-  mgmt.type = 'button';
-  const mkBtn = (icon, title, fn) => { const b = grpEl('button', 'grp-btn grp-icon', icon); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.onclick = fn; return b; };
-  const callVoice = mkBtn('📞', 'مكالمة صوتية', () => gcStart(g.id, g.name, false));
-  const callVideo = mkBtn('🎥', 'مكالمة فيديو', () => gcStart(g.id, g.name, true));
-  const bgBtn = mkBtn('🎨', 'خلفية المحادثة', () => { bgPanel.hidden = !bgPanel.hidden; });
-  const actions = grpEl('div', 'grp-acts');
-  actions.append(callVoice, callVideo, bgBtn, mgmt);
-  head.append(grpEl('b', 'grp-title', g.name || ''), actions);
+  const acts = grpEl('div', 'grp-acts');
+  const aBtn = grpIconBtn('phone', 'مكالمة صوتية', 'grp-ib-head');
+  const vBtn = grpIconBtn('video', 'مكالمة فيديو', 'grp-ib-head');
+  const bgBtn = grpIconBtn('palette', 'خلفية المحادثة', 'grp-ib-head');
+  const mgmt = grpIconBtn('more', 'إدارة المجموعة', 'grp-ib-head');
+  aBtn.onclick = () => gcStart(g.id, g.name, false);
+  vBtn.onclick = () => gcStart(g.id, g.name, true);
+  acts.append(aBtn, vBtn, bgBtn, mgmt);
+  head.append(grpEl('b', 'grp-title', g.name || ''), acts);
+
+  // ----- لوحة الخلفيات -----
+  const bgPanel = grpEl('div', 'grp-bgs');
+  bgPanel.hidden = true;
   const panel = grpEl('div', 'grp-panel');
   panel.hidden = true;
   const log = grpEl('div', 'grp-log');
-  const attach = grpEl('div', 'grp-attach');
-  attach.hidden = true;
-  const bgPanel = grpEl('div', 'grp-bgs');
-  bgPanel.hidden = true;
-  const bar = grpEl('div', 'grp-bar');
-  const clip = grpEl('button', 'grp-btn', '📎');
-  clip.type = 'button';
-  const txt = grpEl('input', 'grp-in');
-  txt.placeholder = 'اكتب رسالة';
-  const send = grpEl('button', 'grp-btn', 'إرسال');
-  send.type = 'button';
-  const file = grpEl('input');
-  file.type = 'file';
-  file.accept = 'image/*,video/*,audio/*';
-  file.hidden = true;
-  bar.append(clip, txt, send, file);
-  wrap.append(head, panel, log, bgPanel, attach, bar);
 
-  // خلفية المحادثة: تُحفظ على الجهاز
+  // ----- محرر الكتابة: مثبّت أسفل الشاشة داخل الخلفية -----
+  const composer = grpEl('div', 'grp-composer');
+  const bar = grpEl('div', 'grp-bar');
+  const camB = grpIconBtn('camera', 'الكاميرا', 'grp-ib');
+  const txt = grpEl('input', 'grp-txt');
+  txt.placeholder = 'اكتب رسالة';
+  txt.maxLength = 2000;
+  const sendB = grpIconBtn('send', 'إرسال', 'grp-ib-primary');
+  sendB.hidden = true;
+  const voice = grpVoiceRecorder(async (f) => { await doSend('', f); });
+  bar.append(camB, txt, voice.mic, sendB);
+  composer.append(voice.wrap, bar);
+  wrap.append(head, panel, log, bgPanel, composer);
+
+  // ----- الخلفية: تُحفظ على الجهاز، ولا تغيّر ألوان الرسائل -----
   const applyBg = (k) => {
     const d = GRP_BGS[k] || GRP_BGS.none;
-    log.style.background = d.css;
-    try { localStorage.setItem('cc_grp_bg', GRP_BGS[k] ? k : 'none'); } catch (e) { /* تجاهل */ }
+    wrap.style.background = d.css;
+    wrap.dataset.bg = GRP_BGS[k] ? k : 'none';
+    bgPanel.querySelectorAll('.grp-bgcard').forEach((c) => c.classList.toggle('on', c.dataset.k === wrap.dataset.bg));
+    try { localStorage.setItem('cc_grp_bg', wrap.dataset.bg); } catch (e) { /* تجاهل */ }
   };
   Object.keys(GRP_BGS).forEach((k) => {
-    const sw = grpEl('button', 'grp-sw', GRP_BGS[k].label);
-    sw.type = 'button';
-    sw.style.background = GRP_BGS[k].css || 'var(--bg,#fff)';
-    sw.onclick = () => applyBg(k);
-    bgPanel.append(sw);
+    const card = grpEl('button', 'grp-bgcard');
+    card.type = 'button';
+    card.dataset.k = k;
+    const sw = grpEl('span', 'grp-bgsw');
+    sw.style.background = GRP_BGS[k].css || '#f4f6f7';
+    card.append(sw, grpEl('span', 'grp-bglbl', GRP_BGS[k].label));
+    card.onclick = () => applyBg(k);
+    bgPanel.append(card);
   });
+  bgBtn.onclick = () => { bgPanel.hidden = !bgPanel.hidden; };
   let savedBg = 'none';
   try { savedBg = localStorage.getItem('cc_grp_bg') || 'none'; } catch (e) { /* تجاهل */ }
   applyBg(savedBg);
 
-  // المرفقات: معرض، كاميرا خلفية، كاميرا أمامية، تسجيل فيديو، صوت، ملف، موقع
-  const pick = (accept, capture) => {
-    const inp = document.createElement('input');
-    inp.type = 'file';
-    inp.accept = accept;
-    if (capture) inp.setAttribute('capture', capture);
-    inp.style.display = 'none';
-    wrap.append(inp);
-    inp.onchange = async () => {
-      const f = inp.files && inp.files[0];
-      inp.remove();
-      if (f) { await doSend(txt.value.trim(), f); txt.value = ''; attach.hidden = true; }
-    };
-    inp.click();
+  // ----- الكتابة والإرسال -----
+  const syncSend = () => {
+    const has = !!txt.value.trim();
+    sendB.hidden = !has;
+    voice.mic.hidden = has;
+    camB.hidden = has;
   };
-  const sendLocation = () => {
-    if (!navigator.geolocation) { alert('الموقع غير متاح على هذا الجهاز'); return; }
-    navigator.geolocation.getCurrentPosition(async (pos) => {
-      const la = pos.coords.latitude.toFixed(6), lo = pos.coords.longitude.toFixed(6);
-      await doSend('📍 موقعي\nhttps://maps.google.com/?q=' + la + ',' + lo, null);
-      attach.hidden = true;
-    }, () => alert('تعذّر تحديد الموقع، تأكد من إذن الموقع في المتصفح'), { enableHighAccuracy: true, timeout: 15000 });
+  txt.addEventListener('input', syncSend);
+  sendB.onclick = async () => {
+    const v = txt.value.trim();
+    if (!v) return;
+    txt.value = '';
+    syncSend();
+    await doSend(v, null);
   };
-  [
-    ['🖼 صورة أو فيديو', 'image/*,video/*', null],
-    ['📷 تصوير خلفي', 'image/*', 'environment'],
-    ['🤳 تصوير أمامي', 'image/*', 'user'],
-    ['🎥 تسجيل فيديو', 'video/*', 'environment'],
-    ['🎵 صوت', 'audio/*', null],
-    ['📄 ملف', '*/*', null]
-  ].forEach(([label, acc, cap]) => {
-    const b = grpEl('button', 'grp-att', label);
-    b.type = 'button';
-    b.onclick = () => pick(acc, cap);
-    attach.append(b);
+  txt.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendB.onclick(); });
+  camB.onclick = () => grpCamOpen(async (f) => {
+    const caption = txt.value.trim();
+    txt.value = '';
+    syncSend();
+    await doSend(caption, f);
   });
-  const locBtn = grpEl('button', 'grp-att', '📍 موقعي');
-  locBtn.type = 'button';
-  locBtn.onclick = sendLocation;
-  attach.append(locBtn);
+  syncSend();
+
   appSettings.openSheet(g.name, wrap);
 
+  // ---------- إدارة المجموعة ----------
+  mgmt.onclick = async () => {
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) await renderPanel();
+  };
   // ---------- إدارة المجموعة ----------
   const roleName = { owner: 'مالك', admin: 'مسؤول', member: 'عضو' };
   let myRole = null;
@@ -27205,10 +27283,7 @@ async function grpOpenChat(g) {
     };
     panel.append(leave, grpEl('p', 'grp-note grp-note-live', noteText));
   };
-  mgmt.onclick = async () => {
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) await renderPanel();
-  };
+
 
   // ---------- الرسائل ----------
   const seen = new Set();
@@ -27222,7 +27297,7 @@ async function grpOpenChat(g) {
     }
     const p = nickOf.get(m.user_id);
     const item = grpEl('div', 'grp-msg' + (m.user_id === me ? ' mine' : ''));
-    item.append(grpEl('b', '', p.nick || '?'));
+    item.append(grpEl('b', 'grp-who', p.nick || '?'));
     if (m.media_path) {
       const url = await grpSignedUrl(m.media_path);
       if (url) {
@@ -27233,7 +27308,7 @@ async function grpOpenChat(g) {
         item.append(el);
       }
     }
-    if (m.body) item.append(grpEl('p', '', m.body));
+    if (m.body) item.append(grpEl('p', 'grp-body', m.body));
     log.append(item);
     log.scrollTop = log.scrollHeight;
   };
@@ -27262,14 +27337,6 @@ async function grpOpenChat(g) {
     if (error) { alert('تعذّر الإرسال: ' + error.message); return; }
     await addMsg(data);
   };
-  send.onclick = async () => {
-    const v = txt.value.trim();
-    if (!v) return;
-    txt.value = '';
-    await doSend(v, null);
-  };
-  txt.addEventListener('keydown', (e) => { if (e.key === 'Enter') send.onclick(); });
-  clip.onclick = () => { attach.hidden = !attach.hidden; };
 }
 
 // تحديث الشارات دوريًا، وعند فتح المجموعة تُقرأ وتختفي
@@ -33313,6 +33380,236 @@ sharedAudioRule(mfEl);
   else start();
 })();
 
+// أيقونات موحّدة للمجموعات والمكالمات، وكاميرا داخل التطبيق، وتسجيل صوتي
+const GI = {
+  phone: '<svg viewBox="0 0 24 24"><path d="M5 4h3.5l1.8 4.6-2.3 1.6a11.2 11.2 0 0 0 5.8 5.8l1.6-2.3 4.6 1.8V19a1.5 1.5 0 0 1-1.5 1.5A15.5 15.5 0 0 1 3.5 5.5 1.5 1.5 0 0 1 5 4z"/></svg>',
+  video: '<svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.6"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>',
+  palette: '<svg viewBox="0 0 24 24"><path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.4 0 2.1-1 1.9-2.1-.2-1.2.6-2.1 1.8-2.1H19a2.2 2.2 0 0 0 2.2-2.2C21.2 7.2 17 3.2 12 3.2z"/><circle cx="7.6" cy="11" r=".9"/><circle cx="10.2" cy="7.4" r=".9"/><circle cx="15" cy="7.8" r=".9"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3.2l1.6-2.2h6.4L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+  micOff: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 11.2 4.5M12 17.5V21M3 3l18 18"/></svg>',
+  send: '<svg viewBox="0 0 24 24"><path d="M21 3L10 14"/><path d="M21 3l-6.8 18-3.4-7.6L3 10.2z"/></svg>',
+  flip: '<svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 13.6-5.6L20 7"/><path d="M20 3v4h-4"/><path d="M20 13a8 8 0 0 1-13.6 5.6L4 17"/><path d="M4 21v-4h4"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></svg>',
+  screen: '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2.2"/><path d="M9 20.5h6M12 16.5v4"/></svg>',
+  personAdd: '<svg viewBox="0 0 24 24"><circle cx="9.5" cy="8" r="3.8"/><path d="M2.8 20a6.7 6.7 0 0 1 13.4 0M18.5 8v6M15.5 11h6"/></svg>',
+  hangup: '<svg viewBox="0 0 24 24"><path d="M2.5 14.2c5-4.6 14-4.6 19 0l-2.2 3.2-3.6-1.2v-2.3c-2.3-.8-5.1-.8-7.4 0v2.3l-3.6 1.2z"/></svg>'
+};
+function grpIco(name) { return GI[name] || ''; }
+function grpIconBtn(name, title, cls) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'grp-ib ' + (cls || '');
+  b.innerHTML = grpIco(name);
+  b.title = title;
+  b.setAttribute('aria-label', title);
+  return b;
+}
+function grpPickMime(list) {
+  if (!window.MediaRecorder) return '';
+  for (const m of list) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) { /* تجاهل */ } }
+  return '';
+}
+
+// ----- الكاميرا داخل التطبيق: التقاط بضغطة، وتسجيل بالضغط المطوّل -----
+function grpCamOpen(onFile) {
+  if (document.getElementById('grpCam')) return;
+  const ov = document.createElement('div');
+  ov.id = 'grpCam';
+  ov.className = 'gcam';
+  const video = document.createElement('video');
+  video.autoplay = true; video.playsInline = true; video.muted = true; video.className = 'gcam-v';
+  const top = document.createElement('div'); top.className = 'gcam-top';
+  const closeB = grpIconBtn('close', 'إغلاق', 'gcam-x');
+  const timer = document.createElement('span'); timer.className = 'gcam-timer'; timer.hidden = true; timer.textContent = '0:00';
+  top.append(closeB, timer);
+  const foot = document.createElement('div'); foot.className = 'gcam-foot';
+  const flipB = grpIconBtn('flip', 'تدوير الكاميرا', 'gcam-side');
+  const shutter = document.createElement('button');
+  shutter.type = 'button'; shutter.className = 'gcam-shutter';
+  shutter.setAttribute('aria-label', 'التقاط صورة، أو اضغط مطولاً للتسجيل');
+  const hint = document.createElement('p'); hint.className = 'gcam-hint'; hint.textContent = 'اضغط للتصوير، واضغط مطولاً للفيديو';
+  foot.append(flipB, shutter, document.createElement('span'));
+  const prev = document.createElement('div'); prev.className = 'gcam-prev'; prev.hidden = true;
+  const pv = document.createElement('div'); pv.className = 'gcam-pv';
+  const pbar = document.createElement('div'); pbar.className = 'gcam-pbar';
+  const cancelB = grpIconBtn('trash', 'إلغاء', 'gcam-cancel');
+  const sendB = grpIconBtn('send', 'إرسال', 'gcam-send');
+  pbar.append(cancelB, sendB);
+  prev.append(pv, pbar);
+  ov.append(video, top, hint, foot, prev);
+  document.body.append(ov);
+
+  let stream = null, facing = 'environment', rec = null, chunks = [], pressT = null, recording = false, t0 = 0, tick = null, pending = null, pendingUrl = null;
+
+  const stopStream = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; };
+  const start = async () => {
+    stopStream();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: true });
+    } catch (e) {
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: false }); }
+      catch (e2) { alert('تعذّر فتح الكاميرا، تأكد من إذن الكاميرا في المتصفح'); close(); return; }
+    }
+    video.srcObject = stream;
+  };
+  const close = () => {
+    clearTimeout(pressT); clearInterval(tick);
+    if (rec && rec.state !== 'inactive') { try { rec.onstop = null; rec.stop(); } catch (e) { /* تجاهل */ } }
+    if (pendingUrl) URL.revokeObjectURL(pendingUrl);
+    stopStream();
+    ov.remove();
+  };
+  const showPreview = (blob, kind) => {
+    pending = { blob, kind };
+    pendingUrl = URL.createObjectURL(blob);
+    pv.replaceChildren();
+    const el = document.createElement(kind === 'image' ? 'img' : 'video');
+    el.src = pendingUrl;
+    if (kind === 'video') { el.controls = true; el.playsInline = true; el.autoplay = true; el.loop = true; }
+    pv.append(el);
+    prev.hidden = false;
+    foot.hidden = true; hint.hidden = true; top.hidden = true;
+  };
+  const resume = () => {
+    pending = null;
+    if (pendingUrl) { URL.revokeObjectURL(pendingUrl); pendingUrl = null; }
+    pv.replaceChildren();
+    prev.hidden = true;
+    foot.hidden = false; hint.hidden = false; top.hidden = false;
+  };
+  const takePhoto = () => {
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth || 720; c.height = video.videoHeight || 1280;
+    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+    c.toBlob((b) => { if (b) showPreview(b, 'image'); }, 'image/jpeg', 0.92);
+  };
+  const startRec = () => {
+    if (!stream) return;
+    const mime = grpPickMime(['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']);
+    chunks = [];
+    try { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
+    catch (e) { alert('التسجيل غير مدعوم على هذا المتصفح، استخدم التصوير'); return; }
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      clearInterval(tick); timer.hidden = true; shutter.classList.remove('rec'); recording = false;
+      const type = rec.mimeType || 'video/webm';
+      if (Date.now() - t0 < 500) return;
+      showPreview(new Blob(chunks, { type }), 'video');
+    };
+    rec.start();
+    recording = true; t0 = Date.now();
+    shutter.classList.add('rec');
+    timer.hidden = false;
+    tick = setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      timer.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }, 250);
+  };
+
+  shutter.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (pending) return;
+    pressT = setTimeout(() => { pressT = null; startRec(); }, 300);
+  });
+  const release = () => {
+    if (pending) return;
+    if (pressT) { clearTimeout(pressT); pressT = null; takePhoto(); return; }
+    if (recording) rec.stop();
+  };
+  shutter.addEventListener('pointerup', release);
+  shutter.addEventListener('pointerleave', () => { if (recording) rec.stop(); });
+  shutter.addEventListener('pointercancel', () => { if (recording) rec.stop(); });
+  flipB.onclick = () => { if (recording || pending) return; facing = facing === 'environment' ? 'user' : 'environment'; start(); };
+  closeB.onclick = close;
+  cancelB.onclick = resume;
+  sendB.onclick = () => {
+    if (!pending) return;
+    const { blob, kind } = pending;
+    const ext = kind === 'image' ? 'jpg' : (blob.type.includes('mp4') ? 'mp4' : 'webm');
+    const f = new File([blob], 'capture-' + Date.now() + '.' + ext, { type: blob.type || (kind === 'image' ? 'image/jpeg' : 'video/webm') });
+    close();
+    onFile(f);
+  };
+  start();
+}
+
+// ----- تسجيل صوتي: ضغط مطوّل للتسجيل، ثم معاينة بإرسال أو إلغاء -----
+function grpVoiceRecorder(onSend) {
+  let rec = null, chunks = [], stream = null, holding = false, t0 = 0, tick = null, blob = null, url = null;
+  const wrap = document.createElement('div');
+  wrap.className = 'grp-vwrap';
+  const recRow = document.createElement('div'); recRow.className = 'grp-vrec'; recRow.hidden = true;
+  const dot = document.createElement('span'); dot.className = 'grp-vdot';
+  const tm = document.createElement('span'); tm.className = 'grp-vtime'; tm.textContent = '0:00';
+  const hint = document.createElement('span'); hint.textContent = 'ارفع إصبعك للإيقاف';
+  recRow.append(dot, tm, hint);
+  const prevRow = document.createElement('div'); prevRow.className = 'grp-vprev'; prevRow.hidden = true;
+  const cancel = grpIconBtn('trash', 'إلغاء', 'grp-ib-sm');
+  const audio = document.createElement('audio'); audio.controls = true; audio.className = 'grp-vaudio';
+  const send = grpIconBtn('send', 'إرسال الرسالة الصوتية', 'grp-ib-primary');
+  prevRow.append(cancel, audio, send);
+  wrap.append(recRow, prevRow);
+  const mic = grpIconBtn('mic', 'اضغط مطولاً للتسجيل صوتياً', 'grp-mic');
+
+  const reset = () => {
+    blob = null;
+    if (url) { URL.revokeObjectURL(url); url = null; }
+    audio.removeAttribute('src');
+    prevRow.hidden = true;
+  };
+  const beginRec = async () => {
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { alert('تعذّر الوصول إلى الميكروفون، تأكد من الإذن'); return; }
+    if (!holding) { stream.getTracks().forEach((t) => t.stop()); return; }
+    chunks = [];
+    const mime = grpPickMime(['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']);
+    rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      clearInterval(tick); recRow.hidden = true; mic.classList.remove('rec');
+      stream.getTracks().forEach((t) => t.stop());
+      if (Date.now() - t0 < 700) return;
+      blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      url = URL.createObjectURL(blob);
+      audio.src = url;
+      prevRow.hidden = false;
+    };
+    rec.start();
+    t0 = Date.now();
+    recRow.hidden = false;
+    mic.classList.add('rec');
+    tick = setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      tm.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }, 250);
+  };
+  mic.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (blob) return;
+    holding = true;
+    beginRec();
+  });
+  const endHold = () => {
+    holding = false;
+    if (rec && rec.state === 'recording') rec.stop();
+  };
+  mic.addEventListener('pointerup', endHold);
+  mic.addEventListener('pointercancel', endHold);
+  mic.addEventListener('pointerleave', endHold);
+  cancel.onclick = reset;
+  send.onclick = () => {
+    if (!blob) return;
+    const ext = blob.type.includes('mp4') ? 'm4a' : 'webm';
+    const f = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: blob.type });
+    reset();
+    onSend(f);
+  };
+  return { wrap, mic };
+}
+
 // مكالمات المجموعات: صوت وفيديو، تدوير الكاميرا، مشاركة الشاشة، وإضافة أشخاص أثناء المكالمة.
 // الاتصال شبكي (كل مشارك مع كل مشارك) مع إشارات عبر Realtime، ومناسب لعدد صغير من الأعضاء.
 // يعمل خلف مفتاح الإيقاف feature_calls، ولا يبدأ إلا عند تشغيله من قاعدة البيانات.
@@ -33325,7 +33622,8 @@ function gcE(tag, cls, text) {
   return n;
 }
 function gcBtn(icon, title, fn, cls) {
-  const b = gcE('button', 'gc-btn ' + (cls || ''), icon);
+  const b = gcE('button', 'gc-btn ' + (cls || ''));
+  b.innerHTML = grpIco(icon) || icon;
   b.type = 'button';
   b.title = title;
   b.setAttribute('aria-label', title);
@@ -33471,15 +33769,15 @@ function gcShowUI() {
   const top = gcE('div', 'gc-top');
   top.append(gcE('b', 'gc-name', GC.name || 'مكالمة'));
   const bar = gcE('div', 'gc-actions');
-  const mute = gcBtn('🎙', 'كتم الصوت', () => {
+  const mute = gcBtn('mic', 'كتم الصوت', () => {
     const t = GC.local && GC.local.getAudioTracks()[0];
-    if (t) { t.enabled = !t.enabled; mute.textContent = t.enabled ? '🎙' : '🔇'; }
+    if (t) { t.enabled = !t.enabled; mute.innerHTML = grpIco(t.enabled ? 'mic' : 'micOff'); }
   });
   bar.append(mute);
-  if (GC.video) bar.append(gcBtn('🔄', 'تدوير الكاميرا', gcFlip));
-  bar.append(gcBtn('🖥', 'مشاركة الشاشة', gcShare));
-  bar.append(gcBtn('➕', 'إضافة شخص', gcAddPeople));
-  bar.append(gcBtn('📞', 'إنهاء المكالمة', gcLeave, 'gc-end'));
+  if (GC.video) bar.append(gcBtn('flip', 'تدوير الكاميرا', gcFlip));
+  bar.append(gcBtn('screen', 'مشاركة الشاشة', gcShare));
+  bar.append(gcBtn('personAdd', 'إضافة شخص', gcAddPeople));
+  bar.append(gcBtn('hangup', 'إنهاء المكالمة', gcLeave, 'gc-end'));
   top.append(bar);
   const grid = gcE('div', 'gc-grid');
   GC.grid = grid;
