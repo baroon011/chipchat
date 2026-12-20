@@ -27275,9 +27275,25 @@ async function grpOpenChat(g) {
   const mBg = grpEl('button', 'grp-mitem');
   mBg.type = 'button';
   mBg.innerHTML = grpIco('palette') + '<span>خلفية المحادثة</span>';
-  menu.append(mFile, mBg);
+  const mLoc = grpEl('button', 'grp-mitem');
+  mLoc.type = 'button';
+  mLoc.innerHTML = grpIco('pin') + '<span>مشاركة موقعي</span>';
+  mLoc.onclick = () => {
+    menu.hidden = true;
+    if (!navigator.geolocation) { grpToast('الموقع غير متاح في هذا المتصفح'); return; }
+    navigator.geolocation.getCurrentPosition(async (p) => {
+      const url = 'https://maps.google.com/?q=' + p.coords.latitude.toFixed(6) + ',' + p.coords.longitude.toFixed(6);
+      const caption = txt.value.trim();
+      txt.value = '';
+      syncSend();
+      await doSend((caption ? caption + '\n' : '') + '📍 موقعي: ' + url, null);
+    }, () => grpToast('تعذّر تحديد الموقع، تأكد من السماح بالوصول للموقع'), { enableHighAccuracy: true, timeout: 15000 });
+  };
+  menu.append(mFile, mLoc, mBg);
   const fileIn = grpEl('input');
   fileIn.type = 'file';
+  fileIn.accept = '*/*';
+  fileIn.multiple = false;
   fileIn.hidden = true;
   const row = grpEl('div', 'grp-inrow');
   const colonB = grpIconBtn('vdots', 'خيارات', 'grp-ib-sm');
@@ -27743,7 +27759,7 @@ async function grpOpenChat(g) {
       const kind = f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : 'file';
       const ext = (f.name.split('.').pop() || 'bin').toLowerCase();
       media_path = g.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
-      const up = await sbClient.storage.from(GRP_BUCKET).upload(media_path, f, { upsert: false, contentType: f.type });
+      const up = await sbClient.storage.from(GRP_BUCKET).upload(media_path, f, { upsert: false, contentType: f.type || 'application/octet-stream' });
       if (up.error) { alert('تعذّر رفع الملف: ' + up.error.message); return; }
       media_kind = kind;
     }
@@ -33819,6 +33835,7 @@ const GI = {
   copy: '<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.4"/><path d="M15.5 5.5v-.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h.5"/></svg>',
   forward: '<svg viewBox="0 0 24 24"><path d="M14 6l6 6-6 6"/><path d="M20 12H9a5 5 0 0 0-5 5"/></svg>',
   file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
   speaker: '<svg viewBox="0 0 24 24"><path d="M4 9h3.5L12 5.5v13L7.5 15H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
   bt: '<svg viewBox="0 0 24 24"><path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/></svg>',
   hangup: '<svg viewBox="0 0 24 24"><path d="M2.5 14.2c5-4.6 14-4.6 19 0l-2.2 3.2-3.6-1.2v-2.3c-2.3-.8-5.1-.8-7.4 0v2.3l-3.6 1.2z"/></svg>'
