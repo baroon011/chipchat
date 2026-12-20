@@ -4107,6 +4107,13 @@ img.grp-av { display: block; }
 .grp-thumb { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--pink, #1f9aa8), var(--purple, #0f6b75)); color: #fff; font-weight: 700; font-size: 18px; }
 .grp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
+/* ===== صورة المجموعة داخل الشريط العلوي ===== */
+.grp-center { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.grp-center .grp-gav { width: 44px; height: 44px; margin: 0; font-size: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.grp-center .grp-title { font-size: 13px; line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp-center .grp-sub { font-size: 11px; line-height: 1.2; }
+.grp-top { gap: 4px; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -8894,9 +8901,12 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
   }
 
   function renderInbox() {
-    renderRows(list, inbox, (c) => openChat(c));
-    empty.hidden = inbox.length > 0;
+    // المجموعات أولاً (من groups.js)، ثم المحادثات الفردية
+    const grp = Array.isArray(window.grpInboxItems) ? window.grpInboxItems : [];
+    renderRows(list, [...grp, ...inbox], (c) => (c.isGroup ? c.open() : openChat(c)));
+    empty.hidden = inbox.length + grp.length > 0;
   }
+  window.dmRenderInbox = () => renderInbox();
 
   let onFriendReq = () => {};
   function renderFriends() {
@@ -8941,6 +8951,7 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
 
   // ----- قائمة البريد (الوارد) -----
   function openInbox() {
+    if (window.grpRefreshInbox) window.grpRefreshInbox();
     panel.hidden = false;
     requestAnimationFrame(() => panel.classList.add('open'));
   }
@@ -27045,6 +27056,44 @@ async function grpRefreshBadges() {
   } catch (e) { /* بلا شارة عند الخطأ */ }
 }
 
+// ===== إشعارات المجموعات تظهر في البريد (زر البريد في الشريط العلوي) =====
+async function grpRefreshInbox() {
+  try {
+    const { data, error } = await sbClient.rpc('group_list');
+    if (error || !Array.isArray(data)) return;
+    const av = await sbClient.rpc('group_avatars', { p_ids: data.map((x) => x.id) });
+    const avMap = new Map(Array.isArray(av.data) ? av.data.map((x) => [x.id, x.avatar_path]) : []);
+    const items = [];
+    for (const g of data) {
+      const ap = avMap.get(g.id);
+      const url = ap ? await grpSignedUrl(ap) : null;
+      items.push({
+        id: 'grp:' + g.id,
+        name: g.name || '',
+        preview: g.last_body || 'لا توجد رسائل بعد',
+        unread: Number(g.unread || 0),
+        avatar: url || null,
+        isGroup: true,
+        open: () => grpOpenChat({ id: g.id, name: g.name }),
+      });
+    }
+    items.sort((a, b) => b.unread - a.unread);
+    window.grpInboxItems = items;
+    if (typeof window.dmRenderInbox === 'function') window.dmRenderInbox();
+  } catch (e) { /* بلا تحديث عند الخطأ */ }
+}
+window.grpRefreshInbox = grpRefreshInbox;
+// رسالة جديدة في أي مجموعة تحدّث شارة البريد وقائمته
+let GRP_INBOX_CH = null;
+function grpStartInboxRt() {
+  if (GRP_INBOX_CH || typeof sbClient === 'undefined' || !sbClient) return;
+  GRP_INBOX_CH = sbClient.channel('grp-inbox-' + Date.now()).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, () => {
+    grpRefreshBadges();
+    grpRefreshInbox();
+  }).subscribe();
+}
+setTimeout(grpStartInboxRt, 4000);
+
 // إنشاء مجموعة: اسم، وبحث بالاسم عن أي مستخدم مسجّل في التطبيق
 function grpOpenCreate() {
   const wrap = grpEl('div', 'grp-wrap');
@@ -27294,9 +27343,10 @@ async function grpOpenChat(g) {
   const closeB = grpIconBtn('close', 'إغلاق', 'grp-ib-head');
   closeB.onclick = closeChat;
   // الترتيب من اليمين: إغلاق، تصغير، كاميرا، اتصال صوتي، ثم الإعدادات (⋮) في أقصى اليسار
-  top.append(closeB, minB, vBtn, aBtn);
+  // الوسط في الشريط العلوي: صورة المجموعة، واسمها تحتها
+  const centerCell = grpEl('div', 'grp-center');
+  top.append(closeB, minB, centerCell, vBtn, aBtn);
   // اسم المجموعة في الوسط تحت الشريط، ومعه عدد المتصلين
-  const titleRow = grpEl('div', 'grp-title-row');
   const gSub = grpEl('small', 'grp-sub', '');
   // أيقونة المجموعة فوق الاسم في المنتصف، وهي زر الإعدادات أيضاً
   const gAv = grpEl('div', 'grp-gav');
@@ -27328,9 +27378,9 @@ async function grpOpenChat(g) {
     await refreshAvatar();
     grpToast('تم تحديث صورة المجموعة');
   };
-  titleRow.append(gAv, grpEl('b', 'grp-title', g.name || ''), gSub);
+  centerCell.append(gAv, grpEl('b', 'grp-title', g.name || ''), gSub);
   const head = grpEl('div', 'grp-head');
-  head.append(top, titleRow);
+  head.append(top);
 
   // ----- لوحات: الإدارة، التحديد، الخلفيات -----
   const panel = grpEl('div', 'grp-panel');
