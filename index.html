@@ -3360,6 +3360,10 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 }
 .msg-tick.read, .grp-tick.read { color: var(--purple); opacity: 1; }
 
+/* قائمة المحادثات أعلى الأصدقاء */
+.dm-convo-hd { margin: 10px 0 6px; font: 800 15px var(--font); color: var(--ink); }
+.dm-convos { display: block; margin-bottom: 8px; }
+
 /* الإعدادات واكتشف: قوائم الإعدادات، حالة الاتصال، زر كن نجماً */
 /* الملف الشخصي فوق الإعدادات عشان زر صاحب الصفحة يفتحه وزر الرجوع يرجع للإعدادات */
 #profile { z-index: 30; }
@@ -8864,6 +8868,7 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
   let windows = [];        // { id, name, state: 'full' | 'min', messages: [], pending: null }
   let personCur = null;
   let lastFree = 0;
+  let onOpenChat = null; // يُضبط من groups.js: يفتح المحادثة الخاصة في الشاشة الموحدة
 
   // ----- صفوف عامة (الوارد والأصدقاء) -----
   function renderRows(container, items, onPick) {
@@ -8927,7 +8932,21 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
   window.dmRenderInbox = () => renderInbox();
 
   let onFriendReq = () => {};
+  // المحادثات أعلى قائمة الأصدقاء، الأحدث أولاً (المحادثات تنتمي للأصدقاء)
+  const convoHd = document.createElement('p');
+  convoHd.className = 'dm-convo-hd';
+  convoHd.textContent = 'المحادثات';
+  const convoBox = document.createElement('div');
+  convoBox.className = 'dm-convos';
+  friendsList.parentNode.insertBefore(convoHd, friendsList);
+  friendsList.parentNode.insertBefore(convoBox, friendsList);
+  function renderConvos() {
+    renderRows(convoBox, inbox, (c) => openChat(c));
+    convoBox.hidden = inbox.length === 0;
+    convoHd.hidden = inbox.length === 0;
+  }
   function renderFriends() {
+    renderConvos();
     renderRows(friendsList, friends, (c) => openChat(c));
     friendsEmpty.hidden = friends.length > 0;
     renderListenStrip();
@@ -9001,6 +9020,7 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
 
   function openChat(person) {
     closeInbox();
+    if (onOpenChat) { onOpenChat(person); return; }
     let w = windows.find((x) => x.id === person.id);
     if (!w) {
       w = { id: person.id, name: person.name, state: 'full', messages: [], pending: null };
@@ -9614,6 +9634,8 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
   // المحادثة المفتوحة فقط تظهر. المحادثات المصغرة لا تظهر كفقاعات، وتُفتح من قائمة الأصدقاء
   function render() {
     stage.innerHTML = '';
+    // المحادثة الخاصة تُفتح في الشاشة الموحدة مع المجموعات، فلا تظهر النوافذ القديمة ولا فقاعاتها
+    if (onOpenChat) { tray.hidden = true; return; }
     const full = windows.find((w) => w.state === 'full');
     if (full) stage.append(buildFull(full));
     renderTray();
@@ -9758,6 +9780,11 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
     setItems(next) {
       inbox = next;
       renderInbox();
+      renderConvos();
+    },
+    // فتح المحادثة الخاصة في الشاشة الموحدة (نفس تصميم المجموعات)
+    setOpenChat(fn) {
+      onOpenChat = fn;
     },
     // المحادثة المفتوحة حالياً (ملء الشاشة) لتعليم رسائلها كمقروءة
     openRoomIds() {
@@ -27369,12 +27396,51 @@ let GRP_REPLY_OK = true;
 let GRP_MINI = null; // المحادثة المصغّرة: أيقونة على الشاشة تفتح المحادثة أو تُغلق بالسحب
 const GRP_SEL_COLS = 'id,user_id,body,media_path,media_kind,created_at';
 
+// المحادثة الخاصة تستخدم نفس الشاشة: هذه الدالة تحوّل صف رسالة خاصة إلى شكل رسالة المجموعة
+function grpDmRow(r) {
+  const d = r.meta && r.meta.x && r.meta.x.dm;
+  return {
+    id: r.id,
+    user_id: r.user_id,
+    body: r.text || '',
+    media_path: d ? d.path : null,
+    media_kind: d ? d.kind : null,
+    created_at: r.created_at,
+    reply_to: (r.meta && r.meta.r) || null,
+    dlv: !!r.delivered_at,
+    rd: !!r.read_at,
+  };
+}
+// فتح محادثة خاصة مع صديق في الشاشة الموحدة
+async function dmOpenChat(person) {
+  const id = person.id;
+  let avatar = person.avatar || null;
+  if (!avatar) {
+    try {
+      const { data } = await sbClient.from('profiles').select('avatar').eq('id', id).maybeSingle();
+      avatar = (data && data.avatar) || null;
+    } catch (e) { /* الصورة اختيارية */ }
+  }
+  return grpOpenChat({ id: 'dm:' + id, name: person.name || '', avatar_url: avatar, dm: { id, name: person.name || '' } });
+}
+
 async function grpOpenChat(g) {
   if (GRP_MINI) {
     if (GRP_MINI.gid === g.id) { GRP_MINI.restore(); return; }
     GRP_MINI.close();
   }
   const me = await grpMyId();
+  // المحادثة الخاصة: غرفة pm، وتخزين الملفات في dm-media، والمكالمة بين الطرفين
+  const dmRoom = g.dm ? pmRoom(me, g.dm.id) : null;
+  const signedOf = async (p) => {
+    const { data } = await sbClient.storage.from(g.dm ? 'dm-media' : GRP_BUCKET).createSignedUrl(p, 3600);
+    return data ? data.signedUrl : null;
+  };
+  const startCall = (video) => (g.dm ? call.start(callPairRoom(g.dm.id), g.name, video, g.dm.id) : gcStart(g.id, g.name, video));
+  const markRead = () => {
+    if (!g.dm) { grpMarkRead(g.id); return; }
+    sbClient.rpc('pm_mark_read', { p_room: dmRoom }).then(() => {}, () => {});
+  };
 
   // ----- الشاشة الكاملة: تملأ الشاشة وتتبع ارتفاع الكيبورد -----
   const ov = grpEl('div', 'grp-full');
@@ -27461,7 +27527,7 @@ async function grpOpenChat(g) {
   minB.onclick = minimize;
   const aBtn = grpIconBtn('phone', 'مكالمة صوتية', 'grp-ib-head');
   const vBtn = grpIconBtn('camera', 'الكاميرا', 'grp-ib-head');
-  aBtn.onclick = () => gcStart(g.id, g.name, false);
+  aBtn.onclick = () => startCall(false);
   const closeB = grpIconBtn('close', 'إغلاق', 'grp-ib-head');
   closeB.onclick = closeChat;
   // الترتيب من اليمين: إغلاق، تصغير، كاميرا، اتصال صوتي، ثم الإعدادات (⋮) في أقصى اليسار
@@ -27473,9 +27539,17 @@ async function grpOpenChat(g) {
   // أيقونة المجموعة فوق الاسم في المنتصف، وهي زر الإعدادات أيضاً
   const gAv = grpEl('div', 'grp-gav');
   gAv.title = 'إعدادات المجموعة';
-  gAv.onclick = async () => { panel.hidden = !panel.hidden; if (!panel.hidden) await renderPanel(); };
+  // في المحادثة الخاصة الصورة تفتح صفحة الصديق، وفي المجموعة تفتح الإعدادات
+  gAv.onclick = g.dm
+    ? () => dm.openPerson({ id: g.dm.id, name: g.name })
+    : async () => { panel.hidden = !panel.hidden; if (!panel.hidden) await renderPanel(); };
   const refreshAvatar = async () => {
     gAv.replaceChildren();
+    if (g.dm) {
+      if (g.avatar_url) { const im = grpEl('img'); im.src = g.avatar_url; im.alt = ''; gAv.append(im); }
+      else gAv.textContent = (g.name || '?').charAt(0);
+      return;
+    }
     if (g.avatar_path) {
       const url = await grpSignedUrl(g.avatar_path);
       if (url) { const im = grpEl('img'); im.src = url; im.alt = ''; gAv.append(im); return; }
@@ -27597,7 +27671,7 @@ async function grpOpenChat(g) {
     box.onclick = (e) => { if (e.target === box) box.remove(); };
     card.append(grpEl('div', 'grp-fwd-hd', 'اختر'),
       opt('camera', 'صورة', () => openCam('both')),
-      opt('video', 'مكالمة فيديو', () => gcStart(g.id, g.name, true)), cx);
+      opt('video', 'مكالمة فيديو', () => startCall(true)), cx);
     box.append(card);
     ov.append(box);
   };
@@ -27790,11 +27864,25 @@ async function grpOpenChat(g) {
 
   // ---------- الرسائل والتحديد والمتصلون ----------
   const msgs = new Map(); // id -> { m, el }
+  // علامات رسائلي: ✓ أُرسلت، ✓✓ سُلّمت، ✓✓ بلون الثيم قُرئت
+  const setTick = (id, dlv, rd) => {
+    const x = msgs.get(id);
+    const tk = x && x.el.querySelector('.grp-tick');
+    if (!tk) return;
+    tk.textContent = (dlv || rd) ? '✓✓' : '✓';
+    tk.classList.toggle('read', !!rd);
+  };
+  const removeMsg = (id) => {
+    const x = id && msgs.get(id);
+    if (x) { x.el.remove(); msgs.delete(id); }
+  };
   const online = new Set();
   const selected = new Map();
   const fmtTime = (iso) => { try { return new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
   const sortedSel = () => [...selected.values()].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
-  const refreshSub = () => { gSub.textContent = online.size + ' متصل الآن'; };
+  const refreshSub = () => {
+    gSub.textContent = g.dm ? (online.has(g.dm.id) ? 'متصل الآن' : '') : online.size + ' متصل الآن';
+  };
   const refreshDots = () => {
     msgs.forEach(({ el }) => { el.querySelectorAll('.grp-avw').forEach((av) => av.classList.toggle('on', online.has(av.dataset.uid))); });
   };
@@ -27834,24 +27922,35 @@ async function grpOpenChat(g) {
     clearSel();
   };
 
-  const forwardTo = async (gid, items) => {
+  // t: { id, dm? } — مجموعة، أو صديق (محادثة خاصة) إذا كان dm = true
+  const forwardTo = async (t, items) => {
     let n = 0;
     for (const m of items) {
-      let media_path = null, media_kind = null;
+      let media_path = null, media_kind = null, mime = '', size = 0, fname = '';
       if (m.media_path) {
         try {
-          const url = await grpSignedUrl(m.media_path);
+          const url = await signedOf(m.media_path);
           const blob = await (await fetch(url)).blob();
           const ext = (m.media_path.split('.').pop() || 'bin');
-          const np = gid + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
-          const up = await sbClient.storage.from(GRP_BUCKET).upload(np, blob, { upsert: false, contentType: blob.type || undefined });
+          const folder = t.dm ? [me, t.id].sort().join('_') : t.id;
+          const np = folder + '/' + crypto.randomUUID() + '.' + ext;
+          const up = await sbClient.storage.from(t.dm ? 'dm-media' : GRP_BUCKET).upload(np, blob, { upsert: false, contentType: blob.type || undefined });
           if (up.error) throw up.error;
           media_path = np;
           media_kind = m.media_kind;
+          mime = blob.type || '';
+          size = blob.size;
+          fname = m.media_path.split('/').pop();
         } catch (e) { /* إن تعذّر نسخ الملف تُرسل الرسالة نصاً فقط */ }
       }
       if (!m.body && !media_path) continue;
-      const r = await sbClient.from('group_messages').insert({ group_id: gid, user_id: me, body: m.body || null, media_path, media_kind });
+      let r;
+      if (t.dm) {
+        const meta = media_path ? { x: { dm: { path: media_path, name: fname, mime, size, kind: media_kind } } } : {};
+        r = await sbClient.from('messages').insert({ room: pmRoom(me, t.id), kind: media_path ? 'dmfile' : 'text', text: m.body || '', meta });
+      } else {
+        r = await sbClient.from('group_messages').insert({ group_id: t.id, user_id: me, body: m.body || null, media_path, media_kind });
+      }
       if (!r.error) n++;
     }
     clearSel();
@@ -27873,10 +27972,17 @@ async function grpOpenChat(g) {
     (data || []).filter((t) => t.id !== g.id).forEach((t) => {
       const b = grpEl('button', 'grp-row', t.name || '');
       b.type = 'button';
-      b.onclick = async () => { box.remove(); await forwardTo(t.id, items); };
+      b.onclick = async () => { box.remove(); await forwardTo({ id: t.id }, items); };
       ls.append(b);
     });
-    if (!ls.children.length) ls.append(grpEl('p', 'grp-note', 'لا توجد مجموعة أخرى'));
+    // الأصدقاء: إعادة التوجيه إلى محادثة خاصة معهم
+    (dm.getFriends() || []).filter((f) => !(g.dm && f.id === g.dm.id)).forEach((f) => {
+      const b = grpEl('button', 'grp-row', f.name || '');
+      b.type = 'button';
+      b.onclick = async () => { box.remove(); await forwardTo({ id: f.id, dm: true }, items); };
+      ls.append(b);
+    });
+    if (!ls.children.length) ls.append(grpEl('p', 'grp-note', 'لا توجد وجهة أخرى'));
   };
   selFwd.onclick = () => openForward(sortedSel());
   selDel.onclick = async () => {
@@ -27884,7 +27990,7 @@ async function grpOpenChat(g) {
     if (!items.length) return;
     if (!confirm('حذف ' + items.length + ' رسالة؟')) return;
     const ids = items.map((m) => m.id);
-    const { data, error } = await sbClient.from('group_messages').delete().in('id', ids).select('id');
+    const { data, error } = await sbClient.from(g.dm ? 'messages' : 'group_messages').delete().in('id', ids).select('id');
     if (error || !data || data.length < ids.length) { grpToast('تعذّر الحذف: ليست لديك صلاحية'); return; }
     ids.forEach((id) => { const x = msgs.get(id); if (x) x.el.remove(); msgs.delete(id); });
     clearSel();
@@ -27925,9 +28031,10 @@ async function grpOpenChat(g) {
     const p = nickOf.get(m.user_id);
     const { row, bub } = buildRow(m, p);
     msgs.set(m.id, { m, el: row });
+    if (g.dm && m.user_id === me) setTick(m.id, m.dlv, m.rd);
     const put = (el) => bub.insertBefore(el, bub.querySelector('.grp-time'));
     if (m.media_path) {
-      const url = await grpSignedUrl(m.media_path);
+      const url = await signedOf(m.media_path);
       if (url) {
         let el;
         if (m.media_kind === 'image') { el = grpEl('img', 'grp-media'); el.src = url; el.alt = ''; }
@@ -27984,6 +28091,10 @@ async function grpOpenChat(g) {
 
   // تحميل الرسائل (مع دعم الرد إن كان العمود موجوداً)
   const loadRows = async () => {
+    if (g.dm) {
+      const { data } = await sbClient.from('messages').select('*').eq('room', dmRoom).order('created_at', { ascending: true }).limit(200);
+      return (data || []).map(grpDmRow);
+    }
     const cols = (GRP_REPLY_OK ? GRP_SEL_COLS + ',reply_to' : GRP_SEL_COLS);
     let r = await sbClient.from('group_messages').select(cols).eq('group_id', g.id).order('created_at', { ascending: true }).limit(200);
     if (r.error && GRP_REPLY_OK) {
@@ -28002,15 +28113,24 @@ async function grpOpenChat(g) {
     return r;
   };
 
-  const myMr = await sbClient.from('group_members').select('role').eq('group_id', g.id).eq('user_id', me).maybeSingle();
-  const canMod = !!(myMr.data && (myMr.data.role === 'owner' || myMr.data.role === 'admin'));
-  const gRow = await sbClient.rpc('group_avatars', { p_ids: [g.id] });
-  g.avatar_path = Array.isArray(gRow.data) && gRow.data[0] ? gRow.data[0].avatar_path : null;
+  let canMod = false;
+  if (!g.dm) {
+    const myMr = await sbClient.from('group_members').select('role').eq('group_id', g.id).eq('user_id', me).maybeSingle();
+    canMod = !!(myMr.data && (myMr.data.role === 'owner' || myMr.data.role === 'admin'));
+    const gRow = await sbClient.rpc('group_avatars', { p_ids: [g.id] });
+    g.avatar_path = Array.isArray(gRow.data) && gRow.data[0] ? gRow.data[0].avatar_path : null;
+  }
   await refreshAvatar();
-  const canDel = (m) => m.user_id === me || canMod;
+  // في المحادثة الخاصة كل طرف يحذف رسائله فقط (وتختفي عند الطرفين)، وفي المجموعة صاحب الرسالة أو المشرف
+  const canDel = (m) => (g.dm ? m.user_id === me : (m.user_id === me || canMod));
 
   // حالة الرسائل: من أوقات قراءة الأعضاء الآخرين وأوقات استلامهم
   const refreshTicks = async () => {
+    if (g.dm) {
+      const { data: rows } = await sbClient.from('messages').select('id,delivered_at,read_at').eq('room', dmRoom).eq('user_id', me);
+      (rows || []).forEach((r) => setTick(r.id, !!r.delivered_at, !!r.read_at));
+      return;
+    }
     const { data } = await sbClient.from('group_members').select('user_id,last_read_at,last_delivered_at').eq('group_id', g.id);
     const others = (data || []).filter((x) => x.user_id !== me);
     msgs.forEach(({ m, el }) => {
@@ -28027,31 +28147,44 @@ async function grpOpenChat(g) {
   };
 
   for (const m of await loadRows()) await addMsg(m);
-  grpMarkRead(g.id);
+  markRead();
   refreshTicks().catch(() => {});
   refreshSub();
 
-  // قناة واحدة: رسائل مباشرة + حضور المتصلين
+  // قناة واحدة: رسائل مباشرة + حضور المتصلين (للمجموعة أو للمحادثة الخاصة)
   if (grpCh) { sbClient.removeChannel(grpCh); grpCh = null; }
-  const ch = sbClient.channel('grp-' + g.id);
+  const ch = sbClient.channel(g.dm ? 'dmc-' + dmRoom : 'grp-' + g.id);
   ch.on('presence', { event: 'sync' }, () => {
     online.clear();
     Object.values(ch.presenceState()).forEach((arr) => arr.forEach((x) => { if (x.uid) online.add(x.uid); }));
     refreshSub();
     refreshDots();
-  }).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages', filter: 'group_id=eq.' + g.id }, async (payload) => {
-    await addMsg(payload.new);
-    grpMarkRead(g.id);
-    sbClient.rpc('group_mark_delivered', { p_group: g.id }).then(() => {}, () => {});
-    refreshTicks().catch(() => {});
-  }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'group_members', filter: 'group_id=eq.' + g.id }, () => {
-    // قراءة الأعضاء أو استلامهم تغيّر علامات رسائلي فوراً
-    refreshTicks().catch(() => {});
-  }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'group_messages' }, (payload) => {
-    const id = payload.old && payload.old.id;
-    const x = id && msgs.get(id);
-    if (x) { x.el.remove(); msgs.delete(id); }
-  }).subscribe(async (s) => {
+  });
+  if (g.dm) {
+    ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'room=eq.' + dmRoom }, async (payload) => {
+      await addMsg(grpDmRow(payload.new));
+      markRead();
+      refreshTicks().catch(() => {});
+    }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: 'room=eq.' + dmRoom }, (payload) => {
+      // تغيّر حالة رسالتي (استلام أو قراءة) يظهر فوراً
+      setTick(payload.new.id, !!payload.new.delivered_at, !!payload.new.read_at);
+    }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, (payload) => {
+      removeMsg(payload.old && payload.old.id);
+    });
+  } else {
+    ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages', filter: 'group_id=eq.' + g.id }, async (payload) => {
+      await addMsg(payload.new);
+      grpMarkRead(g.id);
+      sbClient.rpc('group_mark_delivered', { p_group: g.id }).then(() => {}, () => {});
+      refreshTicks().catch(() => {});
+    }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'group_members', filter: 'group_id=eq.' + g.id }, () => {
+      // قراءة الأعضاء أو استلامهم تغيّر علامات رسائلي فوراً
+      refreshTicks().catch(() => {});
+    }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'group_messages' }, (payload) => {
+      removeMsg(payload.old && payload.old.id);
+    });
+  }
+  ch.subscribe(async (s) => {
     if (s === 'SUBSCRIBED') await ch.track({ uid: me });
   });
   grpCh = ch;
@@ -28062,7 +28195,30 @@ async function grpOpenChat(g) {
   }, 20000);
 
   // ---------- الإرسال ----------
+  // المحادثة الخاصة: نفس الواجهة، والرسالة تُحفظ في جدول الرسائل الخاصة
+  async function dmDoSend(body, f) {
+    const meta = {};
+    if (replyTo) meta.r = replyTo.id;
+    let kind = 'text';
+    if (f) {
+      if (f.size > DM_MAX_FILE) { alert('حجم الملف أكبر من المسموح'); return; }
+      if (!(await dmCanSendFile(g.dm.id))) { grpToast('لا يمكن إرسال الملفات أثناء الاجتماع المشترك'); return; }
+      const folder = [me, g.dm.id].sort().join('_');
+      const ext = ((f.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '')) || 'bin';
+      const path = folder + '/' + crypto.randomUUID() + '.' + ext;
+      const fkind = f.type.startsWith('image/') ? 'image' : (f.type.startsWith('video/') ? 'video' : (f.type.startsWith('audio/') ? 'audio' : 'file'));
+      const up = await sbClient.storage.from('dm-media').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
+      if (up.error) { alert('تعذّر رفع الملف: ' + up.error.message); return; }
+      kind = 'dmfile';
+      meta.x = { dm: { path, name: f.name, mime: f.type || '', size: f.size, kind: fkind } };
+    }
+    const { data, error } = await sbClient.from('messages').insert({ room: dmRoom, kind, text: body || '', meta }).select('*').single();
+    if (error) { alert('تعذّر الإرسال: ' + error.message); return; }
+    setReply(null);
+    await addMsg(grpDmRow(data));
+  }
   async function doSend(body, f) {
+    if (g.dm) return dmDoSend(body, f);
     let media_path = null, media_kind = null;
     if (f) {
       const kind = f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : 'file';
@@ -29091,6 +29247,8 @@ const dm = initDm({
   onPersonAct: (act, p, ctx) => personAct(act, p, ctx),
   onReport: (p) => reportPerson(p),
 });
+// المحادثة الخاصة تُفتح في نفس شاشة المجموعات بنفس التصميم والأزرار
+dm.setOpenChat((p) => dmOpenChat(p));
 
 // إجراءات المشرف في الدردشة العامة: تُحفظ في الخادم، والخادم يفرض المنع والحظر
 async function modAct(act, p) {
