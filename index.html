@@ -25500,7 +25500,7 @@ const RIDE_TX = (k, fb) => { const s = t(k); return !s || s === k ? fb : s; };
 const RG_ERR = {
   locked: 'البيانات مقفلة بعد الإرسال',
   docs_missing: 'ارفع الوثائق الأربع أولاً',
-  driver_not_found: 'لم نجد سائقاً معتمداً بهذا الرقم',
+  driver_not_found: 'لم نجد سائقاً معتمداً بهذا الرمز',
   company_not_approved: 'الشركة لم تُعتمد بعد',
   forbidden: 'هذه العملية غير مسموحة',
   not_authenticated: 'سجّل الدخول أولاً',
@@ -25609,11 +25609,14 @@ async function rgFleetRender(list) {
 
   // دعوة سائق مسجّل برقم هاتفه
   list.append(rgEl('h4', '', t('ride.driverLabel')));
-  const phone = rgInput(t('ride.phone'), { maxLength: 20, inputMode: 'tel' });
-  list.append(rgRow(phone, rgBtn(RIDE_TX('ride.inviteBtn', 'إرسال دعوة'), 'it', async () => {
+  const code = rgInput(RIDE_TX('ride.accountCode', 'رمز حساب السائق (8 أحرف)'), { maxLength: 8 });
+  list.append(rgRow(code, rgBtn(RIDE_TX('ride.inviteBtn', 'إرسال دعوة'), 'it', async () => {
     try {
-      await rgRpc('ride_company_invite', { p_phone: phone.value.trim() });
+      const uid = await window.dmFindByCode(code.value.trim());
+      if (!uid) throw new Error('driver_not_found');
+      await rgRpc('ride_company_invite_user', { p_user: uid });
       msg.textContent = RIDE_TX('ride.inviteSent', 'أُرسلت الدعوة، تنتظر قبول السائق');
+      code.value = '';
     } catch (e) { msg.textContent = rgErr(e); }
   })));
   drivers.forEach((d) => list.append(rgEl('div', 'ride-item', d.name + ' · ' + d.phone)));
