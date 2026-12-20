@@ -27475,7 +27475,6 @@ async function grpOpenChat(g) {
     box.onclick = (e) => { if (e.target === box) box.remove(); };
     card.append(grpEl('div', 'grp-fwd-hd', 'اختر'),
       opt('camera', 'صورة', () => openCam('both')),
-      opt('camera', 'فيديو', () => openCam('video')),
       opt('video', 'مكالمة فيديو', () => gcStart(g.id, g.name, true)), cx);
     box.append(card);
     ov.append(box);
@@ -34381,6 +34380,8 @@ function gcShowUI() {
   GC.btBtn = gcBtn('bt', 'سماعة بلوتوث', gcUseBt);
   GC.btBtn.hidden = true;
   bar.append(GC.btBtn);
+  if (GC.video) bar.append(gcBtn('flip', 'تدوير الكاميرا', gcFlip));
+  bar.append(gcBtn('screen', 'مشاركة الشاشة', gcShare));
   bar.append(gcBtn('personAdd', 'إضافة شخص', gcAddPeople));
   bar.append(gcBtn('hangup', 'إنهاء المكالمة', gcLeave, 'gc-end'));
   gcRefreshOut();
