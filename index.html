@@ -30910,7 +30910,7 @@ chanLiveBtn.addEventListener('click', () => {
   createB.className = 'cc-gift-item chan-sheet-btn chan-sheet-btn-alt';
   createB.textContent = '＋ ' + t('bc.createContest');
   createB.addEventListener('click', () => { openBcContests(currentChan.id, true); appSettings.close(); });
-  wrap.append(liveB, contestB, createB, ...(window.ccOwnerButtons ? window.ccOwnerButtons() : []));
+  wrap.append(liveB, contestB, createB);
   appSettings.openSheet(t('chan.live.title'), wrap);
 });
 async function chanLiveToggle() {
@@ -30987,7 +30987,7 @@ function chanSettingsSheet() {
   const hint = document.createElement('p');
   hint.className = 'chan-set-hint';
   hint.textContent = t('chan.settingsHint');
-  wrap.append(btn, hint);
+  wrap.append(btn, hint, ...(window.ccOwnerButtons ? window.ccOwnerButtons() : []));
   appSettings.openSheet(t('chan.settings'), wrap);
 }
 // ترويسة القناة: الصورة والاسم فقط، واسم المالك لم يعد يظهر هنا
