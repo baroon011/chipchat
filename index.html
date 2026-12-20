@@ -4075,6 +4075,27 @@ img.grp-av { display: block; }
 .grp-fwd-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .grp-fwd-list .grp-row { color: var(--ink, #14202b); }
 
+/* ===== تحديث: خيارات الكاميرا، الحذف، أزرار الاتصال ===== */
+.grp-copt { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: var(--page, #eef3f5); color: var(--ink, #14202b); font: inherit; font-size: 15px; padding: 12px 14px; border-radius: 14px; cursor: pointer; text-align: right; }
+.grp-copt svg { width: 22px; height: 22px; flex: 0 0 22px; fill: none; stroke: var(--purple, #0f6b75); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.grp-danger-btn { color: #d93f3f; }
+.grp-danger-btn svg { stroke: #d93f3f; }
+.grp-selbtn svg { stroke: var(--purple, #0f6b75); }
+.gc-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.gc-btn.on { background: #fff; color: #0b1118; }
+.gc-note { position: absolute; left: 50%; transform: translateX(-50%); bottom: 150px; background: rgba(0,0,0,.75); color: #fff; padding: 8px 14px; border-radius: 14px; font-size: 13px; max-width: 86%; text-align: center; z-index: 3; }
+.gc-outs { max-height: 50%; overflow-y: auto; }
+.gc-outs .gc-row { width: 100%; text-align: right; white-space: normal; }
+
+/* ===== تصحيح تخطيط الشاشة الكاملة ===== */
+.grp-full { top: 0; bottom: 0; height: auto; }
+.grp-head { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+.grp-top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; padding: calc(env(safe-area-inset-top, 0px) + 8px) 10px 6px; }
+.grp-top .grp-ib-head { width: 42px; height: 42px; flex: 0 0 42px; }
+.grp-title-row { align-items: center; text-align: center; width: 100%; box-sizing: border-box; padding: 0 12px 10px; }
+.grp-chat > .grp-log { flex: 1 1 0; min-height: 0; }
+.grp-composer { margin-top: auto; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -27168,9 +27189,11 @@ async function grpOpenChat(g) {
   ov.append(wrap);
   document.body.append(ov);
   const vv = window.visualViewport;
+  // الشاشة كاملة دائماً، ولا تتأثر إلا عند فتح الكيبورد (حين يكون حقل الكتابة مفعّلاً)
   const fit = () => {
-    ov.style.top = (vv ? vv.offsetTop : 0) + 'px';
-    ov.style.height = (vv ? vv.height : window.innerHeight) + 'px';
+    if (!vv || document.activeElement !== txt) { ov.style.bottom = '0px'; return; }
+    const kb = Math.max(0, document.documentElement.clientHeight - (vv.offsetTop + vv.height));
+    ov.style.bottom = kb + 'px';
   };
   fit();
   if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
@@ -27194,16 +27217,14 @@ async function grpOpenChat(g) {
   const top = grpEl('div', 'grp-top');
   const minB = grpIconBtn('down', 'تصغير', 'grp-ib-head');
   minB.onclick = minimize;
-  const acts = grpEl('div', 'grp-acts');
   const aBtn = grpIconBtn('phone', 'مكالمة صوتية', 'grp-ib-head');
-  const vBtn = grpIconBtn('video', 'مكالمة فيديو', 'grp-ib-head');
+  const vBtn = grpIconBtn('camera', 'الكاميرا', 'grp-ib-head');
   const mgmt = grpIconBtn('more', 'إدارة المجموعة', 'grp-ib-head');
   aBtn.onclick = () => gcStart(g.id, g.name, false);
-  vBtn.onclick = () => gcStart(g.id, g.name, true);
-  acts.append(aBtn, vBtn, mgmt);
   const closeB = grpIconBtn('close', 'إغلاق', 'grp-ib-head');
   closeB.onclick = closeChat;
-  top.append(minB, acts, closeB);
+  // الترتيب من اليمين: إغلاق، تصغير، كاميرا، اتصال صوتي، ثم الإعدادات (⋮) في أقصى اليسار
+  top.append(closeB, minB, vBtn, aBtn, mgmt);
   // اسم المجموعة في الوسط تحت الشريط، ومعه عدد المتصلين
   const titleRow = grpEl('div', 'grp-title-row');
   const gSub = grpEl('small', 'grp-sub', '');
@@ -27226,7 +27247,10 @@ async function grpOpenChat(g) {
   const selFwd = grpEl('button', 'grp-selbtn');
   selFwd.type = 'button';
   selFwd.innerHTML = grpIco('forward') + '<span>إعادة توجيه</span>';
-  selBar.append(selX, selCnt, selCopy, selFwd);
+  const selDel = grpEl('button', 'grp-selbtn grp-danger-btn');
+  selDel.type = 'button';
+  selDel.innerHTML = grpIco('trash') + '<span>حذف</span>';
+  selBar.append(selX, selCnt, selCopy, selFwd, selDel);
   const bgPanel = grpEl('div', 'grp-bgs');
   bgPanel.hidden = true;
 
@@ -27236,16 +27260,13 @@ async function grpOpenChat(g) {
   replyBar.hidden = true;
   const menu = grpEl('div', 'grp-menu');
   menu.hidden = true;
-  const mCam = grpEl('button', 'grp-mitem');
-  mCam.type = 'button';
-  mCam.innerHTML = grpIco('camera') + '<span>كاميرا</span>';
   const mFile = grpEl('button', 'grp-mitem');
   mFile.type = 'button';
   mFile.innerHTML = grpIco('file') + '<span>ملف</span>';
   const mBg = grpEl('button', 'grp-mitem');
   mBg.type = 'button';
   mBg.innerHTML = grpIco('palette') + '<span>خلفية المحادثة</span>';
-  menu.append(mCam, mFile, mBg);
+  menu.append(mFile, mBg);
   const fileIn = grpEl('input');
   fileIn.type = 'file';
   fileIn.hidden = true;
@@ -27254,8 +27275,38 @@ async function grpOpenChat(g) {
   colonB.onclick = () => { menu.hidden = !menu.hidden; };
   const field = grpEl('div', 'grp-field');
   const txt = grpEl('input', 'grp-txt');
+  txt.addEventListener('focus', () => setTimeout(fit, 60));
+  txt.addEventListener('blur', () => setTimeout(fit, 60));
   txt.placeholder = 'اكتب رسالة';
   txt.maxLength = 2000;
+  const openCam = (mode) => grpCamOpen(async (f) => {
+    const caption = txt.value.trim();
+    txt.value = '';
+    syncSend();
+    await doSend(caption, f);
+  }, mode);
+  vBtn.onclick = () => {
+    const box = grpEl('div', 'grp-fwd');
+    const card = grpEl('div', 'grp-fwd-card');
+    const opt = (icon, label, fn) => {
+      const b = grpEl('button', 'grp-copt');
+      b.type = 'button';
+      b.innerHTML = grpIco(icon);
+      b.append(grpEl('span', '', label));
+      b.onclick = () => { box.remove(); fn(); };
+      return b;
+    };
+    const cx = grpEl('button', 'grp-btn', 'إلغاء');
+    cx.type = 'button';
+    cx.onclick = () => box.remove();
+    box.onclick = (e) => { if (e.target === box) box.remove(); };
+    card.append(grpEl('div', 'grp-fwd-hd', 'اختر'),
+      opt('camera', 'صورة', () => openCam('photo')),
+      opt('camera', 'فيديو', () => openCam('video')),
+      opt('video', 'مكالمة فيديو', () => gcStart(g.id, g.name, true)), cx);
+    box.append(card);
+    ov.append(box);
+  };
   const sendB = grpIconBtn('send', 'إرسال', 'grp-ib-primary');
   sendB.hidden = true;
   const voice = grpVoiceRecorder(async (f) => { await doSend('', f); });
@@ -27288,12 +27339,6 @@ async function grpOpenChat(g) {
   applyBg(savedBg);
 
   // ----- الإرفاق من القائمة: كاميرا وملف -----
-  mCam.onclick = () => { menu.hidden = true; grpCamOpen(async (f) => {
-    const caption = txt.value.trim();
-    txt.value = '';
-    syncSend();
-    await doSend(caption, f);
-  }); };
   mFile.onclick = () => { menu.hidden = true; fileIn.click(); };
   fileIn.onchange = async () => {
     const f = fileIn.files && fileIn.files[0];
@@ -27455,6 +27500,7 @@ async function grpOpenChat(g) {
   const updSel = () => {
     selCnt.textContent = selected.size + ' محددة';
     selBar.hidden = selected.size === 0;
+    selDel.hidden = !sortedSel().some((m) => canDel(m));
   };
   const toggleSel = (m, el) => {
     if (selected.has(m.id)) { selected.delete(m.id); el.classList.remove('sel'); }
@@ -27532,6 +27578,17 @@ async function grpOpenChat(g) {
     if (!ls.children.length) ls.append(grpEl('p', 'grp-note', 'لا توجد مجموعة أخرى'));
   };
   selFwd.onclick = () => openForward(sortedSel());
+  selDel.onclick = async () => {
+    const items = sortedSel().filter((m) => canDel(m));
+    if (!items.length) return;
+    if (!confirm('حذف ' + items.length + ' رسالة؟')) return;
+    const ids = items.map((m) => m.id);
+    const { data, error } = await sbClient.from('group_messages').delete().in('id', ids).select('id');
+    if (error || !data || data.length < ids.length) { grpToast('تعذّر الحذف: ليست لديك صلاحية'); return; }
+    ids.forEach((id) => { const x = msgs.get(id); if (x) x.el.remove(); msgs.delete(id); });
+    clearSel();
+    grpToast('تم الحذف');
+  };
 
   // بناء صف الرسالة: صورة المرسل وحالة اتصاله، والرد المقتبس، والوقت
   const buildRow = (m, p) => {
@@ -27642,6 +27699,10 @@ async function grpOpenChat(g) {
     return r;
   };
 
+  const myMr = await sbClient.from('group_members').select('role').eq('group_id', g.id).eq('user_id', me).maybeSingle();
+  const canMod = !!(myMr.data && (myMr.data.role === 'owner' || myMr.data.role === 'admin'));
+  const canDel = (m) => m.user_id === me || canMod;
+
   for (const m of await loadRows()) await addMsg(m);
   grpMarkRead(g.id);
   refreshSub();
@@ -27657,6 +27718,10 @@ async function grpOpenChat(g) {
   }).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages', filter: 'group_id=eq.' + g.id }, async (payload) => {
     await addMsg(payload.new);
     grpMarkRead(g.id);
+  }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'group_messages' }, (payload) => {
+    const id = payload.old && payload.old.id;
+    const x = id && msgs.get(id);
+    if (x) { x.el.remove(); msgs.delete(id); }
   }).subscribe(async (s) => {
     if (s === 'SUBSCRIBED') await ch.track({ uid: me });
   });
@@ -33745,6 +33810,8 @@ const GI = {
   copy: '<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.4"/><path d="M15.5 5.5v-.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h.5"/></svg>',
   forward: '<svg viewBox="0 0 24 24"><path d="M14 6l6 6-6 6"/><path d="M20 12H9a5 5 0 0 0-5 5"/></svg>',
   file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  speaker: '<svg viewBox="0 0 24 24"><path d="M4 9h3.5L12 5.5v13L7.5 15H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
+  bt: '<svg viewBox="0 0 24 24"><path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/></svg>',
   hangup: '<svg viewBox="0 0 24 24"><path d="M2.5 14.2c5-4.6 14-4.6 19 0l-2.2 3.2-3.6-1.2v-2.3c-2.3-.8-5.1-.8-7.4 0v2.3l-3.6 1.2z"/></svg>'
 };
 function grpIco(name) { return GI[name] || ''; }
@@ -33764,7 +33831,8 @@ function grpPickMime(list) {
 }
 
 // ----- الكاميرا داخل التطبيق: التقاط بضغطة، وتسجيل بالضغط المطوّل -----
-function grpCamOpen(onFile) {
+function grpCamOpen(onFile, mode) {
+  mode = mode || 'both'; // photo: صورة فقط · video: فيديو فقط · both: الاثنان
   if (document.getElementById('grpCam')) return;
   const ov = document.createElement('div');
   ov.id = 'grpCam';
@@ -33780,7 +33848,7 @@ function grpCamOpen(onFile) {
   const shutter = document.createElement('button');
   shutter.type = 'button'; shutter.className = 'gcam-shutter';
   shutter.setAttribute('aria-label', 'التقاط صورة، أو اضغط مطولاً للتسجيل');
-  const hint = document.createElement('p'); hint.className = 'gcam-hint'; hint.textContent = 'اضغط للتصوير، واضغط مطولاً للفيديو';
+  const hint = document.createElement('p'); hint.className = 'gcam-hint'; hint.textContent = mode === 'photo' ? 'اضغط للتصوير' : mode === 'video' ? 'اضغط مطولاً للتسجيل ثم ارفع إصبعك' : 'اضغط للتصوير، واضغط مطولاً للفيديو';
   foot.append(flipB, shutter, document.createElement('span'));
   const prev = document.createElement('div'); prev.className = 'gcam-prev'; prev.hidden = true;
   const pv = document.createElement('div'); pv.className = 'gcam-pv';
@@ -33862,11 +33930,12 @@ function grpCamOpen(onFile) {
   shutter.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (pending) return;
+    if (mode === 'photo') { takePhoto(); return; }
     pressT = setTimeout(() => { pressT = null; startRec(); }, 300);
   });
   const release = () => {
     if (pending) return;
-    if (pressT) { clearTimeout(pressT); pressT = null; takePhoto(); return; }
+    if (pressT) { clearTimeout(pressT); pressT = null; if (mode !== 'video') takePhoto(); return; }
     if (recording) rec.stop();
   };
   shutter.addEventListener('pointerup', release);
@@ -34124,10 +34193,17 @@ function gcShowUI() {
     if (t) { t.enabled = !t.enabled; mute.innerHTML = grpIco(t.enabled ? 'mic' : 'micOff'); }
   });
   bar.append(mute);
-  if (GC.video) bar.append(gcBtn('flip', 'تدوير الكاميرا', gcFlip));
-  bar.append(gcBtn('screen', 'مشاركة الشاشة', gcShare));
+  bar.append(gcBtn('speaker', 'مكبر الصوت', gcToggleOut));
+  GC.btBtn = gcBtn('bt', 'سماعة بلوتوث', gcUseBt);
+  GC.btBtn.hidden = true;
+  bar.append(GC.btBtn);
   bar.append(gcBtn('personAdd', 'إضافة شخص', gcAddPeople));
   bar.append(gcBtn('hangup', 'إنهاء المكالمة', gcLeave, 'gc-end'));
+  gcRefreshOut();
+  if (!GC.dcOn && navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    GC.dcOn = true;
+    navigator.mediaDevices.addEventListener('devicechange', gcRefreshOut);
+  }
   top.append(bar);
   const grid = gcE('div', 'gc-grid');
   GC.grid = grid;
@@ -34157,6 +34233,7 @@ function gcShowRemote(uid, stream) {
     gcNick(uid).then((n) => { const l = t.wrap.querySelector('.gc-label'); if (l) l.textContent = n; });
   }
   t.video.srcObject = stream;
+  if (GC.sink && t.video.setSinkId) t.video.setSinkId(GC.sink).catch(() => {});
   t.video.play().catch(() => {});
 }
 function gcDrop(uid) {
@@ -34256,6 +34333,54 @@ function gcLeave() {
   GC.tiles.clear();
   if (GC.ui) { GC.ui.remove(); GC.ui = null; }
   GC.grid = null; GC.localVideo = null;
+  GC.sink = ''; GC.btBtn = null; GC.btDev = null;
+}
+
+// ----- مخرج الصوت: سماعة بلوتوث، ومكبر الصوت (يعمل حيث يتيح المتصفح تغيير مخرج الصوت) -----
+const GC_BT_RE = /bluetooth|airpods|buds|headset|headphone|بلوتوث|سماعة/i;
+function gcSinkOk() { return !!(window.HTMLMediaElement && HTMLMediaElement.prototype.setSinkId); }
+async function gcOutputs() {
+  try { return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput'); } catch (e) { return []; }
+}
+function gcSay(text) {
+  if (!GC.ui) return;
+  const n = gcE('div', 'gc-note', text);
+  GC.ui.append(n);
+  setTimeout(() => n.remove(), 2600);
+}
+function gcApplySink(id) {
+  GC.sink = id || '';
+  if (GC.ui) GC.ui.querySelectorAll('video').forEach((v) => { if (v.setSinkId) v.setSinkId(GC.sink).catch(() => {}); });
+}
+async function gcRefreshOut() {
+  const outs = await gcOutputs();
+  GC.btDev = outs.find((d) => GC_BT_RE.test(d.label || '')) || null;
+  if (GC.btBtn) {
+    GC.btBtn.hidden = !GC.btDev;
+    GC.btBtn.classList.toggle('on', !!GC.btDev && GC.sink === GC.btDev.deviceId);
+  }
+}
+function gcUseBt() {
+  if (!GC.btDev) return;
+  if (!gcSinkOk()) { gcSay('المتصفح لا يسمح بتغيير مخرج الصوت هنا، اختر السماعة من إعدادات الجهاز'); return; }
+  gcApplySink(GC.sink === GC.btDev.deviceId ? '' : GC.btDev.deviceId);
+  GC.btBtn.classList.toggle('on', GC.sink === GC.btDev.deviceId);
+}
+async function gcToggleOut() {
+  if (!GC.ui) return;
+  const old = GC.ui.querySelector('.gc-outs');
+  if (old) { old.remove(); return; }
+  if (!gcSinkOk()) { gcSay('المتصفح لا يسمح بتغيير مخرج الصوت هنا، اختر السماعة من إعدادات الجهاز'); return; }
+  const outs = await gcOutputs();
+  const panel = gcE('div', 'gc-add gc-outs');
+  if (!outs.length) panel.append(gcE('p', 'gc-sub', 'لا توجد أجهزة صوت ظاهرة'));
+  outs.forEach((d) => {
+    const b = gcE('button', 'gc-btn gc-row', d.label || 'جهاز الصوت');
+    b.type = 'button';
+    b.onclick = () => { gcApplySink(d.deviceId); GC.btBtn && GC.btBtn.classList.toggle('on', GC.btDev && d.deviceId === GC.btDev.deviceId); panel.remove(); };
+    panel.append(b);
+  });
+  GC.ui.append(panel);
 }
 
   </script>
