@@ -27195,7 +27195,6 @@ async function grpOpenChat(g) {
     const kb = Math.max(0, document.documentElement.clientHeight - (vv.offsetTop + vv.height));
     ov.style.bottom = kb + 'px';
   };
-  fit();
   if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
   const detach = () => {
     if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
