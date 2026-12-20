@@ -25505,6 +25505,9 @@ const RG_ERR = {
   forbidden: 'هذه العملية غير مسموحة',
   not_authenticated: 'سجّل الدخول أولاً',
   file_missing: 'أعد اختيار الوثائق',
+  already_pending: 'لديك طلب اشتراك قيد المراجعة',
+  not_approved: 'يجب أن يُعتمد حسابك أولاً',
+  file_too_big: 'الملف أكبر من 8MB',
 };
 function rgErr(e) {
   const m = String((e && e.message) || e || '');
@@ -25684,7 +25687,71 @@ async function rgInvitesRender(list) {
   });
 }
 
-window.ccRideHub = rgHub;
+// ----- الرايد: حالة الحساب من الخادم، وطلبات الاشتراك -----
+// يُقرأ حساب المستخدم من الخادم عند فتح الرايد، ليعكس الاعتماد والاشتراك الفعليين
+async function rgLoadSelf() {
+  try {
+    const uid = await rgUid();
+    if (!uid) return;
+    const dr = await sbClient.from('ride_drivers').select('id,status,name,phone').eq('user_id', uid).maybeSingle();
+    if (dr.data) {
+      RG.driver = Object.assign(RG.driver || { step: 0, docs: {} }, { status: dr.data.status, name: dr.data.name, phone: dr.data.phone });
+      RG.driver.subs = RG.driver.subs || {};
+    }
+    const co = await sbClient.from('ride_companies').select('id,status,name,reg_no,city,country').eq('owner_id', uid).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (co.data) {
+      RG.company = Object.assign(RG.company || {}, {
+        serverId: co.data.id, status: co.data.status, trade: co.data.name, reg: co.data.reg_no, city: co.data.city, country: co.data.country,
+      });
+      RG.company.subs = RG.company.subs || {};
+    }
+    const subs = await sbClient.from('ride_subscriptions').select('kind,status,ends_at').eq('owner_id', uid).in('status', ['active', 'submitted']);
+    (subs.data || []).forEach((s) => {
+      const owner = s.kind === 'driver' ? RG.driver : RG.company;
+      if (!owner) return;
+      owner.subs = owner.subs || {};
+      owner.subs[s.kind] = s.status === 'active' ? { status: 'active', until: new Date(s.ends_at).getTime() } : { status: 'submitted' };
+    });
+  } catch (e) { /* يبقى الحال المحلي كما هو */ }
+}
+
+// ----- مراجعة الإدارة للاشتراكات: من الخادم -----
+const RP_SUB_TITLES = { driver: 'سائق', company: 'شركة', fleet_premium: 'أسطول مميز' };
+function rpAdminSubsServer(q) {
+  q.append(rgEl('div', 'ride-steps', RIDE_TX('ride.subsTitle', 'الاشتراكات')));
+  const host = rgEl('div', 'ride-srv');
+  q.append(host);
+  rpAdminSubsLoad(host);
+}
+async function rpAdminSubsLoad(host) {
+  host.replaceChildren(rgNotice(RIDE_TX('ride.loading', 'جارٍ التحميل...')));
+  let rows;
+  try { rows = (await rgRpc('ride_admin_subs_list')) || []; } catch (e) { host.replaceChildren(rgNotice(rgErr(e))); return; }
+  host.replaceChildren();
+  if (!rows.length) { host.append(rgNotice(t('ride.noTrips'))); return; }
+  rows.forEach((s) => {
+    const label = (s.who || '—') + ' · ' + (RP_SUB_TITLES[s.kind] || s.kind) + ' · ' + s.price + ' · ' + (s.method === 'cash' ? 'نقداً' : 'تحويل');
+    const act = async (accept) => {
+      try { await rgRpc('ride_admin_sub_review', { p_sub: s.id, p_accept: accept }); rpAdminSubsLoad(host); }
+      catch (e) { host.prepend(rgNotice(rgErr(e))); }
+    };
+    const row = rpDecisionRow(label, () => act(true), () => act(false));
+    if (s.proof_path) {
+      row.append(rgBtn(RIDE_TX('ride.viewDoc', 'عرض الإيصال'), 'it', async () => {
+        try {
+          const r = await sbClient.storage.from('ride-docs').createSignedUrl(s.proof_path, 300);
+          if (r.error) throw r.error;
+          window.open(r.data.signedUrl, '_blank', 'noopener');
+        } catch (e) { row.prepend(rgNotice(rgErr(e))); }
+      }));
+    }
+    host.append(row);
+  });
+}
+
+// عند فتح الرايد: حمّل الحالة من الخادم أولاً ثم اعرض اللوحة
+window.ccRideHub = async () => { await rgLoadSelf(); rgHub(); };
+
 
 // ===== CHIPCHAT RIDE — الخطوة 5: الاشتراكات =====
 // نموذج بلا عمولة: السائق/الشركة/الأسطول يدفع اشتراكاً ثابتاً لفترة. أسعار الاختبار هنا غير نهائية.
@@ -25780,13 +25847,27 @@ function rsPayOpen(owner, plan) {
   proof.type = 'file';
   proof.accept = 'image/*,application/pdf';
   const err = rgEl('div', 'ride-err');
-  const send = rgBtn(t('ride.subscribe'), 'go', () => {
+  const send = rgBtn(t('ride.subscribe'), 'go', async () => {
     const method = methodSel.value;
-    const proofName = proof.files && proof.files[0] ? proof.files[0].name : '';
-    const r = rsSubmit(owner, plan.kind, method, proofName);
-    if (r.error) { err.textContent = t('ride.errDocs'); return; }
-    ov.remove();
-    rsOpen();
+    const file = proof.files && proof.files[0];
+    if (method === 'bank_transfer' && !file) { err.textContent = t('ride.payProof'); return; }
+    if (file && file.size > 8 * 1024 * 1024) { err.textContent = t('ride.fileTooBig'); return; }
+    try {
+      const uid = await rgUid();
+      if (!uid) throw new Error('not_authenticated');
+      let path = null;
+      if (file) {
+        const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+        path = uid + '/sub/' + plan.kind + '-' + Date.now() + '.' + ext;
+        const up = await sbClient.storage.from('ride-docs').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+        if (up.error) throw up.error;
+      }
+      await rgRpc('ride_sub_submit', { p_kind: plan.kind, p_method: method, p_proof: path });
+      const ow = plan.kind === 'driver' ? RG.driver : RG.company;
+      if (ow) { ow.subs = ow.subs || {}; ow.subs[plan.kind] = { status: 'submitted' }; }
+      ov.remove();
+      rsOpen();
+    } catch (e) { err.textContent = rgErr(e); }
   });
   box.append(rgRow(methodSel), rgEl('small', 'ride-req', t('ride.payProof')), proof, err, send);
 }
@@ -26614,18 +26695,7 @@ function rpAdminOpen() {
     } else {
       q.append(rgNotice(t('ride.noTrips')));
     }
-    q.append(rgEl('div', 'ride-steps', t('ride.subsTitle')));
-    const subs = [['driver', RG.driver], ['company', RG.company], ['fleet_premium', RG.company]];
-    let any = false;
-    subs.forEach(([kind, owner]) => {
-      const sub = owner && owner.subs && owner.subs[kind];
-      if (!sub || sub.status !== 'submitted') return;
-      any = true;
-      q.append(rpDecisionRow(t(RS_PLANS.find((p) => p.kind === kind).titleKey) + ' · ' + sub.price,
-        () => { rsVerify(owner, kind); render(); },
-        () => { rsReject(owner, kind); render(); }));
-    });
-    if (!any) q.append(rgNotice(t('ride.noTrips')));
+    rpAdminSubsServer(q);
     box.append(q);
   };
   render();
