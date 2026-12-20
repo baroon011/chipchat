@@ -4095,6 +4095,8 @@ img.grp-av { display: block; }
 .grp-title-row { align-items: center; text-align: center; width: 100%; box-sizing: border-box; padding: 0 12px 10px; }
 .grp-chat > .grp-log { flex: 1 1 0; min-height: 0; }
 .grp-composer { margin-top: auto; }
+.grp-phead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.grp-phead b { font-size: 15px; }
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
@@ -27234,8 +27236,16 @@ async function grpOpenChat(g) {
   // ----- لوحات: الإدارة، التحديد، الخلفيات -----
   const panel = grpEl('div', 'grp-panel');
   panel.hidden = true;
+  // رأس لوحة الإعدادات مع زر إغلاق، ويُعاد إضافته مع كل تحديث للوحة
+  const pHead = grpEl('div', 'grp-phead');
+  const pX = grpIconBtn('close', 'إغلاق الإعدادات', 'grp-ib-sm');
+  pX.onclick = () => { panel.hidden = true; };
+  pHead.append(grpEl('b', '', 'إعدادات المجموعة'), pX);
   mgmt.onclick = async () => { panel.hidden = !panel.hidden; if (!panel.hidden) await renderPanel(); };
   const log = grpEl('div', 'grp-log');
+  // لمس أي مكان في المحادثة يغلق اللوحات المفتوحة (الإعدادات، القائمة، الخلفيات)
+  const closePanels = () => { if (!panel.hidden) panel.hidden = true; if (!menu.hidden) menu.hidden = true; if (!bgPanel.hidden) bgPanel.hidden = true; };
+  log.addEventListener('pointerdown', closePanels);
   const selBar = grpEl('div', 'grp-selbar');
   selBar.hidden = true;
   const selX = grpIconBtn('close', 'إلغاء التحديد', 'grp-ib-sm');
@@ -27402,7 +27412,7 @@ async function grpOpenChat(g) {
     return b;
   };
   const renderPanel = async () => {
-    panel.replaceChildren();
+    panel.replaceChildren(pHead);
     const mr = await sbClient.from('group_members').select('role').eq('group_id', g.id).eq('user_id', me).maybeSingle();
     myRole = mr.data ? mr.data.role : null;
     if (!myRole) { panel.append(grpEl('p', 'grp-note', 'لست عضواً في هذه المجموعة')); return; }
