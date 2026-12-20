@@ -7235,8 +7235,9 @@ function initSettings(handlers = {}) {
       return;
     }
     const index = Number(b.dataset.index);
-    avatarImg.src = avatarSrc((gender === 'girls' ? GIRLS : BOYS)[index]);
-    h.onAvatarPick({ gender, index });
+    const src = avatarSrc((gender === 'girls' ? GIRLS : BOYS)[index]);
+    avatarImg.src = src;
+    h.onAvatarPick({ gender, index, src });
   });
 
   // ----- الثيمات -----
