@@ -4098,6 +4098,15 @@ img.grp-av { display: block; }
 .grp-phead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .grp-phead b { font-size: 15px; }
 
+/* ===== صورة المجموعة، والمحادثة المصغّرة ===== */
+.grp-gav { width: 68px; height: 68px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--pink, #1f9aa8), var(--purple, #0f6b75)); color: #fff; font-size: 26px; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.18); margin-bottom: 4px; cursor: pointer; }
+.grp-gav img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.grp-bub { position: fixed; right: 10px; top: 42%; width: 58px; height: 58px; box-sizing: border-box; border-radius: 50%; overflow: hidden; border: 2px solid #fff; background: linear-gradient(135deg, var(--pink, #1f9aa8), var(--purple, #0f6b75)); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.3); z-index: 9400; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.grp-bub img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.grp-avrow { width: 100%; text-align: right; }
+.grp-thumb { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--pink, #1f9aa8), var(--purple, #0f6b75)); color: #fff; font-weight: 700; font-size: 18px; }
+.grp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -27165,9 +27174,15 @@ async function grpOpenMine() {
   const { data, error } = await sbClient.rpc('group_list');
   if (error) { list.append(grpEl('p', 'grp-note', 'تعذّر التحميل: ' + error.message)); return; }
   if (!data || !data.length) { list.append(grpEl('p', 'grp-note', 'لست في أي مجموعة بعد')); return; }
+  const av = await sbClient.rpc('group_avatars', { p_ids: data.map((x) => x.id) });
+  const avMap = new Map(Array.isArray(av.data) ? av.data.map((x) => [x.id, x.avatar_path]) : []);
   data.forEach((g) => {
     const row = grpEl('button', 'grp-row');
     row.type = 'button';
+    const th = grpEl('span', 'grp-thumb', (g.name || '?').charAt(0));
+    const ap = avMap.get(g.id);
+    if (ap) grpSignedUrl(ap).then((url) => { if (url) { const im = grpEl('img'); im.src = url; im.alt = ''; th.replaceChildren(im); } });
+    row.append(th);
     const info = grpEl('span', 'grp-info');
     const sub = (g.role === 'owner' ? 'أنشأتها · ' : '') + g.member_count + ' عضو' + (g.last_body ? ' · ' + g.last_body : '');
     info.append(grpEl('b', '', g.name), grpEl('small', '', sub));
@@ -27180,9 +27195,14 @@ async function grpOpenMine() {
 
 // المحادثة داخل المجموعة: نص ووسائط، وتحديث مباشر للرسائل الجديدة
 let GRP_REPLY_OK = true;
+let GRP_MINI = null; // المحادثة المصغّرة: أيقونة على الشاشة تفتح المحادثة أو تُغلق بالسحب
 const GRP_SEL_COLS = 'id,user_id,body,media_path,media_kind,created_at';
 
 async function grpOpenChat(g) {
+  if (GRP_MINI) {
+    if (GRP_MINI.gid === g.id) { GRP_MINI.restore(); return; }
+    GRP_MINI.close();
+  }
   const me = await grpMyId();
 
   // ----- الشاشة الكاملة: تملأ الشاشة وتتبع ارتفاع الكيبورد -----
@@ -27202,11 +27222,61 @@ async function grpOpenChat(g) {
     if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
     ov.remove();
   };
-  const minimize = () => detach(); // تصغير: نرجع للقائمة، والمحادثة تبقى مفتوحة في الخلفية
   const closeChat = () => {
     detach();
+    if (GRP_MINI && GRP_MINI.ov === ov) { GRP_MINI.bub.remove(); GRP_MINI = null; }
     if (grpCh) { sbClient.removeChannel(grpCh); grpCh = null; }
     grpRefreshBadges();
+  };
+  // التصغير: تُخفى المحادثة وتبقى حية، وتظهر أيقونتها على الشاشة
+  let bubRef = null;
+  const restore = () => {
+    ov.hidden = false;
+    if (bubRef) bubRef.remove();
+    bubRef = null;
+    GRP_MINI = null;
+    fit();
+  };
+  const minimize = () => {
+    ov.hidden = true;
+    menu.hidden = true; panel.hidden = true; bgPanel.hidden = true;
+    const bub = grpEl('div', 'grp-bub');
+    bub.title = g.name || '';
+    const img = gAv.querySelector('img');
+    if (img) { const im = grpEl('img'); im.src = img.src; im.alt = ''; bub.append(im); }
+    else bub.textContent = (g.name || '?').charAt(0);
+    document.body.append(bub);
+    bubRef = bub;
+    GRP_MINI = { gid: g.id, ov, bub, restore, close: closeChat };
+    let sx = 0, dx = 0, drag = false;
+    bub.addEventListener('pointerdown', (e) => {
+      sx = e.clientX; dx = 0; drag = true;
+      bub.style.transition = 'none';
+      try { bub.setPointerCapture(e.pointerId); } catch (err) { /* تجاهل */ }
+    });
+    bub.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      dx = e.clientX - sx;
+      bub.style.transform = 'translateX(' + dx + 'px)';
+      bub.style.opacity = String(Math.max(0.25, 1 - Math.abs(dx) / 180));
+    });
+    const endBub = () => {
+      if (!drag) return;
+      drag = false;
+      bub.style.transition = '';
+      if (Math.abs(dx) > 70) {
+        bub.style.transition = 'transform .18s ease, opacity .18s ease';
+        bub.style.transform = 'translateX(' + (dx > 0 ? 200 : -200) + 'px)';
+        bub.style.opacity = '0';
+        setTimeout(closeChat, 180);
+        return;
+      }
+      bub.style.transform = '';
+      bub.style.opacity = '';
+      if (Math.abs(dx) <= 6) restore();
+    };
+    bub.addEventListener('pointerup', endBub);
+    bub.addEventListener('pointercancel', () => { drag = false; bub.style.transition = ''; bub.style.transform = ''; bub.style.opacity = ''; });
   };
   const grpToast = (text) => {
     const t = grpEl('div', 'grp-toast', text);
@@ -27220,16 +27290,45 @@ async function grpOpenChat(g) {
   minB.onclick = minimize;
   const aBtn = grpIconBtn('phone', 'مكالمة صوتية', 'grp-ib-head');
   const vBtn = grpIconBtn('camera', 'الكاميرا', 'grp-ib-head');
-  const mgmt = grpIconBtn('more', 'إدارة المجموعة', 'grp-ib-head');
   aBtn.onclick = () => gcStart(g.id, g.name, false);
   const closeB = grpIconBtn('close', 'إغلاق', 'grp-ib-head');
   closeB.onclick = closeChat;
   // الترتيب من اليمين: إغلاق، تصغير، كاميرا، اتصال صوتي، ثم الإعدادات (⋮) في أقصى اليسار
-  top.append(closeB, minB, vBtn, aBtn, mgmt);
+  top.append(closeB, minB, vBtn, aBtn);
   // اسم المجموعة في الوسط تحت الشريط، ومعه عدد المتصلين
   const titleRow = grpEl('div', 'grp-title-row');
   const gSub = grpEl('small', 'grp-sub', '');
-  titleRow.append(grpEl('b', 'grp-title', g.name || ''), gSub);
+  // أيقونة المجموعة فوق الاسم في المنتصف، وهي زر الإعدادات أيضاً
+  const gAv = grpEl('div', 'grp-gav');
+  gAv.title = 'إعدادات المجموعة';
+  gAv.onclick = async () => { panel.hidden = !panel.hidden; if (!panel.hidden) await renderPanel(); };
+  const refreshAvatar = async () => {
+    gAv.replaceChildren();
+    if (g.avatar_path) {
+      const url = await grpSignedUrl(g.avatar_path);
+      if (url) { const im = grpEl('img'); im.src = url; im.alt = ''; gAv.append(im); return; }
+    }
+    gAv.textContent = (g.name || '?').charAt(0);
+  };
+  const avIn = grpEl('input');
+  avIn.type = 'file';
+  avIn.accept = 'image/*';
+  avIn.hidden = true;
+  avIn.onchange = async () => {
+    const f = avIn.files && avIn.files[0];
+    avIn.value = '';
+    if (!f) return;
+    const ext = (f.name.split('.').pop() || 'jpg').toLowerCase();
+    const path = g.id + '/avatar-' + Date.now() + '.' + ext;
+    const up = await sbClient.storage.from(GRP_BUCKET).upload(path, f, { upsert: false, contentType: f.type || 'image/jpeg' });
+    if (up.error) { grpToast('تعذّر رفع الصورة'); return; }
+    const r = await sbClient.rpc('group_set_avatar', { p_group: g.id, p_path: path });
+    if (r.error) { grpToast('تعذّر حفظ الصورة: ' + r.error.message); return; }
+    g.avatar_path = path;
+    await refreshAvatar();
+    grpToast('تم تحديث صورة المجموعة');
+  };
+  titleRow.append(gAv, grpEl('b', 'grp-title', g.name || ''), gSub);
   const head = grpEl('div', 'grp-head');
   head.append(top, titleRow);
 
@@ -27241,7 +27340,6 @@ async function grpOpenChat(g) {
   const pX = grpIconBtn('close', 'إغلاق الإعدادات', 'grp-ib-sm');
   pX.onclick = () => { panel.hidden = true; };
   pHead.append(grpEl('b', '', 'إعدادات المجموعة'), pX);
-  mgmt.onclick = async () => { panel.hidden = !panel.hidden; if (!panel.hidden) await renderPanel(); };
   const log = grpEl('div', 'grp-log');
   // لمس أي مكان في المحادثة يغلق اللوحات المفتوحة (الإعدادات، القائمة، الخلفيات)
   const closePanels = () => { if (!panel.hidden) panel.hidden = true; if (!menu.hidden) menu.hidden = true; if (!bgPanel.hidden) bgPanel.hidden = true; };
@@ -27339,6 +27437,7 @@ async function grpOpenChat(g) {
   row.append(colonB, field);
   composer.append(replyBar, voice.wrap, menu, row, fileIn);
   wrap.append(head, panel, selBar, log, bgPanel, composer);
+  ov.append(avIn);
 
   // ----- الخلفية: تملأ الشاشة كاملة، وتُحفظ على الجهاز -----
   const applyBg = (k) => {
@@ -27432,6 +27531,12 @@ async function grpOpenChat(g) {
     const mr = await sbClient.from('group_members').select('role').eq('group_id', g.id).eq('user_id', me).maybeSingle();
     myRole = mr.data ? mr.data.role : null;
     if (!myRole) { panel.append(grpEl('p', 'grp-note', 'لست عضواً في هذه المجموعة')); return; }
+    if (myRole === 'owner' || myRole === 'admin') {
+      const avRow = grpEl('button', 'grp-btn grp-avrow', g.avatar_path ? 'تغيير صورة المجموعة' : 'إضافة صورة للمجموعة');
+      avRow.type = 'button';
+      avRow.onclick = () => avIn.click();
+      panel.append(avRow);
+    }
     const { data: mem } = await sbClient.from('group_members').select('user_id,role').eq('group_id', g.id);
     const list = (mem || []).slice();
     const ids = list.map((x) => x.user_id);
@@ -27726,6 +27831,9 @@ async function grpOpenChat(g) {
 
   const myMr = await sbClient.from('group_members').select('role').eq('group_id', g.id).eq('user_id', me).maybeSingle();
   const canMod = !!(myMr.data && (myMr.data.role === 'owner' || myMr.data.role === 'admin'));
+  const gRow = await sbClient.rpc('group_avatars', { p_ids: [g.id] });
+  g.avatar_path = Array.isArray(gRow.data) && gRow.data[0] ? gRow.data[0].avatar_path : null;
+  await refreshAvatar();
   const canDel = (m) => m.user_id === me || canMod;
 
   for (const m of await loadRows()) await addMsg(m);
