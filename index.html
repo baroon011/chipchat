@@ -26606,33 +26606,7 @@ function rpAdminOpen() {
   const render = () => {
     box.querySelectorAll('.ride-q').forEach((n) => n.remove());
     const q = rgEl('div', 'ride-q');
-    q.append(rgEl('div', 'ride-steps', t('ride.queueDrivers')));
-    if (RG.driver && RG.driver.status === 'pending') {
-      q.append(rpDecisionRow(RG.driver.name || t('ride.roleDriver'), () => { RG.driver.status = 'approved'; render(); }, () => { RG.driver.status = 'rejected'; render(); }, rpDriverDetails(RG.driver)));
-    } else {
-      q.append(rgNotice(t('ride.noTrips')));
-    }
-    q.append(rgEl('div', 'ride-steps', t('ride.queueCompanies')));
-    if (RG.company && RG.company.status === 'pending') {
-      q.append(rpDecisionRow(RG.company.trade || t('ride.roleCompany'), () => { RG.company.status = 'approved'; render(); }, () => { RG.company.status = 'rejected'; render(); }, rpCompanyDetails(RG.company)));
-    } else {
-      q.append(rgNotice(t('ride.noTrips')));
-    }
-    q.append(rgEl('div', 'ride-steps', t('ride.queueFleet')));
-    let anyFleet = false;
-    (RG.drivers || []).forEach((d) => {
-      if (d.review !== 'pending') return;
-      anyFleet = true;
-      q.append(rpDecisionRow(t('ride.driverLabel') + ': ' + d.name,
-        () => { d.review = 'approved'; render(); }, () => { d.review = 'rejected'; render(); }, rpDriverDetails(d)));
-    });
-    (RG.vehicles || []).forEach((v) => {
-      if (v.review !== 'pending') return;
-      anyFleet = true;
-      q.append(rpDecisionRow(t('ride.vehicleLabel') + ': ' + v.plate + ' · ' + v.make,
-        () => { v.review = 'approved'; render(); }, () => { v.review = 'rejected'; render(); }));
-    });
-    if (!anyFleet) q.append(rgNotice(t('ride.noTrips')));
+    rpAdminServerQueues(q);
     q.append(rgEl('div', 'ride-steps', t('ride.fleetsTitle')));
     if (RG.company && RG.company.subs && RG.company.subs.fleet_premium) {
       const fp = RG.company.subs.fleet_premium;
@@ -26657,6 +26631,71 @@ function rpAdminOpen() {
   render();
 }
 // تفاصيل ما أرسله صاحب الطلب: الحقول وحالة كل مستند (اسم الملف المرفوع)
+// ----- مراجعة الإدارة للرايد: قوائم من الخادم -----
+const RP_DOC_LABELS = { license: 'رخصة القيادة', registration: 'استمارة المركبة', ownership: 'ملكية المركبة', insurance: 'التأمين' };
+function rpAdminServerQueues(q) {
+  const host = rgEl('div', 'ride-srv');
+  q.append(host);
+  rpAdminLoad(host);
+}
+async function rpAdminLoad(host) {
+  host.replaceChildren(rgNotice(RIDE_TX('ride.loading', 'جارٍ التحميل...')));
+  const data = {};
+  try {
+    for (const kind of ['drivers', 'companies', 'vehicles', 'docs']) {
+      data[kind] = (await rgRpc('ride_admin_list', { p_kind: kind })) || [];
+    }
+  } catch (e) { host.replaceChildren(rgNotice(rgErr(e))); return; }
+  host.replaceChildren();
+  const act = async (fn, args) => {
+    try { await rgRpc(fn, args); rpAdminLoad(host); }
+    catch (e) { host.prepend(rgNotice(rgErr(e))); }
+  };
+  const section = (kind, titleKey, title, rowFn) => {
+    host.append(rgEl('div', 'ride-steps', RIDE_TX(titleKey, title)));
+    const rows = data[kind];
+    if (!rows.length) { host.append(rgNotice(t('ride.noTrips'))); return; }
+    rows.forEach((r) => host.append(rowFn(r)));
+  };
+
+  section('drivers', 'ride.queueDrivers', 'السائقون', (d) => rpDecisionRow(
+    d.name || '—',
+    () => act('ride_admin_set_driver', { p_driver: d.id, p_status: 'approved' }),
+    () => act('ride_admin_set_driver', { p_driver: d.id, p_status: 'suspended' }),
+    rpDetails([[t('ride.phone'), d.phone], [t('ride.city'), d.city || '']]),
+  ));
+
+  section('companies', 'ride.queueCompanies', 'الشركات', (c) => rpDecisionRow(
+    c.name || '—',
+    () => act('ride_admin_set_company', { p_company: c.id, p_status: 'approved' }),
+    () => act('ride_admin_set_company', { p_company: c.id, p_status: 'suspended' }),
+    rpDetails([[t('ride.commercialReg'), c.reg_no], [t('ride.city'), c.city]]),
+  ));
+
+  section('vehicles', 'ride.queueFleet', 'السيارات', (v) => rpDecisionRow(
+    (v.plate || '—') + ' · ' + (v.model || ''),
+    () => act('ride_admin_set_vehicle', { p_vehicle: v.id, p_status: 'approved' }),
+    () => act('ride_admin_set_vehicle', { p_vehicle: v.id, p_status: 'suspended' }),
+    rpDetails([[t('ride.color'), v.color]]),
+  ));
+
+  section('docs', 'ride.queueDocs', 'الوثائق المرفوعة', (x) => {
+    const row = rpDecisionRow(
+      RP_DOC_LABELS[x.kind] || x.kind,
+      () => act('ride_admin_set_doc', { p_doc: x.id, p_status: 'approved' }),
+      () => act('ride_admin_set_doc', { p_doc: x.id, p_status: 'rejected' }),
+    );
+    row.append(rgBtn(RIDE_TX('ride.viewDoc', 'عرض الملف'), 'it', async () => {
+      try {
+        const r = await sbClient.storage.from('ride-docs').createSignedUrl(x.path, 300);
+        if (r.error) throw r.error;
+        window.open(r.data.signedUrl, '_blank', 'noopener');
+      } catch (e) { row.prepend(rgNotice(rgErr(e))); }
+    }));
+    return row;
+  });
+}
+
 function rpDetails(pairs) {
   const box = rgEl('div', 'ride-body');
   pairs.forEach(([label, value]) => {
