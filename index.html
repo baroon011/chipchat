@@ -27474,7 +27474,7 @@ async function grpOpenChat(g) {
     cx.onclick = () => box.remove();
     box.onclick = (e) => { if (e.target === box) box.remove(); };
     card.append(grpEl('div', 'grp-fwd-hd', 'اختر'),
-      opt('camera', 'صورة', () => openCam('photo')),
+      opt('camera', 'صورة', () => openCam('both')),
       opt('camera', 'فيديو', () => openCam('video')),
       opt('video', 'مكالمة فيديو', () => gcStart(g.id, g.name, true)), cx);
     box.append(card);
