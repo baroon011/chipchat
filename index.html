@@ -4113,6 +4113,7 @@ img.grp-av { display: block; }
 .grp-center .grp-title { font-size: 13px; line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grp-center .grp-sub { font-size: 11px; line-height: 1.2; }
 .grp-top { gap: 4px; }
+.grp-push { width: 100%; margin-bottom: 8px; text-align: right; }
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
@@ -27215,10 +27216,49 @@ function grpOpenCreate() {
 }
 
 // مجموعاتي: المجموعات التي أنشأتها أو انضممت إليها، مع عدد غير المقروء
+// ===== تنبيهات خارج التطبيق للمجموعات (Web Push) =====
+const GRP_VAPID_PUB = 'BP3pcLUZWOAMWAfrwasZydTYpo5KZr8nlcrsRhhVenUgviA5AXVYLjfs7Q5sLNDGjML3nAKhr3vbdYmmCnnpx6Y';
+function grpB64ToU8(b64) {
+  const s = (b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(s);
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+async function grpEnablePush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    grpToast('هذا المتصفح لا يدعم التنبيهات'); return false;
+  }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { grpToast('لم تُفعَّل التنبيهات'); return false; }
+    const reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: grpB64ToU8(GRP_VAPID_PUB) });
+    const j = sub.toJSON();
+    const me = await grpMyId();
+    const { error } = await sbClient.from('push_subs').upsert({ user_id: me, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: 'endpoint' });
+    if (error) { grpToast('تعذّر حفظ التنبيه'); return false; }
+    try { localStorage.setItem('cc_push_on', '1'); } catch (e) { /* تجاهل */ }
+    grpToast('تم تفعيل تنبيهات المجموعات');
+    return true;
+  } catch (e) {
+    grpToast('تعذّر تفعيل التنبيهات');
+    return false;
+  }
+}
+
 async function grpOpenMine() {
   const wrap = grpEl('div', 'grp-wrap');
   const list = grpEl('div', 'grp-list');
   wrap.append(list);
+  let pushOn = false;
+  try { pushOn = localStorage.getItem('cc_push_on') === '1' && Notification.permission === 'granted'; } catch (e) { /* تجاهل */ }
+  if (!pushOn && 'Notification' in window) {
+    const pb = grpEl('button', 'grp-btn grp-push', '🔔 تفعيل تنبيهات المجموعات خارج التطبيق');
+    pb.type = 'button';
+    pb.onclick = async () => { if (await grpEnablePush()) pb.remove(); };
+    list.append(pb);
+  }
   appSettings.openSheet('مجموعاتي', wrap);
   const { data, error } = await sbClient.rpc('group_list');
   if (error) { list.append(grpEl('p', 'grp-note', 'تعذّر التحميل: ' + error.message)); return; }
