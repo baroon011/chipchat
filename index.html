@@ -25708,6 +25708,10 @@ async function rgLoadSelf() {
       });
       RG.company.subs = RG.company.subs || {};
     }
+    const pr = await sbClient.from('app_config').select('value').eq('key', 'ride_prices').maybeSingle();
+    if (pr.data && pr.data.value) {
+      RS_PLANS.forEach((p) => { const v = pr.data.value[p.kind]; if (v && Number(v.price) > 0) p.price = Number(v.price); });
+    }
     const subs = await sbClient.from('ride_subscriptions').select('kind,status,ends_at').eq('owner_id', uid).in('status', ['active', 'submitted']);
     (subs.data || []).forEach((s) => {
       const owner = s.kind === 'driver' ? RG.driver : RG.company;
@@ -25719,9 +25723,35 @@ async function rgLoadSelf() {
 }
 
 // ----- مراجعة الإدارة للاشتراكات: من الخادم -----
+function rpPriceEditor(q) {
+  const box = rgEl('div', 'ride-item');
+  box.append(rgEl('b', '', RIDE_TX('ride.priceEdit', 'أسعار الاشتراك بالجنيه (مدة 30 يوماً)')));
+  const inputs = {};
+  RS_PLANS.forEach((p) => {
+    inputs[p.kind] = rgInput(RP_SUB_TITLES[p.kind] || p.kind, { type: 'number', min: 1, value: p.price });
+    box.append(inputs[p.kind]);
+  });
+  const msg = rgEl('div', 'ride-err');
+  box.append(msg);
+  box.append(rgBtn(RIDE_TX('ride.save', 'حفظ'), 'go', async () => {
+    const payload = {};
+    for (const p of RS_PLANS) {
+      const v = Number(inputs[p.kind].value);
+      if (!(v > 0)) { msg.textContent = t('ride.errFields'); return; }
+      payload[p.kind] = { price: v, days: 30 };
+    }
+    try {
+      await rgRpc('ride_admin_set_prices', { p_prices: payload });
+      RS_PLANS.forEach((p) => { p.price = payload[p.kind].price; });
+      msg.textContent = RIDE_TX('ride.saved', 'تم الحفظ');
+    } catch (e) { msg.textContent = rgErr(e); }
+  }));
+  q.append(box);
+}
 const RP_SUB_TITLES = { driver: 'سائق', company: 'شركة', fleet_premium: 'أسطول مميز' };
 function rpAdminSubsServer(q) {
   q.append(rgEl('div', 'ride-steps', RIDE_TX('ride.subsTitle', 'الاشتراكات')));
+  rpPriceEditor(q);
   const host = rgEl('div', 'ride-srv');
   q.append(host);
   rpAdminSubsLoad(host);
