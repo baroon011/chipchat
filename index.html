@@ -26321,7 +26321,7 @@ function rideMountEntries() {
     cap.dataset.i18n = 'ride.requestRide';
     cap.textContent = t('ride.requestRide');
     b.append(top, cap);
-    b.addEventListener('click', () => { if (window.ccRideHub) window.ccRideHub(); });
+    b.addEventListener('click', () => { if (featureGuard('feature_ride')) return; if (window.ccRideHub) window.ccRideHub(); });
     stats.append(b);
   }
   // 2) زر السيارة في القائمة الجانبية للغرف العامة (خارج قائمة الغرف، لا يُمسح عند إعادة رسمها)
@@ -26337,7 +26337,7 @@ function rideMountEntries() {
     label.dataset.i18n = 'ride.requestRide';
     label.textContent = t('ride.requestRide');
     b.append(ico, label);
-    b.addEventListener('click', () => { if (window.ccRideHub) window.ccRideHub(); });
+    b.addEventListener('click', () => { if (featureGuard('feature_ride')) return; if (window.ccRideHub) window.ccRideHub(); });
     roomList.parentElement.insertBefore(b, roomList);
   }
 }
