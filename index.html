@@ -28044,6 +28044,9 @@ async function grpOpenChat(g) {
     grpMarkRead(g.id);
     sbClient.rpc('group_mark_delivered', { p_group: g.id }).then(() => {}, () => {});
     refreshTicks().catch(() => {});
+  }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'group_members', filter: 'group_id=eq.' + g.id }, () => {
+    // قراءة الأعضاء أو استلامهم تغيّر علامات رسائلي فوراً
+    refreshTicks().catch(() => {});
   }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'group_messages' }, (payload) => {
     const id = payload.old && payload.old.id;
     const x = id && msgs.get(id);
@@ -28056,7 +28059,7 @@ async function grpOpenChat(g) {
   const tickT = setInterval(() => {
     if (grpCh !== ch || !ov.isConnected) { clearInterval(tickT); return; }
     if (!ov.hidden) refreshTicks().catch(() => {});
-  }, 10000);
+  }, 20000);
 
   // ---------- الإرسال ----------
   async function doSend(body, f) {
@@ -33015,8 +33018,12 @@ function dmLiveSubscribe(ids) {
       const other = dmOtherOf(r.room);
       if (!other) return;
       const item = await dmItemOf(r, Date.now(), false);
-      // وصلت الرسالة إلى جهاز المستلم: علامة ✓✓ عند المرسل
+      // وصلت الرسالة إلى جهاز المستلم: علامة ✓✓ عند المرسل فوراً
       sbClient.rpc('pm_mark_delivered', { p_room: r.room }).then(() => {}, () => {});
+      // المحادثة مفتوحة الآن ولم أغلقها: تُعلَّم مقروءة فوراً، فيرى المرسل العلامة الزرقاء فوراً
+      if (document.visibilityState === 'visible' && dm.openRoomIds().includes(other)) {
+        sbClient.rpc('pm_mark_read', { p_room: r.room }).then(() => {}, () => {});
+      }
       dm.receive(other, r.nick || '', item, true);
       dmFetchAvatars([other]);
       dmPushInbox(other, r.nick || '', item.text || '📎', Date.now());
@@ -33035,9 +33042,24 @@ async function dmFetchAvatars(ids) {
     if (Object.keys(map).length) dm.setAvatars(map);
   } catch (e) { /* الصورة اختيارية */ }
 }
+// تحديثات فورية لحالة رسائلي (تسليم وقراءة) من الخادم، بدل انتظار الطلب الدوري
+let dmStatusCh = null;
+function dmStatusSubscribe() {
+  if (!pubMyId || dmStatusCh) return;
+  dmStatusCh = sbClient.channel('dm-status-' + pubMyId)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: 'user_id=eq.' + pubMyId }, (p) => {
+      const r = p.new;
+      if (!r || !r.id || !String(r.room || '').startsWith('pm:')) return;
+      const map = {};
+      map[r.id] = { dlv: !!r.delivered_at, rd: !!r.read_at };
+      dm.setStatuses(map);
+    })
+    .subscribe();
+}
 async function dmStart() {
   if (!pubMyId) return;
-  if (!dmStatusT) dmStatusT = setInterval(dmPollStatus, 8000);
+  if (!dmStatusT) dmStatusT = setInterval(dmPollStatus, 20000);
+  dmStatusSubscribe();
   try {
     const { data } = await sbClient.from('messages').select('*').like('room', 'pm:%' + pubMyId + '%').order('created_at', { ascending: true }).limit(500);
     const mine = (data || []).filter((r) => r.room.slice(3).split('|').includes(pubMyId));
