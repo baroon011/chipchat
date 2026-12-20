@@ -3219,6 +3219,15 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 }
 .rpLi.full .rpTx { white-space: normal; overflow: visible; word-break: break-word; line-height: 1.6; }
 .rpTx b { color: var(--c, var(--ink)); }
+/* اسم الصديق: واضح وبخط عريض، ولا يفتح نسخ/تحديد النص عند الضغط المطوّل */
+.rpTx b, .ppHd > span:last-child {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent; cursor: pointer;
+}
+.rpTx b { font: 800 15px var(--font); }
+.ppHd { font-size: 14px; }
+.ppHd > span:last-child { color: var(--ink); font-weight: 800; font-size: 15px; }
+#personName { font: 800 19px var(--font); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .rpTime { color: var(--muted); font-size: 10px; margin-inline: 2px; }
 .rpR { height: 22px; padding: 0 9px; font-size: 10px; }
 
@@ -10414,6 +10423,9 @@ function feedNameHold(el, nick) {
   el.addEventListener('pointerup', cancel);
   el.addEventListener('pointerleave', cancel);
   el.addEventListener('pointercancel', cancel);
+  // يمنع قائمة النسخ والتحديد الأصلية في أندرويد، فلا تلغي الضغطة المطوّلة
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.addEventListener('selectstart', (e) => e.preventDefault());
   el.addEventListener('click', (e) => {
     e.stopPropagation();
     if (fired) {
