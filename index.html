@@ -25907,7 +25907,7 @@ function rsHub() {
     companyBody.push(rgBtn(t('ride.subscribe'), 'go', () => { ov.remove(); rsPayOpen(cmp, RS_PLANS[1]); }));
   } else if (cmp.status === 'approved') {
     companyBody.push(rgNotice(t('ride.subActiveUntil') + ' ' + new Date(cmp.subs.company.until).toLocaleDateString()));
-    companyBody.push(rgBtn(t('ride.roleCompany'), 'it', () => { ov.remove(); rpCompanyOpen(); }));
+    companyBody.push(rgBtn(t('ride.fleetTitle'), 'go', () => { ov.remove(); rgFleetOpen(); }));
   } else companyBody.push(rgNotice(t('ride.reviewRejected')));
   box.append(rsCard(t('ride.planCompany'), t('ride.featCompany'), rsPlanPrice(RS_PLANS[1]), companyBody));
   // أسطول مميز
@@ -25917,7 +25917,7 @@ function rsHub() {
     fleetBody.push(rgBtn(t('ride.subscribe'), 'go', () => { ov.remove(); rsPayOpen(cmp, RS_PLANS[2]); }));
   } else {
     fleetBody.push(rgNotice(t('ride.subActiveUntil') + ' ' + new Date(cmp.subs.fleet_premium.until).toLocaleDateString()));
-    fleetBody.push(rgBtn(t('ride.dashboardBtn'), 'it', () => { ov.remove(); rpFleetDashboard(); }));
+    fleetBody.push(rgBtn(t('ride.fleetTitle'), 'go', () => { ov.remove(); rgFleetOpen(); }));
   }
   box.append(rsCard(t('ride.planFleet'), t('ride.featFleet'), rsPlanPrice(RS_PLANS[2]), fleetBody));
   if (isAdmin) {
