@@ -29557,7 +29557,64 @@ function openFriendsSheet() {
   const wrap = document.createElement('div');
   const people = dm.getFriends();
   friendRequestsBox(wrap);
-  if (!people.length) wrap.append(pickNote(t('pick.noFriends')));
+  // المحادثات أولاً: الأحدث أولاً، ثم خط فاصل، ثم زر "أصدقائي" يفتح القائمة مع البحث
+  const convos = Object.values(dmThreads || {}).sort((a, b) => b.at - a.at);
+  convos.forEach((c) => {
+    const cb = document.createElement('button');
+    cb.type = 'button';
+    cb.className = 'row fr-row';
+    const cav = document.createElement('span');
+    cav.className = 'dm-avatar fr-av';
+    cav.textContent = (c.name || '?').charAt(0);
+    const cbody = document.createElement('span');
+    cbody.className = 'fr-body';
+    const cnm = document.createElement('span');
+    cnm.className = 'fr-nm';
+    cnm.textContent = c.name || '';
+    const cst = document.createElement('span');
+    cst.className = 'fr-st';
+    cst.textContent = c.preview || '';
+    cbody.append(cnm, cst);
+    cb.append(cav, cbody);
+    cb.addEventListener('click', () => {
+      appSettings.closeSheet();
+      setTimeout(() => dm.openChat({ id: c.id, name: c.name }), 320);
+    });
+    wrap.append(cb);
+  });
+  if (convos.length) {
+    const sep = document.createElement('div');
+    sep.className = 'dm-sep';
+    wrap.append(sep);
+  }
+  const friendsBtn = document.createElement('button');
+  friendsBtn.type = 'button';
+  friendsBtn.className = 'dm-friends-btn';
+  friendsBtn.textContent = 'أصدقائي (' + people.length + ')';
+  const friendsBox = document.createElement('div');
+  friendsBox.hidden = true;
+  const fSearch = document.createElement('input');
+  fSearch.type = 'search';
+  fSearch.className = 'dm-friends-search';
+  fSearch.placeholder = 'ابحث بالاسم أو الكود';
+  friendsBox.append(fSearch);
+  if (!people.length) friendsBox.append(pickNote(t('pick.noFriends')));
+  friendsBtn.addEventListener('click', () => {
+    friendsBox.hidden = !friendsBox.hidden;
+    friendsBtn.classList.toggle('open', !friendsBox.hidden);
+  });
+  let fCode = 0;
+  fSearch.addEventListener('input', async () => {
+    const q = fSearch.value.trim().toLowerCase();
+    const my = ++fCode;
+    let hit = null;
+    if (/^[A-Za-z0-9]{8}$/.test(q)) hit = await window.dmFindByCode(q);
+    if (my !== fCode) return;
+    friendsBox.querySelectorAll('.fr-row').forEach((r) => {
+      r.hidden = !(!q || (/^[A-Za-z0-9]{8}$/.test(q) ? r.dataset.id === hit : (r.dataset.name || '').includes(q)));
+    });
+  });
+  wrap.append(friendsBtn, friendsBox);
   const missing = [];
   for (const f of people) {
     const b = document.createElement('button');
@@ -29590,7 +29647,9 @@ function openFriendsSheet() {
       appSettings.closeSheet();
       setTimeout(() => dm.openChat(f), 320);
     });
-    wrap.append(b);
+    b.dataset.id = f.id;
+    b.dataset.name = (f.name || '').toLowerCase();
+    friendsBox.append(b);
     // الحالة والنقطة تتحدثان مباشرة مع قناة الحضور، وتُزال مع إغلاق النافذة
     presWatch.set(st, { id: f.id, av });
     paintWatch(st, f.id, av);
