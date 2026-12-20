@@ -18786,7 +18786,26 @@ function caAddPerson() {
 }
 
 // بدء مكالمة في غرفة (عامة أو خاصة): الغرفة هي المفتاح الذي يعرفه الطرف الآخر
+// مفاتيح الإيقاف من قاعدة البيانات: إن كان المفتاح { on: false } تُعرض رسالة "قريباً"
+function featureOn(key) {
+  try {
+    let c = (window.appCfgMap || {})[key];
+    if (typeof c === 'string') c = JSON.parse(c);
+    return !(c && c.on === false);
+  } catch (e) { return true; }
+}
+function featureGuard(key) {
+  if (featureOn(key)) return false;
+  const d = document.createElement('div');
+  d.className = 'pp-toast';
+  d.textContent = 'قريباً';
+  document.body.append(d);
+  setTimeout(() => d.remove(), 2500);
+  return true;
+}
+
 async function caStart(room, title, video, to = '*') {
+  if (featureGuard('feature_calls')) return;
   if (caCall || caInc) return;
   try {
     const st = await caMedia(video);
@@ -18800,6 +18819,7 @@ async function caStart(room, title, video, to = '*') {
 
 // بدء اجتماع قناة: الغرفة im:<معرّف القناة>.<وقت البدء>، ويبدأ المتصل وحده ثم يدعو الأعضاء من زر الإضافة
 async function callMeetStart(chanId, title, video) {
+  if (featureGuard('feature_calls')) return;
   if (caCall || caInc) return false;
   try {
     const st = await caMedia(video);
@@ -18814,6 +18834,7 @@ async function callMeetStart(chanId, title, video) {
 
 // بدء بث مباشر: الغرفة باسم صاحب البث، ويُعلن للجميع دون رنين
 async function caGoLive() {
+  if (featureGuard('feature_live')) return;
   if (caCall || caInc) return;
   const who = document.querySelector('.me-name')?.textContent || '';
   const room = 'live:' + CA_ID;
@@ -19062,6 +19083,7 @@ function setChanBroadcastListener(fn) {
 
 // بدء البث للقناة: memberIds قائمة معرّفات الأعضاء (بدون المالك)
 async function caChanGoLive(chanId, title, memberIds) {
+  if (featureGuard('feature_live')) return;
   if (caCall || caInc) return false;
   const room = 'cb:' + chanId;
   try {
@@ -19082,6 +19104,7 @@ async function caChanGoLive(chanId, title, memberIds) {
 
 // دعوة عضو للكلام بالمايك (فيديو أو صوت). الفيديو محدود بـ CB_VMAX
 function caChanInvite(uid, video) {
+  if (featureGuard('feature_calls')) return;
   if (!caBc || !caCall) return false;
   if (video && caChanSeats().vid >= CB_VMAX) return false;
   if (caSpeakSeats() >= CB_SMAX - 1) return false;
@@ -19327,6 +19350,7 @@ function caFloorOpen() {
 
 // مشاهدة بث قناة من الرابط مباشرة: بلا مايك ولا كاميرة، ونرسل hello لصاحب البث ليبدأ الاتصال
 function caJoinLiveAsViewer(chanId, ownerId, title) {
+  if (featureGuard('feature_live')) return;
   if (caCall || caInc || !chanId || !ownerId) return false;
   const room = 'cb:' + chanId;
   caFrom = ownerId;
@@ -19487,6 +19511,7 @@ async function callScreenShare() {
 
 // بث شاشة المشرف للقناة: تُعرض الشاشة لكل الأعضاء مع صوت المشرف (الشرح)، والمشاهدون يستقبلون دون إرسال فيديو منهم
 async function caChanScreenLive(chanId, title, memberIds) {
+  if (featureGuard('feature_live')) return;
   if (caCall || caInc) return false;
   const md = navigator.mediaDevices;
   if (!md || !md.getDisplayMedia) { window.alert(t('call.noShare')); return false; }
@@ -31153,6 +31178,7 @@ async function loadAppConfig() {
     const { data } = await sbClient.from('app_config').select('key,value');
     const map = {};
     (data || []).forEach((r) => { map[r.key] = r.value; });
+    window.appCfgMap = map;
     if (typeof map.default_theme === 'string' && map.default_theme) {
       try { localStorage.setItem('cc_default_theme', map.default_theme); } catch (e) { /* اختياري */ }
       let chosen = null;
