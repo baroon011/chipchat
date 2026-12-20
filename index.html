@@ -25397,7 +25397,7 @@ function rgFile(box, key, label) {
     const f = inp.files && inp.files[0];
     if (!f) return;
     if (f.size > 8 * 1024 * 1024) { state.textContent = t('ride.fileTooBig'); return; }
-    RG.driver.docs[key] = f.name;
+    RG.driver.docs[key] = f.name; RG.files = RG.files || {}; RG.files[key] = f;
     state.textContent = '✔ ' + f.name;
   });
   row.append(pick, state, rgEl('small', 'ride-req', t('ride.docRequired')));
@@ -25408,6 +25408,7 @@ function rgFile(box, key, label) {
 function rgHub() {
   const { ov, box } = rgOv(t('ride.hubTitle'));
   box.append(rgBtn(t('ride.requestRide'), 'go', () => { ov.remove(); rtRequestOpen(); }));
+  box.append(rgBtn(RIDE_TX('ride.invTitle', 'دعوات الانضمام لشركة'), 'it', () => { ov.remove(); rgInvitesOpen(); }));
   box.append(rgBtn(t('ride.subsTitle'), 'it', () => { ov.remove(); rsHub(); }));
 }
 
@@ -25468,8 +25469,10 @@ function rgDriverStep(body) {
       rgDriverStep(body);
     }));
   } else {
-    nav.append(rgBtn(t('ride.submit'), 'go', () => {
+    nav.append(rgBtn(t('ride.submit'), 'go', async () => {
       if (!RG_DOCS.every((k) => d.docs[k])) { err.textContent = t('ride.errDocs'); return; }
+      err.textContent = RIDE_TX('ride.sending', 'جارٍ الإرسال...');
+      try { await rgSubmitDriver(d); } catch (e) { err.textContent = rgErr(e); return; }
       d.status = 'pending';
       err.textContent = t('ride.sent');
       body.append(rgNotice(t('ride.thanksReg')));
@@ -25492,18 +25495,69 @@ function rgDriverStep(body) {
   }
 }
 
+// ----- الرايد: الشركة والأسطول والدعوات (مرتبط بالخادم) -----
+const RIDE_TX = (k, fb) => { const s = t(k); return !s || s === k ? fb : s; };
+const RG_ERR = {
+  locked: 'البيانات مقفلة بعد الإرسال',
+  docs_missing: 'ارفع الوثائق الأربع أولاً',
+  driver_not_found: 'لم نجد سائقاً معتمداً بهذا الرقم',
+  company_not_approved: 'الشركة لم تُعتمد بعد',
+  forbidden: 'هذه العملية غير مسموحة',
+  not_authenticated: 'سجّل الدخول أولاً',
+  file_missing: 'أعد اختيار الوثائق',
+};
+function rgErr(e) {
+  const m = String((e && e.message) || e || '');
+  const k = Object.keys(RG_ERR).find((x) => m.indexOf(x) !== -1);
+  return k ? RG_ERR[k] : RIDE_TX('ride.errSave', 'تعذر الحفظ، حاول مرة أخرى');
+}
+async function rgRpc(name, args) {
+  const r = await sbClient.rpc(name, args);
+  if (r.error) throw r.error;
+  return r.data;
+}
+async function rgUid() {
+  const r = await sbClient.auth.getUser();
+  return r.data && r.data.user ? r.data.user.id : null;
+}
+
+// إرسال طلب السائق: حفظ الملف، المركبة، الوثائق، الربط، ثم الإرسال للمراجعة
+async function rgSubmitDriver(d) {
+  const uid = await rgUid();
+  if (!uid) throw new Error('not_authenticated');
+  await rgRpc('ride_driver_save', { p_name: d.name, p_phone: d.phone, p_company: null });
+  if (!d.vehicleId) {
+    d.vehicleId = await rgRpc('ride_vehicle_add', {
+      p_plate: d.plate.toUpperCase(),
+      p_model: (d.make + ' ' + d.model).trim(),
+      p_color: d.color,
+      p_car_type: d.type || 'economy',
+      p_company: null,
+    });
+  }
+  d.uploaded = d.uploaded || {};
+  for (const k of RG_DOCS) {
+    if (d.uploaded[k]) continue;
+    const f = RG.files && RG.files[k];
+    if (!f) throw new Error('file_missing');
+    const ext = (f.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    const path = uid + '/driver/' + k + '-' + Date.now() + '.' + ext;
+    const up = await sbClient.storage.from('ride-docs').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
+    if (up.error) throw up.error;
+    await rgRpc('ride_doc_add', { p_kind: k, p_vehicle: k === 'license' ? null : d.vehicleId, p_path: path });
+    d.uploaded[k] = true;
+  }
+  await rgRpc('ride_driver_link_vehicle', { p_vehicle: d.vehicleId });
+  await rgRpc('ride_driver_submit');
+}
+
 // ----- تسجيل الشركة -----
 function rgCompanyOpen() {
   const { ov, box } = rgOv(t('ride.companyTitle'));
-  box.append(rgNotice(t('ride.localNote')));
   const c = RG.company || {};
   const f = {
     trade: rgInput(t('ride.tradeName'), { maxLength: 120, value: c.trade || '' }),
     reg: rgInput(t('ride.commercialReg'), { maxLength: 60, value: c.reg || '' }),
-    admin: rgInput(t('ride.adminName'), { maxLength: 80, value: c.admin || '' }),
-    address: rgInput(t('ride.address'), { maxLength: 200, value: c.address || '' }),
-    email: rgInput(t('ride.email'), { type: 'email', maxLength: 120, value: c.email || '' }),
-    phone: rgInput(t('ride.phone'), { maxLength: 20, inputMode: 'tel', value: c.phone || '' }),
     country: rgSelect(rgCountryOptions()),
     city: rgInput(t('ride.city'), { maxLength: 40, value: c.city || '' }),
   };
@@ -25511,25 +25565,22 @@ function rgCompanyOpen() {
   const err = rgEl('div', 'ride-err');
   Object.values(f).forEach((n) => box.append(n));
   box.append(err);
-  box.append(rgBtn(t('ride.submit'), 'go', () => {
+  box.append(rgBtn(t('ride.submit'), 'go', async () => {
     const v = (k) => f[k].value.trim();
-    if (v('trade').length < 2 || v('reg').length < 3 || v('admin').length < 3 || v('address').length < 5
-      || !/^\S+@\S+\.\S+$/.test(v('email')) || v('phone').replace(/\D/g, '').length < 8 || v('city').length < 2) {
-      err.textContent = t('ride.errFields');
-      return;
-    }
-    RG.company = { trade: v('trade'), reg: v('reg'), admin: v('admin'), address: v('address'), email: v('email'), phone: v('phone'), country: f.country.value, city: v('city'), status: 'pending' };
-    err.textContent = t('ride.sent');
-    box.append(rgNotice(t('ride.notConnected')));
+    if (RG.company && RG.company.serverId) { err.textContent = RIDE_TX('ride.alreadySent', 'تم إرسال طلب الشركة بالفعل'); return; }
+    if (v('trade').length < 2 || v('reg').length < 3 || v('city').length < 2) { err.textContent = t('ride.errFields'); return; }
+    try {
+      const id = await rgRpc('ride_company_save', { p_name: v('trade'), p_reg: v('reg'), p_country: f.country.value, p_city: v('city') });
+      RG.company = { trade: v('trade'), reg: v('reg'), country: f.country.value, city: v('city'), status: 'pending', serverId: id };
+      err.textContent = t('ride.sent');
+    } catch (e) { err.textContent = rgErr(e); }
   }));
   box.append(rgBtn(t('ride.fleetTitle'), 'it', () => { ov.remove(); rgFleetOpen(); }));
 }
 
-// ----- لوحة الأسطول: سائقون وسيارات وربط وإيقاف فردي -----
+// ----- لوحة الأسطول: من الخادم -----
 function rgFleetOpen() {
   const { box } = rgOv(t('ride.fleetTitle'));
-  if (!RG.company) { box.append(rgNotice(t('ride.fleetNoCompany'))); return; }
-  box.append(rgNotice(t('ride.localNote')));
   const list = rgEl('div', 'ride-body');
   box.append(list);
   rgFleetRender(list);
@@ -25537,58 +25588,99 @@ function rgFleetOpen() {
 function rgReviewText(r) {
   return r === 'approved' ? t('ride.reviewApproved') : r === 'rejected' ? t('ride.reviewRejected') : t('ride.reviewPending');
 }
-function rgFleetRender(list) {
+async function rgFleetRender(list) {
+  list.replaceChildren(rgNotice(RIDE_TX('ride.loading', 'جارٍ التحميل...')));
+  let F;
+  try { F = (await rgRpc('ride_company_fleet')) || {}; } catch (e) { list.replaceChildren(rgNotice(rgErr(e))); return; }
   list.replaceChildren();
-  const addName = rgInput(t('ride.driverName'), { maxLength: 80 });
-  const addPhone = rgInput(t('ride.phone'), { maxLength: 20, inputMode: 'tel' });
-  list.append(rgEl('h4', '', t('ride.driverLabel')));
-  list.append(rgRow(addName, addPhone, rgBtn(t('ride.addSave'), 'it', () => {
-    if (addName.value.trim().length < 3 || addPhone.value.replace(/\D/g, '').length < 8) return;
-    RG.drivers.push({ id: 'd' + Date.now() + Math.random().toString(36).slice(2, 6), name: addName.value.trim(), phone: addPhone.value.trim(), suspended: false, review: 'pending', docs: {} });
-    rgFleetRender(list);
-  })));
-  if (!RG.drivers.length) list.append(rgNotice(t('ride.noDrivers')));
-  RG.drivers.forEach((d) => {
-    const row = rgEl('div', 'ride-item');
-    row.append(rgEl('b', '', d.name), rgEl('small', '', d.phone + ' · ' + (d.suspended ? t('ride.suspendedBadge') : t('ride.activeBadge'))));
-    row.append(rgRow(
-      rgBtn(d.suspended ? t('ride.resume') : t('ride.suspend'), 'it', () => { d.suspended = !d.suspended; rgFleetRender(list); }),
-      rgBtn(t('ride.remove'), 'it', () => {
-        RG.drivers = RG.drivers.filter((x) => x.id !== d.id);
-        RG.links = RG.links.filter((l) => l.driverId !== d.id);
-        rgFleetRender(list);
-      }),
-    ));
-    list.append(row);
-  });
+  if (!F.company) { list.append(rgNotice(t('ride.fleetNoCompany'))); return; }
+  const co = F.company;
+  const drivers = F.drivers || [];
+  const vehicles = F.vehicles || [];
+  const links = F.links || [];
+  const coStatus = co.status === 'approved' ? RIDE_TX('ride.reviewApproved', 'معتمدة')
+    : co.status === 'suspended' ? RIDE_TX('ride.suspendedBadge', 'موقوفة') : RIDE_TX('ride.reviewPending', 'قيد المراجعة');
+  list.append(rgEl('div', 'ride-item', co.name + ' · ' + coStatus));
+  const msg = rgEl('div', 'ride-err');
+  list.append(msg);
 
+  // دعوة سائق مسجّل برقم هاتفه
+  list.append(rgEl('h4', '', t('ride.driverLabel')));
+  const phone = rgInput(t('ride.phone'), { maxLength: 20, inputMode: 'tel' });
+  list.append(rgRow(phone, rgBtn(RIDE_TX('ride.inviteBtn', 'إرسال دعوة'), 'it', async () => {
+    try {
+      await rgRpc('ride_company_invite', { p_phone: phone.value.trim() });
+      msg.textContent = RIDE_TX('ride.inviteSent', 'أُرسلت الدعوة، تنتظر قبول السائق');
+    } catch (e) { msg.textContent = rgErr(e); }
+  })));
+  drivers.forEach((d) => list.append(rgEl('div', 'ride-item', d.name + ' · ' + d.phone)));
+  if (!drivers.length) list.append(rgNotice(t('ride.noDrivers')));
+
+  // إضافة سيارة للشركة
   list.append(rgEl('h4', '', t('ride.vehicleLabel')));
   const plate = rgInput(t('ride.plate'), { maxLength: 15 });
   const make = rgInput(t('ride.make'), { maxLength: 40 });
   const model = rgInput(t('ride.model'), { maxLength: 40 });
-  list.append(rgRow(plate, make, model, rgBtn(t('ride.addSave'), 'it', () => {
+  list.append(rgRow(plate, make, model, rgBtn(t('ride.addSave'), 'it', async () => {
     if (plate.value.trim().length < 2 || make.value.trim().length < 2) return;
-    if (RG.vehicles.length >= RG_FLEET_LIMIT) { list.prepend(rgNotice(t('ride.fleetFull'))); return; }
-    RG.vehicles.push({ id: 'v' + Date.now() + Math.random().toString(36).slice(2, 6), plate: plate.value.trim().toUpperCase(), make: make.value.trim(), model: model.value.trim(), review: 'pending', docs: {} });
-    rgFleetRender(list);
-  })));
-  if (!RG.vehicles.length) list.append(rgNotice(t('ride.noVehicles')));
-  list.append(rgNotice(t('ride.fleetLimit') + ' · ' + RG.vehicles.length + '/' + RG_FLEET_LIMIT));
-  RG.vehicles.forEach((v) => list.append(rgEl('div', 'ride-item', v.plate + ' · ' + v.make + ' ' + v.model + ' · ' + rgReviewText(v.review))));
-
-  if (RG.drivers.length && RG.vehicles.length) {
-    const dSel = rgSelect(RG.drivers.map((d) => [d.id, d.name]));
-    const vSel = rgSelect(RG.vehicles.map((v) => [v.id, v.plate]));
-    list.append(rgRow(dSel, vSel, rgBtn(t('ride.assign'), 'go', () => {
-      RG.links = RG.links.filter((l) => l.driverId !== dSel.value && l.vehicleId !== vSel.value);
-      RG.links.push({ driverId: dSel.value, vehicleId: vSel.value });
+    if (vehicles.length >= RG_FLEET_LIMIT) { msg.textContent = t('ride.fleetFull'); return; }
+    try {
+      await rgRpc('ride_vehicle_add', {
+        p_plate: plate.value.trim().toUpperCase(),
+        p_model: (make.value.trim() + ' ' + model.value.trim()).trim(),
+        p_color: '', p_car_type: 'economy', p_company: co.id,
+      });
       rgFleetRender(list);
+    } catch (e) { msg.textContent = rgErr(e); }
+  })));
+  if (!vehicles.length) list.append(rgNotice(t('ride.noVehicles')));
+  list.append(rgNotice(t('ride.fleetLimit') + ' · ' + vehicles.length + '/' + RG_FLEET_LIMIT));
+  vehicles.forEach((v) => list.append(rgEl('div', 'ride-item', v.plate + ' · ' + v.model + ' · ' + rgReviewText(v.status === 'approved' ? 'approved' : 'pending'))));
+
+  // تعيين سائق مرتبط بالشركة إلى سيارة من أسطولها
+  if (drivers.length && vehicles.length) {
+    const dSel = rgSelect(drivers.map((d) => [d.id, d.name]));
+    const vSel = rgSelect(vehicles.map((v) => [v.id, v.plate]));
+    list.append(rgRow(dSel, vSel, rgBtn(t('ride.assign'), 'go', async () => {
+      try {
+        await rgRpc('ride_company_assign', { p_driver: dSel.value, p_vehicle: vSel.value });
+        rgFleetRender(list);
+      } catch (e) { msg.textContent = rgErr(e); }
     })));
   }
-  RG.links.forEach((l) => {
-    const d = RG.drivers.find((x) => x.id === l.driverId);
-    const v = RG.vehicles.find((x) => x.id === l.vehicleId);
-    if (d && v) list.append(rgEl('div', 'ride-item', d.name + ' ↔ ' + v.plate + ' · ' + rgReviewText(v.review) + (d.suspended ? ' · ' + t('ride.suspendedBadge') : '')));
+  links.forEach((l) => {
+    const d = drivers.find((x) => x.id === l.driver_id);
+    const v = vehicles.find((x) => x.id === l.vehicle_id);
+    if (d && v) list.append(rgEl('div', 'ride-item', d.name + ' ↔ ' + v.plate));
+  });
+}
+
+// ----- دعوات الانضمام للسائق -----
+function rgInvitesOpen() {
+  const { box } = rgOv(RIDE_TX('ride.invTitle', 'دعوات الانضمام لشركة'));
+  const list = rgEl('div', 'ride-body');
+  box.append(list);
+  rgInvitesRender(list);
+}
+async function rgInvitesRender(list) {
+  list.replaceChildren(rgNotice(RIDE_TX('ride.loading', 'جارٍ التحميل...')));
+  let rows;
+  try { rows = (await rgRpc('ride_driver_invites')) || []; } catch (e) { list.replaceChildren(rgNotice(rgErr(e))); return; }
+  list.replaceChildren();
+  if (!rows.length) { list.append(rgNotice(RIDE_TX('ride.noInvites', 'لا توجد دعوات'))); return; }
+  rows.forEach((inv) => {
+    const row = rgEl('div', 'ride-item', inv.company || '—');
+    const act = async (accept) => {
+      try {
+        await rgRpc('ride_driver_respond', { p_invite: inv.id, p_accept: accept });
+        rgInvitesRender(list);
+      } catch (e) { list.prepend(rgNotice(rgErr(e))); }
+    };
+    row.append(rgRow(
+      rgBtn(RIDE_TX('ride.accept', 'قبول'), 'go', () => act(true)),
+      rgBtn(RIDE_TX('ride.decline', 'رفض'), 'it', () => act(false)),
+    ));
+    list.append(row);
   });
 }
 
