@@ -9663,8 +9663,12 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
     // المحادثة الخاصة للأصدقاء فقط
     setRow('dm', !isSelf && !ctx.fromDm && st.friend === true);
     setRow('profile', true);
-    setRow('friend', !isSelf && !st.friend && !st.req_out && !st.req_in, t('dm.addFriend'));
-    setRow('unfriend', !isSelf && Boolean(st.friend || st.req_out), st.friend ? t('pm.unfriend') : t('pm.cancelReq'));
+    // قيم الحالة تُقرأ كمنطق صريح (true فقط) حتى لا تُخفي قيمة غير منطقية زر طلب الصداقة
+    const isFr = st.friend === true;
+    const reqOut = st.req_out === true;
+    const reqIn = st.req_in === true;
+    setRow('friend', !isSelf && !isFr && !reqOut && !reqIn, t('dm.addFriend'));
+    setRow('unfriend', !isSelf && (isFr || reqOut), isFr ? t('pm.unfriend') : t('pm.cancelReq'));
     setRow('follow', !isSelf, st.following ? t('pm.unfollow') : t('pm.follow'));
     setRow('mute', !isSelf, st.muted ? t('pm.unmute') : t('pm.mute'));
     setRow('block', !isSelf, st.blocked ? t('pm.unblock') : t('dm.block'));
@@ -9899,17 +9903,9 @@ function feedCommentRow(c, pid) {
   const tx = feedMk('span', 'rpTx');
   tx.dataset.act = 'expand';
   tx.dataset.id = c.id;
-  // الضغط المطوّل على اسم المعلّق يفتح قائمة الشخص، ولا يصل إلى حذف التعليق
+  // الضغط على اسم المعلّق يفتح صفحته، والضغط المطوّل يفتح قائمة الشخص، ولا يصل إلى حذف التعليق
   const who = feedMk('b', '', feedName(c.nick));
-  who.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    clearTimeout(who._pt);
-    who._pt = setTimeout(() => { who._pt = null; if (window.ccPersonMenu) window.ccPersonMenu({ name: c.nick }, {}); }, 500);
-  });
-  const cancelWho = () => clearTimeout(who._pt);
-  who.addEventListener('pointerup', cancelWho);
-  who.addEventListener('pointerleave', cancelWho);
-  who.addEventListener('pointercancel', cancelWho);
+  feedNameHold(who, c.nick);
   tx.append(who, ' ', feedMk('small', 'rpTime', timeAgo(c.at)));
   if (c.to) tx.append(` ↩ ${feedName(c.to)}`);
   tx.append(`: ${feedText(c)}`);
@@ -9968,7 +9964,10 @@ function feedPostEl(p) {
     im.src = feedMe.avatar;
     av.append(im);
   }
-  hd.append(av, feedMk('span', '', `${feedName(p.nick)} • ${timeAgo(p.at)}`));
+  // الضغط المطوّل على اسم صاحب المنشور يفتح قائمة الشخص نفسها، ولا يفتح قائمة المنشور
+  const nameEl = feedMk('span', '', `${feedName(p.nick)} • ${timeAgo(p.at)}`);
+  feedNameHold(nameEl, p.nick);
+  hd.append(av, nameEl);
   card.append(hd);
 
   // النص والوسائط داخل صندوق واحد عليه خيط النيون، فيبدوان منشوراً واحداً
@@ -10391,6 +10390,38 @@ function feedOnTap(p, target) {
       feedLightbox(target.src);
     }, 320);
   }
+}
+
+// اسم شخص داخل منشور أو تعليق: ضغطة = صفحته الشخصية، ضغطة مطوّلة = قائمة الشخص الموحدة
+// stopPropagation يمنع الضغطة المطوّلة من فتح قائمة المنشور أو حذف التعليق
+function feedNameHold(el, nick) {
+  let timer = null;
+  let fired = false;
+  const cancel = () => {
+    clearTimeout(timer);
+    timer = null;
+  };
+  el.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    fired = false;
+    cancel();
+    timer = setTimeout(() => {
+      timer = null;
+      fired = true;
+      if (window.ccPersonMenu) window.ccPersonMenu({ name: nick }, {});
+    }, 500);
+  });
+  el.addEventListener('pointerup', cancel);
+  el.addEventListener('pointerleave', cancel);
+  el.addEventListener('pointercancel', cancel);
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (fired) {
+      fired = false;
+      return;
+    }
+    if (typeof dm !== 'undefined' && dm.openPerson) dm.openPerson({ name: nick });
+  });
 }
 
 function feedLongPress(el, onLong) {
