@@ -3352,6 +3352,14 @@ html[dir="ltr"] .chat-list { border-left: 1px solid var(--line); }
 .rp-send:disabled { opacity: .6; }
 .ppShareNote { margin: 6px 0; padding: 8px 10px; border-inline-start: 3px solid var(--purple); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* علامات الإرسال والتسليم والقراءة: ✓ ثم ✓✓ ثم ✓✓ بلون الثيم */
+.chat-msg.mine .msg-time, .grp-msg.mine .grp-time { display: inline-block; }
+.msg-tick, .grp-tick {
+  display: inline; margin-inline-start: 4px; font-size: 11px; line-height: 1;
+  letter-spacing: -2px; color: currentColor; opacity: .6; vertical-align: baseline;
+}
+.msg-tick.read, .grp-tick.read { color: var(--purple); opacity: 1; }
+
 /* الإعدادات واكتشف: قوائم الإعدادات، حالة الاتصال، زر كن نجماً */
 /* الملف الشخصي فوق الإعدادات عشان زر صاحب الصفحة يفتحه وزر الرجوع يرجع للإعدادات */
 #profile { z-index: 30; }
@@ -9108,6 +9116,14 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
     stamp.className = 'msg-time';
     stamp.textContent = clockOf(m.at);
     wrap.append(stamp);
+    // علامات الرسالة المرسلة: ✓ أُرسلت، ✓✓ سُلّمت، ✓✓ بلون الثيم قُرئت
+    if (m.mine && m.type !== 'gift') {
+      const tk = document.createElement('small');
+      const st = m.rd ? 'read' : (m.dlv ? 'dlv' : 'sent');
+      tk.className = 'msg-tick ' + st;
+      tk.textContent = st === 'sent' ? '✓' : '✓✓';
+      wrap.append(tk);
+    }
     if (m.comments && m.comments.length) {
       const cm = document.createElement('div');
       cm.className = 'dm-comments';
@@ -9469,7 +9485,8 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
         const msg = { at: Date.now(), type: 'text', text, mine: true };
         if (w.replyTo) { msg.replyTo = w.replyTo; w.replyTo = null; }
         w.messages.push(msg);
-        onSendText(w.id, text);
+        // معرّف الرسالة في الخادم، لتتبّع علامات التسليم والقراءة
+        Promise.resolve(onSendText(w.id, text)).then((id) => { if (id) msg.sid = id; }, () => {});
       }
       render();
     });
@@ -9742,6 +9759,25 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
       inbox = next;
       renderInbox();
     },
+    // المحادثة المفتوحة حالياً (ملء الشاشة) لتعليم رسائلها كمقروءة
+    openRoomIds() {
+      const w = windows.find((x) => x.state === 'full');
+      return w ? [w.id] : [];
+    },
+    // حالات الرسائل المرسلة من الخادم: { معرّف: { dlv, rd } }
+    setStatuses(map) {
+      let changed = false;
+      windows.forEach((w) => w.messages.forEach((m) => {
+        const s = m.sid && map[m.sid];
+        if (!s) return;
+        if (m.dlv !== !!s.dlv || m.rd !== !!s.rd) {
+          m.dlv = !!s.dlv;
+          m.rd = !!s.rd;
+          changed = true;
+        }
+      }));
+      if (changed) render();
+    },
     setFriendRequest(fn) {
       onFriendReq = fn;
     },
@@ -9771,7 +9807,7 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
         w.state = 'min';
       }
       if (name && !w.name) w.name = name;
-      w.messages.push({ at: msg.at || Date.now(), type: msg.type || 'text', text: msg.text || '', mine: !!msg.mine, url: msg.url || '', name: msg.name || '', path: msg.path || '' });
+      w.messages.push({ at: msg.at || Date.now(), type: msg.type || 'text', text: msg.text || '', mine: !!msg.mine, url: msg.url || '', name: msg.name || '', path: msg.path || '', sid: msg.sid || null, dlv: !!msg.dlv, rd: !!msg.rd });
       if (live && w.state !== 'full') w.unread = (w.unread || 0) + 1;
       render();
     },
@@ -27131,7 +27167,10 @@ window.grpRefreshInbox = grpRefreshInbox;
 let GRP_INBOX_CH = null;
 function grpStartInboxRt() {
   if (GRP_INBOX_CH || typeof sbClient === 'undefined' || !sbClient) return;
-  GRP_INBOX_CH = sbClient.channel('grp-inbox-' + Date.now()).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, () => {
+  GRP_INBOX_CH = sbClient.channel('grp-inbox-' + Date.now()).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, (payload) => {
+    // وصلت الرسالة إلى التطبيق: علامة ✓✓ عند المرسل حتى لو لم تُفتح المجموعة
+    const gid = payload.new && payload.new.group_id;
+    if (gid) sbClient.rpc('group_mark_delivered', { p_group: gid }).then(() => {}, () => {});
     grpRefreshBadges();
     grpRefreshInbox();
   }).subscribe();
@@ -27871,6 +27910,8 @@ async function grpOpenChat(g) {
       bub.append(q);
     }
     bub.append(grpEl('small', 'grp-time', fmtTime(m.created_at)));
+    // علامات رسائلي: ✓ أُرسلت، ✓✓ سُلّمت، ✓✓ بلون الثيم حين يقرأها الجميع
+    if (mine) bub.append(grpEl('span', 'grp-tick', '✓'));
     row.append(av, bub);
     return { row, bub };
   };
@@ -27968,8 +28009,26 @@ async function grpOpenChat(g) {
   await refreshAvatar();
   const canDel = (m) => m.user_id === me || canMod;
 
+  // حالة الرسائل: من أوقات قراءة الأعضاء الآخرين وأوقات استلامهم
+  const refreshTicks = async () => {
+    const { data } = await sbClient.from('group_members').select('user_id,last_read_at,last_delivered_at').eq('group_id', g.id);
+    const others = (data || []).filter((x) => x.user_id !== me);
+    msgs.forEach(({ m, el }) => {
+      if (m.user_id !== me) return;
+      const tk = el.querySelector('.grp-tick');
+      if (!tk) return;
+      const at = new Date(m.created_at).getTime();
+      const all = (f) => others.length > 0 && others.every((x) => x[f] && new Date(x[f]).getTime() >= at);
+      const rd = all('last_read_at');
+      const dl = rd || all('last_delivered_at');
+      tk.textContent = dl ? '✓✓' : '✓';
+      tk.classList.toggle('read', rd);
+    });
+  };
+
   for (const m of await loadRows()) await addMsg(m);
   grpMarkRead(g.id);
+  refreshTicks().catch(() => {});
   refreshSub();
 
   // قناة واحدة: رسائل مباشرة + حضور المتصلين
@@ -27983,6 +28042,8 @@ async function grpOpenChat(g) {
   }).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages', filter: 'group_id=eq.' + g.id }, async (payload) => {
     await addMsg(payload.new);
     grpMarkRead(g.id);
+    sbClient.rpc('group_mark_delivered', { p_group: g.id }).then(() => {}, () => {});
+    refreshTicks().catch(() => {});
   }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'group_messages' }, (payload) => {
     const id = payload.old && payload.old.id;
     const x = id && msgs.get(id);
@@ -27991,6 +28052,11 @@ async function grpOpenChat(g) {
     if (s === 'SUBSCRIBED') await ch.track({ uid: me });
   });
   grpCh = ch;
+  // تحديث العلامات دورياً طالما المحادثة مفتوحة، ويتوقف عند إغلاقها أو تغيّر المحادثة
+  const tickT = setInterval(() => {
+    if (grpCh !== ch || !ov.isConnected) { clearInterval(tickT); return; }
+    if (!ov.hidden) refreshTicks().catch(() => {});
+  }, 10000);
 
   // ---------- الإرسال ----------
   async function doSend(body, f) {
@@ -32860,9 +32926,10 @@ async function publicStart() {
 // ===== الرسائل الخاصة: غرفة pm:<المعرّفين مرتّبين> كما في القديم وفي المكالمات =====
 function pmRoom(a, b) { return 'pm:' + [a, b].sort().join('|'); }
 async function dmSend(otherId, text) {
-  if (!pubMyId) return;
-  const { error } = await sbClient.from('messages').insert({ room: pmRoom(pubMyId, otherId), kind: 'text', text: String(text).slice(0, 2000), meta: {} });
-  if (error) console.warn('dm send', error.message);
+  if (!pubMyId) return null;
+  const { data, error } = await sbClient.from('messages').insert({ room: pmRoom(pubMyId, otherId), kind: 'text', text: String(text).slice(0, 2000), meta: {} }).select('id').single();
+  if (error) { console.warn('dm send', error.message); return null; }
+  return data ? data.id : null;
 }
 // ===== ملفات الخاص: تُرفع إلى مخزن خاص، والخادم يمنعها أثناء الاجتماع المشترك =====
 const DM_MAX_FILE = 30 * 1024 * 1024;
@@ -32907,9 +32974,25 @@ async function dmSignedUrl(path) {
   return data ? data.signedUrl : '';
 }
 async function dmItemOf(r, at, mine) {
+  const st = { sid: r.id || null, dlv: !!r.delivered_at, rd: !!r.read_at };
   const d = r.kind === 'dmfile' && r.meta && r.meta.x && r.meta.x.dm;
-  if (!d) return { at, mine, text: r.text || '' };
-  return { at, mine, type: d.kind || 'file', name: d.name || '', path: d.path, url: await dmSignedUrl(d.path), text: '' };
+  if (!d) return { at, mine, text: r.text || '', ...st };
+  return { at, mine, type: d.kind || 'file', name: d.name || '', path: d.path, url: await dmSignedUrl(d.path), text: '', ...st };
+}
+// علامات الرسائل: نحدّث حالة رسائلي في المحادثة المفتوحة حالياً كل بضع ثوانٍ، ونعلّم رسائل الطرف الآخر كمقروءة
+let dmStatusT = null;
+async function dmPollStatus() {
+  if (!pubMyId || document.visibilityState !== 'visible') return;
+  const ids = dm.openRoomIds();
+  if (!ids.length) return;
+  const rooms = ids.map((o) => pmRoom(pubMyId, o));
+  try {
+    await sbClient.rpc('pm_mark_read', { p_room: rooms[0] });
+    const { data } = await sbClient.from('messages').select('id,delivered_at,read_at').eq('user_id', pubMyId).in('room', rooms).order('created_at', { ascending: false }).limit(100);
+    const map = {};
+    (data || []).forEach((r) => { map[r.id] = { dlv: !!r.delivered_at, rd: !!r.read_at }; });
+    dm.setStatuses(map);
+  } catch (e) { /* العلامات تتحدّث في الدورة القادمة */ }
 }
 function dmOtherOf(room) {
   const ids = room.slice(3).split('|');
@@ -32932,6 +33015,8 @@ function dmLiveSubscribe(ids) {
       const other = dmOtherOf(r.room);
       if (!other) return;
       const item = await dmItemOf(r, Date.now(), false);
+      // وصلت الرسالة إلى جهاز المستلم: علامة ✓✓ عند المرسل
+      sbClient.rpc('pm_mark_delivered', { p_room: r.room }).then(() => {}, () => {});
       dm.receive(other, r.nick || '', item, true);
       dmFetchAvatars([other]);
       dmPushInbox(other, r.nick || '', item.text || '📎', Date.now());
@@ -32952,6 +33037,7 @@ async function dmFetchAvatars(ids) {
 }
 async function dmStart() {
   if (!pubMyId) return;
+  if (!dmStatusT) dmStatusT = setInterval(dmPollStatus, 8000);
   try {
     const { data } = await sbClient.from('messages').select('*').like('room', 'pm:%' + pubMyId + '%').order('created_at', { ascending: true }).limit(500);
     const mine = (data || []).filter((r) => r.room.slice(3).split('|').includes(pubMyId));
