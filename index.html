@@ -5348,6 +5348,13 @@ img.grp-av { display: block; }
 .tab:not([data-key="post"]) svg { stroke: var(--purple, #7b2cff) !important; }
 
   </style>
+<style>
+.dm-sep { height: 1px; margin: 12px 0 8px; background: color-mix(in srgb, var(--ink) 18%, transparent); }
+.dm-friends-btn { display: block; width: 100%; margin: 4px 0 8px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--surface, #fff); color: var(--ink); font: 800 15px var(--font); text-align: start; cursor: pointer; }
+.dm-friends-btn.open { background: color-mix(in srgb, var(--purple, #0f6b75) 14%, var(--surface, #fff)); }
+.dm-friends-wrap { display: block; margin-bottom: 8px; }
+.dm-friends-search { display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); border-radius: 10px; background: var(--surface, #fff); color: var(--ink); font: 600 14px var(--font); }
+</style>
 </head>
 <body>
 
@@ -8938,17 +8945,59 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
   convoHd.textContent = 'المحادثات';
   const convoBox = document.createElement('div');
   convoBox.className = 'dm-convos';
-  friendsList.parentNode.insertBefore(convoHd, friendsList);
-  friendsList.parentNode.insertBefore(convoBox, friendsList);
+  const friendsParent = friendsList.parentNode;
+  const sep = document.createElement('div');
+  sep.className = 'dm-sep';
+  const friendsBtn = document.createElement('button');
+  friendsBtn.type = 'button';
+  friendsBtn.className = 'dm-friends-btn';
+  const friendsWrap = document.createElement('div');
+  friendsWrap.className = 'dm-friends-wrap';
+  friendsWrap.hidden = true;
+  const friendsSearch = document.createElement('input');
+  friendsSearch.type = 'search';
+  friendsSearch.className = 'dm-friends-search';
+  friendsSearch.placeholder = 'ابحث بالاسم أو الكود';
+  friendsWrap.append(friendsSearch);
+  friendsParent.insertBefore(convoHd, friendsList);
+  friendsParent.insertBefore(convoBox, friendsList);
+  friendsParent.insertBefore(sep, friendsList);
+  friendsParent.insertBefore(friendsBtn, friendsList);
+  friendsParent.insertBefore(friendsWrap, friendsList);
+  friendsWrap.append(friendsList);
+  friendsBtn.addEventListener('click', () => {
+    friendsWrap.hidden = !friendsWrap.hidden;
+    friendsBtn.classList.toggle('open', !friendsWrap.hidden);
+  });
+  let codeHit = null;
+  let codeQ = '';
+  friendsSearch.addEventListener('input', async () => {
+    const q = friendsSearch.value.trim();
+    codeQ = q;
+    codeHit = null;
+    if (/^[A-Za-z0-9]{8}$/.test(q) && typeof window.dmFindByCode === 'function') {
+      const id = await window.dmFindByCode(q);
+      if (codeQ !== q) return;
+      codeHit = id;
+    }
+    renderFriends();
+  });
   function renderConvos() {
     renderRows(convoBox, inbox, (c) => openChat(c));
     convoBox.hidden = inbox.length === 0;
     convoHd.hidden = inbox.length === 0;
+    sep.hidden = inbox.length === 0;
   }
   function renderFriends() {
     renderConvos();
-    renderRows(friendsList, friends, (c) => openChat(c));
+    const q = friendsSearch.value.trim().toLowerCase();
+    const isCode = /^[A-Za-z0-9]{8}$/.test(q);
+    let list = friends;
+    if (isCode) list = friends.filter((f) => f.id === codeHit);
+    else if (q) list = friends.filter((f) => (f.name || '').toLowerCase().includes(q));
+    renderRows(friendsList, list, (c) => openChat(c));
     friendsEmpty.hidden = friends.length > 0;
+    friendsBtn.textContent = 'أصدقائي (' + friends.length + ')';
     renderListenStrip();
   }
 
@@ -33155,6 +33204,14 @@ async function dmPollStatus() {
     dm.setStatuses(map);
   } catch (e) { /* العلامات تتحدّث في الدورة القادمة */ }
 }
+// البحث عن صديق بكوده (8 خانات): يعيد معرّف الحساب أو null
+window.dmFindByCode = async (code) => {
+  try {
+    const r = await sbClient.rpc('profile_by_code', { p_code: String(code).toUpperCase() });
+    const p = Array.isArray(r.data) ? r.data[0] : r.data;
+    return (p && p.id) || null;
+  } catch (e) { return null; }
+};
 function dmOtherOf(room) {
   const ids = room.slice(3).split('|');
   return ids.find((x) => x !== pubMyId) || null;
