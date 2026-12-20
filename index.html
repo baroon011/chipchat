@@ -3870,6 +3870,7 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .yt-play { position: absolute; inset: 0; margin: auto; width: 56px; height: 56px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 22px; cursor: pointer; }
 .yt-bar { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; font-size: 13px; }
 .yt-bar a { color: inherit; opacity: .85; white-space: nowrap; }
+.pp-media { display: block; width: 100%; max-width: 100%; height: auto; margin-top: 8px; border-radius: 10px; background: #000; }
 
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
@@ -32910,21 +32911,49 @@ sharedAudioRule(mfEl);
     // المنشورات العامة فقط (audience = all) حسب سياسة الخصوصية
     const pr = await sbClient
       .from('personal_posts')
-      .select('id,body,created_at,img,vid')
+      .select('id,body,created_at,img,vid,media')
       .eq('user_id', p.id)
       .eq('audience', 'all')
       .order('created_at', { ascending: false })
       .limit(20);
     const posts = pr.data || [];
     if (!posts.length) { body.append(el('p', 'pp-note', 'لا توجد منشورات عامة بعد')); return; }
-    posts.forEach((po) => {
+    // وسائط المنشور: روابط موقّتة (تعمل للزائر لأن السياسة تسمح بملفات المنشورات العامة فقط)
+    const mediaItems = (po) => {
+      const items = [];
+      if (Array.isArray(po.media)) po.media.forEach((x) => { if (x && x.p) items.push({ k: x.k, p: x.p }); });
+      if (po.img && !items.some((x) => x.p === po.img)) items.push({ k: 'img', p: po.img });
+      if (po.vid && !items.some((x) => x.p === po.vid)) items.push({ k: 'vid', p: po.vid });
+      return items;
+    };
+    const mediaNode = async (it) => {
+      let src = it.p;
+      if (!/^https?:/i.test(src)) {
+        const r = await sbClient.storage.from('postmedia').createSignedUrl(src, 3600);
+        if (r.error || !r.data) return null;
+        src = r.data.signedUrl;
+      }
+      const isVid = it.k === 'vid' || /\.(mp4|webm|mov)(\?|$)/i.test(src);
+      const node = document.createElement(isVid ? 'video' : 'img');
+      node.className = 'pp-media';
+      if (isVid) { node.controls = true; node.playsInline = true; node.preload = 'metadata'; }
+      else { node.loading = 'lazy'; node.alt = ''; }
+      node.src = src;
+      return node;
+    };
+    for (const po of posts) {
       const box = el('div', 'pp-post');
       const d = po.created_at ? new Date(po.created_at) : null;
       if (d) box.append(el('div', 'pp-date', d.toLocaleDateString('ar', { year: 'numeric', month: 'short', day: 'numeric' })));
       if (po.body) box.append(el('div', '', po.body));
-      if (po.img || po.vid) box.append(el('div', 'pp-date', '(يحتوي على وسائط، لا تُعرض هنا بعد)'));
       body.append(box);
-    });
+      for (const it of mediaItems(po)) {
+        try {
+          const n = await mediaNode(it);
+          if (n) box.append(n);
+        } catch (e) { /* تجاهل وسيط واحد */ }
+      }
+    }
   };
 
   fill().catch(() => {
