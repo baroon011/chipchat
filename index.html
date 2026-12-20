@@ -3872,6 +3872,23 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .yt-bar a { color: inherit; opacity: .85; white-space: nowrap; }
 .pp-media { display: block; width: 100%; max-width: 100%; height: auto; margin-top: 8px; border-radius: 10px; background: #000; }
 
+/* تخطيط المجموعة: الكتابة أسفل الشاشة، والعربية من اليمين */
+.grp-chat { display: flex; flex-direction: column; height: 72vh; min-height: 420px; direction: rtl; text-align: right; }
+.grp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; flex: 0 0 auto; }
+.grp-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.grp-panel { flex: 0 0 auto; max-height: 42%; overflow-y: auto; border-bottom: 1px solid rgba(127,127,127,.2); padding: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.grp-panel[hidden] { display: none; }
+.grp-sec { margin-top: 4px; }
+.grp-mrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.grp-mrow .grp-info { flex: 1 1 100%; }
+.grp-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+.grp-msg { max-width: 85%; align-self: flex-start; text-align: right; overflow-wrap: anywhere; }
+.grp-msg.mine { align-self: flex-end; }
+.grp-bar { flex: 0 0 auto; display: flex; gap: 6px; align-items: center; padding: 8px 0; }
+.grp-bar .grp-in { flex: 1 1 auto; min-width: 0; }
+.grp-danger { background: #c0392b; color: #fff; }
+.grp-note-live { margin: 0; }
+
 /* أدوات الإدارة: صفوف وحقول بنفس شكل بقية القوائم */
 .at-box { display: flex; flex-direction: column; gap: 10px; }
 .at-sec { font-weight: 700; font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -26945,6 +26962,12 @@ async function grpOpenMine() {
 async function grpOpenChat(g) {
   const me = await grpMyId();
   const wrap = grpEl('div', 'grp-wrap grp-chat');
+  const head = grpEl('div', 'grp-head');
+  const mgmt = grpEl('button', 'grp-btn', 'إدارة المجموعة ⋯');
+  mgmt.type = 'button';
+  head.append(grpEl('b', 'grp-title', g.name || ''), mgmt);
+  const panel = grpEl('div', 'grp-panel');
+  panel.hidden = true;
   const log = grpEl('div', 'grp-log');
   const bar = grpEl('div', 'grp-bar');
   const clip = grpEl('button', 'grp-btn', '📎');
@@ -26958,9 +26981,115 @@ async function grpOpenChat(g) {
   file.accept = 'image/*,video/*,audio/*';
   file.hidden = true;
   bar.append(clip, txt, send, file);
-  wrap.append(log, bar);
+  wrap.append(head, panel, log, bar);
   appSettings.openSheet(g.name, wrap);
 
+  // ---------- إدارة المجموعة ----------
+  const roleName = { owner: 'مالك', admin: 'مسؤول', member: 'عضو' };
+  let myRole = null;
+  let noteText = '';
+  const note = (t) => { noteText = t; const n = panel.querySelector('.grp-note-live'); if (n) n.textContent = t; };
+  const btn = (label, cls, fn) => {
+    const b = grpEl('button', 'grp-btn ' + (cls || ''), label);
+    b.type = 'button';
+    b.onclick = async () => {
+      b.disabled = true;
+      const r = await fn();
+      b.disabled = false;
+      if (r && r.error) note(r.error.message || 'تعذّر تنفيذ العملية');
+      else await renderPanel();
+    };
+    return b;
+  };
+  const renderPanel = async () => {
+    panel.replaceChildren();
+    const mr = await sbClient.from('group_members').select('role').eq('group_id', g.id).eq('user_id', me).maybeSingle();
+    myRole = mr.data ? mr.data.role : null;
+    if (!myRole) { panel.append(grpEl('p', 'grp-note', 'لست عضواً في هذه المجموعة')); return; }
+    const { data: mem } = await sbClient.from('group_members').select('user_id,role').eq('group_id', g.id);
+    const list = (mem || []).slice();
+    const ids = list.map((x) => x.user_id);
+    const { data: profs } = ids.length ? await sbClient.from('profiles').select('id,nick').in('id', ids) : { data: [] };
+    const nickOf = new Map((profs || []).map((p) => [p.id, p.nick]));
+    const order = { owner: 0, admin: 1, member: 2 };
+    list.sort((a, b) => (order[a.role] ?? 9) - (order[b.role] ?? 9));
+    panel.append(grpEl('b', 'grp-sec', 'الأعضاء (' + list.length + ')'));
+    list.forEach((m) => {
+      const row = grpEl('div', 'grp-mrow');
+      row.append(grpEl('span', 'grp-info', (nickOf.get(m.user_id) || '?') + ' · ' + (roleName[m.role] || '')));
+      if (m.user_id !== me && m.role !== 'owner') {
+        if (myRole === 'owner') {
+          row.append(btn(m.role === 'admin' ? 'إلغاء المسؤول' : 'تعيين مسؤول', '', () =>
+            sbClient.rpc('group_set_admin', { p_group: g.id, p_user: m.user_id, p_admin: m.role !== 'admin' })));
+        }
+        if (myRole === 'owner' || (myRole === 'admin' && m.role === 'member')) {
+          row.append(btn('إزالة', '', () => sbClient.rpc('group_remove_member', { p_group: g.id, p_user: m.user_id, p_ban: false })));
+          row.append(btn('حظر', 'grp-danger', () => sbClient.rpc('group_remove_member', { p_group: g.id, p_user: m.user_id, p_ban: true })));
+        }
+      }
+      panel.append(row);
+    });
+
+    if (myRole === 'owner' || myRole === 'admin') {
+      panel.append(grpEl('b', 'grp-sec', 'إضافة أعضاء'));
+      const aRow = grpEl('div', 'grp-codes');
+      const aIn = grpEl('input', 'grp-in');
+      aIn.placeholder = 'اسم أو كود الشخص';
+      aIn.maxLength = 40;
+      const aBtn = grpEl('button', 'grp-btn', 'بحث');
+      aBtn.type = 'button';
+      const aRes = grpEl('div', 'grp-list');
+      const addOne = async (id) => {
+        const r = await sbClient.rpc('group_add_members', { p_group: g.id, p_members: [id] });
+        if (r.error) note(r.error.message); else { note('تمت الإضافة'); renderPanel(); }
+      };
+      aBtn.onclick = async () => {
+        const v = aIn.value.trim();
+        if (!v) return;
+        aRes.replaceChildren();
+        if (/^[A-Za-z0-9]{8}$/.test(v)) {
+          const r = await sbClient.rpc('profile_by_code', { p_code: v.toUpperCase() });
+          const p = Array.isArray(r.data) ? r.data[0] : r.data;
+          if (p && p.id) {
+            if (p.id === me) note('هذا كودك أنت');
+            else addOne(p.id);
+            return;
+          }
+        }
+        const r2 = await sbClient.from('profiles').select('id,nick').ilike('nick', '%' + v + '%').limit(8);
+        const rows = (r2.data || []).filter((p) => p.id !== me && !ids.includes(p.id));
+        if (!rows.length) { aRes.append(grpEl('p', 'grp-note', 'لا توجد نتائج')); return; }
+        rows.forEach((p) => {
+          const b = grpEl('button', 'grp-row', p.nick || '');
+          b.type = 'button';
+          b.onclick = () => addOne(p.id);
+          aRes.append(b);
+        });
+      };
+      aRow.append(aIn, aBtn);
+      panel.append(aRow, aRes);
+    }
+
+    const leave = btn('مغادرة المجموعة', 'grp-danger', () => {
+      if (!confirm('هل تريد مغادرة المجموعة؟')) return { error: null };
+      return sbClient.rpc('group_leave', { p_group: g.id });
+    });
+    leave.onclick = async () => {
+      if (!confirm('هل تريد مغادرة المجموعة؟')) return;
+      const r = await sbClient.rpc('group_leave', { p_group: g.id });
+      if (r.error) { note(r.error.message); return; }
+      if (grpCh) { sbClient.removeChannel(grpCh); grpCh = null; }
+      wrap.replaceChildren(grpEl('p', 'grp-note', 'غادرت المجموعة'));
+      grpRefreshBadges();
+    };
+    panel.append(leave, grpEl('p', 'grp-note grp-note-live', noteText));
+  };
+  mgmt.onclick = async () => {
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) await renderPanel();
+  };
+
+  // ---------- الرسائل ----------
   const seen = new Set();
   const nickOf = new Map();
   const addMsg = async (m) => {
