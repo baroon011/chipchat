@@ -6315,6 +6315,7 @@ img.grp-av { display: block; }
           <button class="sb-item" type="button" data-admin="verify" data-i18n="admin.verify"></button>
           <button class="sb-item" type="button" data-admin="featured">⭐ طلبات ظهور القنوات</button>
           <button class="sb-item" type="button" data-admin="directVerify">🔐 توثيق مباشر بالاسم</button>
+          <button class="sb-item" type="button" data-admin="paidPrices">💰 أسعار المدفوعات</button>
           <button class="sb-item" type="button" data-admin="clean" data-i18n="admin.cleanMedia"></button>
           </div>
         </div>
@@ -7837,10 +7838,10 @@ function setSpendRpc(fn) {
 
 // يخصم من رصيد الخادم ويحدّث الرصيد المحلي من رد الخادم. بيرجع true عند النجاح فقط.
 // الفشل (رصيد غير كافٍ أو انقطاع) يرجع false من غير أي خصم محلي.
-async function spendCoinsServer(n, kind, ref) {
+async function spendCoinsServer(n, kind, ref, item) {
   if (!spendRpc) return false;
   try {
-    const r = await spendRpc(n, kind, ref || null);
+    const r = await spendRpc(item, kind, ref || null);
     if (!r || r.error || !r.data) return false;
     if (r.data.balance != null) setCoins(r.data.balance);
     return true;
@@ -8362,7 +8363,7 @@ function openCamera({ onSend = () => {} } = {}) {
 
 
 const VOICE_LANG = { ar: 'ar-SA', en: 'en-US', sv: 'sv-SE' };
-const AUDIO_PRICE = 100;          // سعر إهداء المقطع الصوتي بالعملات
+let AUDIO_PRICE = 100;          // سعر إهداء المقطع الصوتي بالعملات
 const AUDIO_MAX_SEC = 240;        // 4 دقائق
 const AUDIO_MAX_BYTES = 12 * 1024 * 1024;
 const FREE_GIFT_GAP_MS = 4000;    // مسافة بين الهدايا المجانية
@@ -8602,7 +8603,7 @@ function initChat({ onSend = () => {}, onSendMedia = () => {}, onAudioGift = () 
     if (g.p === 0) {
       if (Date.now() - lastFree < FREE_GIFT_GAP_MS) return boxNote('gift.wait');
       lastFree = Date.now();
-    } else if (!(await spendCoinsServer(g.p, 'gift', 'pub'))) {
+    } else if (!(await spendCoinsServer(g.p, 'gift', 'pub', g.id))) {
       return boxNote('gift.noCoins');
     }
     closeBox();
@@ -8676,7 +8677,7 @@ function initChat({ onSend = () => {}, onSendMedia = () => {}, onAudioGift = () 
   audioForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!pendingAudio) return;
-    if (!(await spendCoinsServer(AUDIO_PRICE, 'gift', 'audio'))) return boxNote('gift.noCoins');
+    if (!(await spendCoinsServer(AUDIO_PRICE, 'gift', 'audio', 'audio'))) return boxNote('gift.noCoins');
     const title = audioTitle.value.trim() || audioName.textContent;
     addAudioMessage(title, pendingAudio.url);
     onAudioGift({ title, file: pendingAudio.file });
@@ -9374,7 +9375,7 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
             return;
           }
           lastFree = Date.now();
-        } else if (!(await spendCoinsServer(g.p, 'gift', 'dm'))) {
+        } else if (!(await spendCoinsServer(g.p, 'gift', 'dm', g.id))) {
           giftNote.dataset.i18n = 'gift.noCoins';
           giftNote.textContent = t('gift.noCoins');
           giftNote.hidden = false;
@@ -16717,11 +16718,47 @@ async function mfLoadPlays(it) {
 // أشكال بديلة للمشغل: تظهر فقط في الغلاف الكامل وفي التصفح، والوردة الرسمية تبقى ثابتة
 const VA_MODES = ['rose', 'aurora'];
 const VA_STARS = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), r: 0.4 + Math.random() * 1.1, ph: Math.random() * 6.28, f: 0.8 + Math.random() * 2.2, band: Math.floor(Math.random() * 3) }));
-const VA_LABEL = { rose: 'الوردة', aurora: 'ضباب ملوّن' };
+const VA_LABEL = { rose: 'الوردة الراقصة', aurora: 'الضباب الراقص' };
 let vaMode = (() => { try { const v = localStorage.getItem('cc.visAlt'); return VA_MODES.includes(v) ? v : 'aurora'; } catch (e) { return 'aurora'; } })();
+// الأشكال المدفوعة: الشكل المملوك أو المجاني فقط يُعرض، والسعر من الخادم (paid_prices)
+let ccPaid = {};
+let vaOwned = new Set();
+let vaPending = null;
+let vaPendTimer = null;
+function vaAllowed(m) { const pr = Number(ccPaid['skin_' + m] || 0); return !(pr > 0) || vaOwned.has(m); }
+function vaCur() { return vaAllowed(vaMode) ? vaMode : 'rose'; }
+function vaLoadOwned() {
+  sbClient.rpc('skins_mine').then((r) => { if (r && Array.isArray(r.data)) vaOwned = new Set(r.data); vaRepaint(); }, () => {});
+}
+function vaBtnText() {
+  if (vaPending) return '🛒 اضغط مرة أخرى للشراء: ' + VA_LABEL[vaPending] + ' · ' + Number(ccPaid['skin_' + vaPending] || 0) + ' 🪙';
+  return 'شكل: ' + VA_LABEL[vaCur()];
+}
+function vaRepaint() { document.querySelectorAll('.va-btn').forEach((x) => { x.textContent = vaBtnText(); }); }
+function vaRepaintMsg(msg) {
+  document.querySelectorAll('.va-btn').forEach((x) => { x.textContent = msg; });
+  setTimeout(vaRepaint, 2500);
+}
+async function vaTryBuy(m) {
+  if (vaPending !== m) {
+    vaPending = m;
+    vaRepaint();
+    clearTimeout(vaPendTimer);
+    vaPendTimer = setTimeout(() => { vaPending = null; vaRepaint(); }, 4000);
+    return;
+  }
+  clearTimeout(vaPendTimer);
+  vaPending = null;
+  const { data, error } = await sbClient.rpc('skin_buy', { p_skin: m });
+  if (error) { vaRepaintMsg((error.message || '').indexOf('insufficient') > -1 ? 'رصيدك غير كافٍ' : 'تعذّر الشراء'); return; }
+  if (Array.isArray(data)) vaOwned = new Set(data);
+  vaMode = m;
+  try { localStorage.setItem('cc.visAlt', vaMode); } catch (e2) {}
+  vaRepaint();
+}
 // هل يُستبدل الشكل الآن في هذا المكان؟
 function vaActive(anchorId) {
-  if (vaMode === 'rose') return false;
+  if (vaCur() === 'rose') return false;
   if (anchorId === 'mfStage') return true;
   if (anchorId === 'pfCover') { const c = document.getElementById('pfCover'); return !!(c && c.classList.contains('pf-cover-full')); }
   return false;
@@ -16787,13 +16824,15 @@ function vaButtons() {
     const b = document.createElement('button');
     b.className = 'va-btn ' + cls;
     b.type = 'button';
-    const paint = () => { b.textContent = 'شكل: ' + VA_LABEL[vaMode]; };
-    paint();
+    b.textContent = vaBtnText();
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      vaMode = VA_MODES[(VA_MODES.indexOf(vaMode) + 1) % VA_MODES.length];
+      const next = VA_MODES[(VA_MODES.indexOf(vaCur()) + 1) % VA_MODES.length];
+      if (!vaAllowed(next)) { vaTryBuy(next); return; }
+      vaPending = null;
+      vaMode = next;
       try { localStorage.setItem('cc.visAlt', vaMode); } catch (e2) {}
-      document.querySelectorAll('.va-btn').forEach(x => { x.textContent = 'شكل: ' + VA_LABEL[vaMode]; });
+      vaRepaint();
     });
     host.append(b);
   };
@@ -16955,7 +16994,7 @@ function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null
     const src = source ? source() : null;
     const playing = source ? !!(src && src.playing) : !!(musicCtx && musicAudio && !musicAudio.paused);
     readAudio(playing, source ? (src && src.analyser) : musicAnalyser, source ? (src && src.data) : musicData);
-    if (alt && vaActive(anchor.id)) { vaDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing, vaMode); return; }
+    if (alt && vaActive(anchor.id)) { vaDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing, vaCur()); return; }
     const idle = 0.12 + 0.12 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.6), 2);
     const beat = playing ? Math.min(1, kick * 1.0 + level * 0.6) : idle;
     const sway = Math.sin(t * 0.9) * 0.16 + (playing ? Math.sin(t * 1.7) * 0.06 * (0.5 + beat) : 0);
@@ -18498,6 +18537,44 @@ function atFeatured() {
   draw();
   return box;
 }
+// قائمة أسعار المدفوعات: الهدايا (0 = مجانية) والمقطع الصوتي، تُحفظ على الخادم دفعة واحدة
+function atPaidPrices() {
+  const box = atEl("div", "at-box");
+  const msg = atEl("p", "app-note");
+  const list = atEl("div");
+  const keys = [["audio", "🎵 إهداء المقطع الصوتي"]].concat(GIFTS.map((g) => [g.id, t(g.labelKey)]), [["skin_rose", "🌹 الوردة الراقصة"], ["skin_aurora", "🌫️ الضباب الراقص"]]);
+  const inputs = {};
+  const draw = async () => {
+    msg.textContent = "…";
+    const { data, error } = await sbClient.rpc("paid_prices_get");
+    if (error) { msg.textContent = error.message; return; }
+    const p = data || {};
+    msg.textContent = "";
+    list.replaceChildren(...keys.map(([k, label]) => {
+      const i = atInput(p[k] != null ? p[k] : 0, "number");
+      i.min = "0";
+      i.step = "1";
+      inputs[k] = i;
+      return atField(label, i);
+    }));
+  };
+  const save = async () => {
+    const out = {};
+    for (const [k] of keys) {
+      const v = inputs[k].value.trim();
+      if (!/^\d+$/.test(v) || +v > 1000000) { msg.textContent = "أدخل أرقاماً صحيحة من 0 إلى 1000000"; return; }
+      out[k] = +v;
+    }
+    const { error } = await sbClient.rpc("paid_prices_set", { p_prices: out });
+    if (error) { msg.textContent = error.message; return; }
+    msg.textContent = "تم الحفظ";
+    ccLoadPaidPrices();
+  };
+  box.append(msg, list, atBtn("حفظ الأسعار", "chip", save));
+  draw();
+  return box;
+}
+
 function atDirectVerify() {
   const box = atEl("div", "at-box");
   const input = document.createElement("input");
@@ -18547,6 +18624,7 @@ const AT_TOOLS = {
   verify: atVerify,
   featured: atFeatured,
   directVerify: atDirectVerify,
+  paidPrices: atPaidPrices,
   ads: atAds,
   shop: atShop,
   earn: atEarn,
@@ -20469,7 +20547,7 @@ async function bcrSendGift(g, S) {
   if (g.p === 0) {
     if (Date.now() - BCR.lastFree < 3000) return S.say(t('gift.wait'));
     BCR.lastFree = Date.now();
-  } else if (!(await spendCoinsServer(g.p, 'gift', 'bcr'))) {
+  } else if (!(await spendCoinsServer(g.p, 'gift', 'bcr', g.id))) {
     return S.say(t('gift.noCoins'));
   }
   S.ov.remove();
@@ -23960,7 +24038,7 @@ function initChanChat({ sb, t, getNick, openSheet, closeSheet, body, box, form, 
     const meta = replyTo ? { reply_to: replyTo.id } : {};
     const err = await post(text, meta);
     sendBtn.disabled = false;
-    if (err) { box.append(note(t('chan.postErr') + ': ' + err.message)); return; }
+    if (err) { box.append(note(ccSendErrText(err, t('chan.postErr') + ': ' + err.message))); return; }
     input.value = '';
     setReply(null);
   });
@@ -23973,7 +24051,7 @@ function initChanChat({ sb, t, getNick, openSheet, closeSheet, body, box, form, 
     if (g.p === 0) {
       if (Date.now() - lastFree < CHAN_FREE_GAP_MS) { box.append(note(t('gift.wait'))); return; }
       lastFree = Date.now();
-    } else if (!(await spendCoinsServer(g.p, 'gift', 'chan:' + chan.id))) {
+    } else if (!(await spendCoinsServer(g.p, 'gift', 'chan:' + chan.id, g.id))) {
       box.append(note(t('gift.noCoins')));
       return;
     }
@@ -28594,7 +28672,7 @@ async function grpOpenChat(g) {
       meta.x = { dm: { path, name: f.name, mime: f.type || '', size: f.size, kind: fkind } };
     }
     const { data, error } = await sbClient.from('messages').insert({ room: dmRoom, kind, text: body || '', meta }).select('*').single();
-    if (error) { alert('تعذّر الإرسال: ' + error.message); return; }
+    if (error) { alert(ccSendErrText(error, 'تعذّر الإرسال: ' + error.message)); return; }
     setReply(null);
     await addMsg(grpDmRow(data));
   }
@@ -30355,7 +30433,22 @@ let recoveryMode = false;
 const sbClient = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 sbClient.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') recoveryMode = true; });
 // الهدايا المدفوعة تُخصم من الخادم (coin_spend) لا من الرصيد المحلي
-setSpendRpc((n, kind, ref) => sbClient.rpc('coin_spend', { p_amount: n, p_kind: kind, p_ref: ref }));
+// الخادم هو من يحدد السعر من جدول الأسعار (coin_spend_item)، والتطبيق يرسل المعرّف فقط
+setSpendRpc((item, kind, ref) => sbClient.rpc('coin_spend_item', { p_item: item, p_kind: kind, p_ref: ref }));
+// أسعار الهدايا المدفوعة من الخادم (تعدّلها الإدارة)؛ تُحمَّل عند الفتح وعند تسجيل الدخول
+function ccLoadPaidPrices() {
+  sbClient.rpc('paid_prices_get').then((r) => {
+    const p = r && r.data;
+    if (p && typeof p === 'object') {
+      ccPaid = p;
+      GIFTS.forEach((g) => { if (p[g.id] != null) g.p = +p[g.id]; });
+      if (p.audio != null) AUDIO_PRICE = +p.audio;
+    }
+    vaLoadOwned();
+  }, () => {});
+}
+ccLoadPaidPrices();
+sbClient.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN') ccLoadPaidPrices(); });
 // إذا كانت الجلسة محفوظة من قبل يدخل المستخدم مباشرة
 // شاشة الدخول تبقى مخفية حتى نعرف هل يوجد حساب محفوظ، فلا تظهر للحظة ثم تختفي عند التحديث
 sbClient.auth.getSession().then(({ data }) => {
@@ -33785,7 +33878,14 @@ async function publicSendMedia(file) {
 
 async function publicSend(text) {
   const { error } = await sbClient.from('messages').insert({ room: PUBLIC_ROOM, kind: 'text', text: String(text).slice(0, 2000), meta: {} });
-  if (error) chat.addSystem(t('chat.sendFailed'));
+  if (error) chat.addSystem(ccSendErrText(error, t('chat.sendFailed')));
+}
+
+// رسالة عربية لأخطاء الإرسال، وخاصة حد السرعة من الخادم (rate_limited)
+function ccSendErrText(err, fallback) {
+  const m = String((err && (err.message || err.code)) || '');
+  if (m.indexOf('rate_limited') > -1) return 'أرسلت رسائل كثيرة في وقت قصير، انتظر دقيقة ثم حاول مرة أخرى';
+  return fallback;
 }
 
 let musicRealtimeOn = false;
