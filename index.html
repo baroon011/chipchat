@@ -6370,11 +6370,10 @@ img.grp-av { display: block; }
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M4 17v2h3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
           </button>
         </div>
-        <button class="sb-acc" type="button" data-dacc="dscChannels" aria-expanded="false" data-i18n="sidebar.channels"></button>
-        <div class="sb-panel" id="dscChannels" hidden>
+        
+        <div class="sb-panel" id="dscChannels">
           <button class="sb-item" type="button" id="dscBarber"><span data-i18n="bb.entry"></span></button>
           <button class="sb-item" type="button" id="dscNursery"><span data-i18n="nr.entry"></span></button>
-          <p class="sb-empty" data-i18n="sidebar.noFeatured"></p>
         </div>
         <button class="sb-acc" type="button" data-dacc="dscBuy" aria-expanded="false" data-i18n="sidebar.buyChannel"></button>
         <div class="sb-panel" id="dscBuy" hidden>
@@ -32382,8 +32381,8 @@ document.getElementById('discGo').addEventListener('click', discSearch);
 const discFeat = document.createElement('div');
 discFeat.id = 'discFeat';
 // القنوات المميزة تظهر في صفحة البحث (القائمة الرئيسية للبحث) أعلى الشاشة
-document.querySelector('#discoverMenu .st-body').prepend(discFeat);
-document.querySelector('#discoverMenu .st-body').prepend(liveNowEl);
+document.querySelector('#discoverMenu .st-body').append(discFeat);
+
 
 // المكافأة اليومية ودولاب الحظ: أعلى صفحة اكتشف. نقطة على أيقونة اكتشف عند وجود مكافأة لم تُستلم اليوم
 const discTab = document.querySelector('.tab[data-key="discover"]');
@@ -32394,6 +32393,27 @@ const rewardsCard = mountRewards({
   onState: ({ pending }) => discTab?.classList.toggle('has-dot', !!pending),
 });
 document.querySelector('#discoverMenu .st-body').prepend(rewardsCard.el);
+// ترتيب الاكتشاف: دولاب الحظ، البحث، شراء القناة، مباشر الآن، أقسام الحلاق والحضانة، ثم القنوات المميزة (قابلة للتمرير)
+{
+  const body = document.querySelector('#discoverMenu .st-body');
+  const liveBtn = document.createElement('button');
+  liveBtn.type = 'button';
+  liveBtn.className = 'sb-acc disc-live-btn';
+  liveBtn.textContent = '🔴 مباشر الآن';
+  liveBtn.addEventListener('click', async () => {
+    await loadLiveNow();
+    liveNowEl.hidden = false;
+    appSettings.openSheet('🔴 مباشر الآن', liveNowEl);
+  });
+  body.append(
+    body.querySelector('.sb-search'),
+    body.querySelector('[data-dacc="dscBuy"]'),
+    document.getElementById('dscBuy'),
+    liveBtn,
+    document.getElementById('dscChannels'),
+    discFeat,
+  );
+}
 setTimeout(() => rewardsCard.refresh(), 1500);
 setInterval(() => rewardsCard.refresh(), 5 * 60 * 1000);
 
