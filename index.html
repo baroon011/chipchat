@@ -7643,6 +7643,8 @@ function initAppSettings({ onOwner = () => {}, onLogout = () => {} } = {}) {
       showView(sheet);
     },
     openMusicSettings() {
+      // الغلاف المكبّر يغطي الشاشة (z-index أعلى)، فنصغّره قبل فتح الإعدادات حتى تظهر القائمة مباشرة
+      if (cvFullOn()) cvSetState('small');
       showView(adminSheet);
       document.getElementById('admMusic').hidden = false;
       document.querySelector('[data-adm-acc="admMusic"]').setAttribute('aria-expanded', 'true');
