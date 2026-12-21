@@ -3710,6 +3710,12 @@ html[dir="ltr"] .pf-cover.pf-cover-full .cv-tracks { left: 12px; right: 66px; }
 .cv-tplay { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--pink); color: #fff; font-size: 15px; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
 .cv-tplay.on { background: var(--purple); }
 .cv-tempty { color: #fff; font-size: 13px; text-shadow: 0 1px 6px rgba(0, 0, 0, .85); }
+/* لوحة موسيقى الإدارة داخل الغلاف: بنفس شكل قائمة + */
+.cv-madm { gap: 8px; }
+.cv-madm-body { display: flex; flex-direction: column; gap: 8px; width: 100%; max-height: 100%; overflow-y: auto; scrollbar-width: none; }
+.cv-madm-body .st-card, .cv-madm-body .at-box { background: rgba(0, 0, 0, .45); color: #fff; border-radius: 14px; padding: 10px; }
+.cv-madm-body p, .cv-madm-body label, .cv-madm-body .app-note { color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .85); }
+.cv-madm-body input, .cv-madm-body select, .cv-madm-body textarea { background: rgba(255, 255, 255, .15); color: #fff; border: 1px solid rgba(255, 255, 255, .35); border-radius: 10px; padding: 6px 10px; font: inherit; max-width: 100%; }
 
 /* ترتيب الغلاف المكبّر: × وبجانبها علامة التصغير، ثم الصورة أسفلهما، ثم مساحة لحالات الأصدقاء والبث */
 .pf-cover.pf-cover-full .cv-top { top: 62px; }
@@ -15874,9 +15880,21 @@ async function localRemove(i) {
   musicPaint();
 }
 
+// البث المستمر يتوقف تلقائياً عند تشغيل موسيقى المستخدم الخاصة أو أغنية صديق، ولا يعود وحده
+function musicYieldToOwn() {
+  if (!musicOn && musicMode === 'local') return;
+  musicOn = false;
+  musicWaiting = false;
+  musicMode = 'local';
+  if (musicAudio && !localPlaying) musicAudio.pause();
+  musicLoop();
+  musicPaint();
+}
+
 function localPlay(i) {
   if (!localTracks.length) return;
   if (typeof caStopBroadcastForMusic === 'function' && caStopBroadcastForMusic() && typeof paintChanLive === 'function') paintChanLive();
+  musicYieldToOwn();
   const idx = ((i % localTracks.length) + localTracks.length) % localTracks.length;
   const tr = localTracks[idx];
   if (!tr.url) tr.url = URL.createObjectURL(tr.blob);
@@ -15905,6 +15923,7 @@ function localToggle() {
     localHeld = false;
     a.pause();
   } else {
+    musicYieldToOwn();
     localPlaying = true;
     // التشغيل ينتظر استئناف سياق الصوت، فلا تبقى الأغنية تعمل بلا صوت
     const go = () => { if (localPlaying) a.play().catch(() => { localPlaying = false; musicPaint(); }); };
@@ -16213,7 +16232,7 @@ function initMusic({ openSheet, openSettings }) {
   document.addEventListener('play', videoStart, true);
   document.addEventListener('pause', videoEnd, true);
   document.addEventListener('ended', videoEnd, true);
-  musicRefs.settings.addEventListener('click', () => musicOpenSettings());
+  musicRefs.settings.addEventListener('click', () => cvMusicAdminOpen());
   document.addEventListener('langchange', musicPaint);
   musicPaint();
   musicLoop();
@@ -16282,7 +16301,7 @@ function mfSourceNow() {
   if (!mfEl.paused && mfCtx && mfCtx.state !== 'running') mfCtx.resume().catch(() => {});
   return { analyser: mfAnalyser, data: mfData, playing: !mfEl.paused };
 }
-mfEl.addEventListener('play', () => { mfPaintPlay(); flRefresh(); if (mfItems[mfIdx]) mfRecordPlay(mfItems[mfIdx]); });
+mfEl.addEventListener('play', () => { musicYieldToOwn(); mfPaintPlay(); flRefresh(); if (mfItems[mfIdx]) mfRecordPlay(mfItems[mfIdx]); });
 mfEl.addEventListener('pause', () => { mfPaintPlay(); flRefresh(); });
 mfEl.addEventListener('ended', () => { if (mfIdx < mfItems.length - 1) { mfIdx++; mfShow(); } });
 // انتهاء فيديو الإعلان ينقل للشريحة التالية، ويسمح به السحب كذلك
@@ -29173,7 +29192,7 @@ function cvSetState(st) {
   cov.classList.toggle('pf-cover-min', st === 'min');
   if (st === 'full') { document.getElementById('cvAvImg').src = document.getElementById('pfAvatarImg').src || ''; cvPaintFriends(); cvBarWake(); }
   if (st === 'small' && cvChatOn) cvChatSet(false);
-  if (st === 'small') cvTracksToggle(false);
+  if (st === 'small') { cvTracksToggle(false); cvMusicAdminHide(); }
   if (st === 'min') { clearTimeout(cvBarTimer); document.getElementById('musicBar').classList.add('cv-faded'); }
   else cvBarWake();
 }
@@ -29378,6 +29397,7 @@ async function cvPlayFriend(f) {
   const { data, error } = await sbClient.storage.from('usongs').createSignedUrl(f.sid, 3600);
   if (error || !data) { alert('تعذّر تشغيل الأغنية'); return; }
   if (typeof localPlaying !== 'undefined' && localPlaying) localToggle();
+  musicYieldToOwn();
   if (typeof musicAudio !== 'undefined' && musicAudio && !musicAudio.paused) musicAudio.pause();
   if (caStopBroadcastForMusic()) paintChanLive();
   const audio = new Audio();
@@ -29473,6 +29493,74 @@ document.addEventListener('musicchange', () => {
 // زر + أغنية: يصغّر الغلاف أولاً حتى تظهر صفحة إضافة الأغاني أمامه
 // زر + أغنية يفتح القائمة الشفافة نفسها (بزر الإضافة وأزرار التشغيل الملوّنة) بدل اللوحة البيضاء
 document.getElementById('cvAddSong').addEventListener('click', () => cvTracksToggle());
+
+// ===== لوحة موسيقى الإدارة داخل الغلاف (من زر الإعدادات في المشغل) =====
+// إعدادات الإدارة في القائمة تبقى كما هي؛ هذه اللوحة تعرض نفس الأدوات داخل الغلاف
+function cvMusicAdminBox() {
+  let box = document.getElementById('cvMusicAdm');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'cvMusicAdm';
+    box.className = 'cv-tracks cv-madm';
+    box.hidden = true;
+    document.getElementById('cvTracks').after(box);
+  }
+  return box;
+}
+function cvMusicAdminHide() {
+  const box = document.getElementById('cvMusicAdm');
+  if (box) box.hidden = true;
+  document.removeEventListener('musicchange', cvMusicAdminRefresh);
+}
+function cvMusicAdminRefresh() {
+  const box = document.getElementById('cvMusicAdm');
+  if (box && !box.hidden && box.dataset.view === 'home') cvMusicAdminPaint('home');
+}
+function cvMusicAdminBtn(label, fn, cls) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls || 'cv-tadd';
+  b.textContent = label;
+  b.addEventListener('click', fn);
+  return b;
+}
+function cvMusicAdminPaint(view) {
+  const box = cvMusicAdminBox();
+  box.dataset.view = view;
+  box.textContent = '';
+  if (view === 'home') {
+    const ns = t('admin.nonstop24') + ' · ' + t(musicOn ? 'admin.on' : 'admin.off');
+    box.append(
+      cvMusicAdminBtn(t('admin.publishMusic'), () => cvMusicAdminPaint('publish')),
+      cvMusicAdminBtn(t('admin.manageMusic'), () => cvMusicAdminPaint('manage')),
+      cvMusicAdminBtn(ns, () => document.getElementById('admNonstop').click(), musicOn ? 'cv-tshare on' : 'cv-tshare'),
+      ...(cvMusicAdminOwner() ? [cvMusicAdminBtn(t('admin.musicOps'), () => cvMusicAdminPaint('ops'))] : []),
+      cvMusicAdminBtn('إغلاق', () => cvMusicAdminHide(), 'cv-tshare')
+    );
+    return;
+  }
+  const body = document.createElement('div');
+  body.className = 'cv-madm-body';
+  body.append(cvMusicAdminBtn('⟵ رجوع', () => cvMusicAdminPaint('home'), 'cv-tshare'));
+  if (view === 'ops' && !cvMusicAdminOwner()) return cvMusicAdminPaint('home');
+  const node = view === 'publish' ? musicBuildPublish() : view === 'manage' ? musicBuildManage() : atMusicOps();
+  body.append(node);
+  box.append(body);
+}
+// أدوات المالك فقط: نفس شرط القسم الأصلي (data-owner-only) الذي تضبطه loadMusicAccess
+function cvMusicAdminOwner() {
+  const el = document.querySelector('[data-admin="musicOps"]');
+  return !!el && !el.hidden;
+}
+function cvMusicAdminOpen() {
+  const box = cvMusicAdminBox();
+  if (!box.hidden) { cvMusicAdminHide(); return; }
+  if (!cvFullOn()) cvSetState('full');
+  cvTracksToggle(false);
+  box.hidden = false;
+  document.addEventListener('musicchange', cvMusicAdminRefresh);
+  cvMusicAdminPaint('home');
+}
 // زر + : يفتح قائمة الموسيقى الطافية فوق الغلاف، ويغلقها عند الضغط عليه مرة أخرى
 let cvTracksTimer = null;
 function cvTracksReset() {
