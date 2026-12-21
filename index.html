@@ -32401,8 +32401,13 @@ async function loadFeaturedDiscover() {
   rewardsCard.refresh();
   loadLiveNow();
   try {
-    const [a, b] = await Promise.all([sbClient.rpc('chan_promoted'), sbClient.rpc('stars_promoted')]);
-    const rows = [...(Array.isArray(a.data) ? a.data : []), ...(Array.isArray(b.data) ? b.data : [])];
+    const [a, b, s] = await Promise.all([sbClient.rpc('chan_promoted'), sbClient.rpc('stars_promoted'), sbClient.rpc('stars_search', { p_q: '' })]);
+    // القنوات المميزة بعد قبول الإدارة تظهر أولاً تلقائياً، دون حاجة إلى البحث
+    const featuredRows = (Array.isArray(s.data) ? s.data : []).filter((x) => x && x.featured)
+      .map((x) => ({ cid: x.id, cname: x.name, cicon: x.icon, owner_nick: x.owner_nick, mcount: 0 }));
+    const promotedRows = [...(Array.isArray(a.data) ? a.data : []), ...(Array.isArray(b.data) ? b.data : [])];
+    const seenF = new Set();
+    const rows = [...featuredRows, ...promotedRows].filter((x) => { if (!x || seenF.has(x.cid)) return false; seenF.add(x.cid); return true; });
     discFeat.replaceChildren();
     if (!rows.length) return;
     const head = document.createElement('p');
