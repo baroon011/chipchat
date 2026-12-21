@@ -6308,6 +6308,7 @@ img.grp-av { display: block; }
           <button class="sb-item" type="button" data-admin="feedback" data-i18n="admin.complaints"></button>
           <button class="sb-item" type="button" data-admin="verify" data-i18n="admin.verify"></button>
           <button class="sb-item" type="button" data-admin="featured">⭐ طلبات ظهور القنوات</button>
+          <button class="sb-item" type="button" data-admin="directVerify">🔐 توثيق مباشر بالاسم</button>
           <button class="sb-item" type="button" data-admin="clean" data-i18n="admin.cleanMedia"></button>
           </div>
         </div>
@@ -18476,6 +18477,38 @@ function atFeatured() {
   draw();
   return box;
 }
+function atDirectVerify() {
+  const box = atEl("div", "at-box");
+  const input = document.createElement("input");
+  input.type = "search";
+  input.placeholder = "ابحث باسم المستخدم";
+  const list = atEl("div");
+  const note = (msg) => list.replaceChildren(atEl("p", "at-note", msg));
+  const run = async () => {
+    const q = input.value.trim();
+    if (q.length < 2) return note("اكتب حرفين على الأقل");
+    note("…");
+    try {
+      const { data, error } = await sbClient.rpc("user_verify_find", { p_q: q });
+      if (error) throw error;
+      const rows = data || [];
+      list.replaceChildren(...(rows.length ? rows.map((r) => atRow(r.out_nick || "—", r.out_verified ? "✔ موثّق" : "غير موثّق", [
+        r.out_verified
+          ? atBtn("إلغاء التوثيق", "chip at-danger", async () => {
+              const { error: e } = await sbClient.rpc("user_verify_admin_set", { p_uid: r.out_user, p_on: false, p_note: "إلغاء من الإدارة" });
+              if (e) return note(e.message); run();
+            })
+          : atBtn("توثيق", "chip", async () => {
+              const { error: e } = await sbClient.rpc("user_verify_admin_set", { p_uid: r.out_user, p_on: true, p_note: "توثيق مباشر من الإدارة" });
+              if (e) return note(e.message); run();
+            }),
+      ])) : [atEmpty()]));
+    } catch (e) { note(e.message || String(e)); }
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+  box.append(input, atBtn("بحث", "chip", run), list);
+  return box;
+}
 const AT_TOOLS = {
   announce: atAnnounce,
   clearRoom: atClearRoom,
@@ -18492,6 +18525,7 @@ const AT_TOOLS = {
   musicOps: atMusicOps,
   verify: atVerify,
   featured: atFeatured,
+  directVerify: atDirectVerify,
   ads: atAds,
   shop: atShop,
   earn: atEarn,
@@ -32382,7 +32416,7 @@ const discFeat = document.createElement('div');
 discFeat.id = 'discFeat';
 // القنوات المميزة تظهر في صفحة البحث (القائمة الرئيسية للبحث) أعلى الشاشة
 document.querySelector('#discoverMenu .st-body').append(discFeat);
-
+document.querySelector('#discoverMenu .st-body').prepend(liveNowEl);
 
 // المكافأة اليومية ودولاب الحظ: أعلى صفحة اكتشف. نقطة على أيقونة اكتشف عند وجود مكافأة لم تُستلم اليوم
 const discTab = document.querySelector('.tab[data-key="discover"]');
@@ -32393,27 +32427,6 @@ const rewardsCard = mountRewards({
   onState: ({ pending }) => discTab?.classList.toggle('has-dot', !!pending),
 });
 document.querySelector('#discoverMenu .st-body').prepend(rewardsCard.el);
-// ترتيب الاكتشاف: دولاب الحظ، البحث، شراء القناة، مباشر الآن، أقسام الحلاق والحضانة، ثم القنوات المميزة (قابلة للتمرير)
-{
-  const body = document.querySelector('#discoverMenu .st-body');
-  const liveBtn = document.createElement('button');
-  liveBtn.type = 'button';
-  liveBtn.className = 'sb-acc disc-live-btn';
-  liveBtn.textContent = '🔴 مباشر الآن';
-  liveBtn.addEventListener('click', async () => {
-    await loadLiveNow();
-    liveNowEl.hidden = false;
-    appSettings.openSheet('🔴 مباشر الآن', liveNowEl);
-  });
-  body.append(
-    body.querySelector('.sb-search'),
-    body.querySelector('[data-dacc="dscBuy"]'),
-    document.getElementById('dscBuy'),
-    liveBtn,
-    document.getElementById('dscChannels'),
-    discFeat,
-  );
-}
 setTimeout(() => rewardsCard.refresh(), 1500);
 setInterval(() => rewardsCard.refresh(), 5 * 60 * 1000);
 
