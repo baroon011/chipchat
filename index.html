@@ -26461,6 +26461,107 @@ function rtAccept(reqId, driver, now) {
   RT.trips.push(trip);
   return { ok: true, trip };
 }
+// ===== ربط الرحلات بالخادم =====
+const RT_SRV = { arrived: 'arrived', ongoing: 'started', completed: 'completed', cancelled: 'cancelled' };
+const RT_FROM_SRV = { accepted: 'accepted', arrived: 'arrived', started: 'ongoing', completed: 'completed', cancelled: 'cancelled' };
+let RP_OFFER_TIMER = null;
+let RP_PULSE = null;
+function rpPresenceErr(e) {
+  const m = String((e && e.message) || '');
+  if (m.indexOf('subscription_required') > -1) return 'يلزم اشتراك نشط لاستقبال الرحلات';
+  if (m.indexOf('driver_not_approved') > -1) return 'حسابك كسائق لم يُعتمد بعد';
+  return rgErr(e);
+}
+// إرسال الموقع إلى الخادم كل 20 ثانية طالما السائق متصل
+function rpServerPulse(d, on) {
+  clearInterval(RP_PULSE);
+  RP_PULSE = null;
+  if (!on) return;
+  RP_PULSE = setInterval(() => {
+    if (!d.online || !d.loc) return;
+    sbClient.rpc('ride_driver_presence', { p_online: true, p_lat: d.loc.lat, p_lng: d.loc.lng });
+  }, 20000);
+}
+async function rpLoadOffers(srv, d, ov) {
+  const { data, error } = await sbClient.rpc('ride_trip_offers');
+  if (!srv.isConnected) return;
+  srv.replaceChildren();
+  if (error) { srv.append(rgNotice(rgErr(error))); return; }
+  const rows = Array.isArray(data) ? data : [];
+  if (!rows.length) { srv.append(rgNotice(t('ride.noTrips'))); return; }
+  rows.forEach((o) => srv.append(rgRow(
+    rgEl('small', '', t('ride.fare') + ': ' + o.fare + ' · ' + o.km_to_pickup + ' ' + t('ride.kilometers')),
+    rgBtn(t('ride.acceptTrip'), 'go', async () => {
+      const { error: e } = await sbClient.rpc('ride_trip_accept', { p_trip: o.id });
+      if (e) { srv.prepend(rgNotice(rgErr(e))); return; }
+      const trip = rpAdoptTrip(o, d);
+      ov.remove();
+      rtTripOpen(trip, 'driver');
+    }))));
+}
+function rpAdoptTrip(o, d) {
+  const trip = {
+    id: 'sv' + o.id, serverId: o.id, requestId: null, driverId: d.id || null, driver: d,
+    status: 'accepted', createdAt: Date.now(),
+    quote: { fare: Number(o.fare), km: Number(o.km_to_pickup) || 0, minutes: 0, rule: { ...RP_RULE_TEST, currency: 'ج.م' } },
+    messages: [], cashConfirmed: false, ratings: {}, fee: 0,
+    pickup: { lat: o.pickup_lat, lng: o.pickup_lng, text: o.pickup_text },
+    dropoff: { lat: o.dropoff_lat, lng: o.dropoff_lng, text: o.dropoff_text },
+  };
+  d.busy = true;
+  RT.trips.push(trip);
+  return trip;
+}
+function rtSyncServer(trip, to) {
+  if (!trip.serverId || !RT_SRV[to]) return;
+  sbClient.rpc('ride_trip_set_status', { p_trip: trip.serverId, p_status: RT_SRV[to] }).then(({ error }) => {
+    if (error) console.warn('ride status', error.message);
+  });
+}
+// الراكب: إرسال الطلب إلى الخادم، ثم انتظار سائق يقبله
+async function rpServerRequest(got, req, out) {
+  out.replaceChildren(rgNotice(t('ride.waitingDriver')));
+  const { data, error } = await sbClient.rpc('ride_trip_request', {
+    p_pl: got.pickup.lat, p_pg: got.pickup.lng, p_ptext: '',
+    p_dl: got.dropoff.lat, p_dg: got.dropoff.lng, p_dtext: '',
+  });
+  if (error) { out.replaceChildren(rgNotice(rgErr(error))); return; }
+  req.serverId = data;
+  rpWaitRider(req, out, Date.now());
+}
+function rpWaitRider(req, out, startedAt) {
+  clearInterval(req.pollTimer);
+  req.pollTimer = setInterval(async () => {
+    if (!out.isConnected) { clearInterval(req.pollTimer); return; }
+    if (Date.now() - startedAt > 5 * 60 * 1000) {
+      clearInterval(req.pollTimer);
+      out.replaceChildren(rgNotice(t('ride.noneNearby')));
+      return;
+    }
+    const { data, error } = await sbClient.rpc('ride_trip_mine');
+    if (error || !Array.isArray(data)) return;
+    const row = data.find((x) => x.id === req.serverId);
+    if (!row || !row.driver_id) return;
+    clearInterval(req.pollTimer);
+    const trip = rpAdoptRiderTrip(row, req);
+    const ov = out.closest('.ride-ov');
+    if (ov) ov.remove();
+    rtTripOpen(trip, 'rider');
+  }, 4000);
+}
+function rpAdoptRiderTrip(row, req) {
+  const trip = {
+    id: 'sv' + row.id, serverId: row.id, requestId: req.id, driverId: null,
+    driver: { id: null, name: 'السائق', loc: null, busy: true },
+    status: RT_FROM_SRV[row.status] || 'accepted', createdAt: Date.now(),
+    quote: { fare: Number(row.fare), km: 0, minutes: 0, rule: { ...RP_RULE_TEST, currency: 'ج.م' } },
+    messages: [], cashConfirmed: false, ratings: {}, fee: 0,
+    pickup: req.pickup, dropoff: req.dropoff,
+  };
+  RT.trips.push(trip);
+  return trip;
+}
+
 function rtMove(trip, to) {
   if (!trip || !rtCan(trip.status, to)) return { error: 'bad-transition' };
   if (to === 'cancelled' && trip.status === 'arrived') trip.fee = trip.quote.rule.cancel_fee || 0;
@@ -26469,6 +26570,7 @@ function rtMove(trip, to) {
   if (to === 'completed' || to === 'cancelled') {
     if (trip.driver) trip.driver.busy = false;
   }
+  rtSyncServer(trip, to);
   return { ok: true, trip };
 }
 // رسالة سريعة من قائمة ثابتة فقط (لا نص حر في هذه المرحلة)
@@ -26586,7 +26688,7 @@ function rtRequestOpen() {
     const offered = rpNearest(drivers(), got.pickup, Date.now(), RT_OFFER_MAX).map((x) => x.driver);
     const r = rtRequest(got.pickup, got.dropoff, got.quote, undefined, offered);
     if (r.error) { out.prepend(rgNotice(t('ride.errFields'))); return; }
-    rtChoiceBox(out, r.req);
+    rpServerRequest(got, r.req, out);
   });
   // بحث بالعنوان: يضع النتيجة في الوضع المختار (انطلاق أو وصول)
   const searchIn = rgInput(t('ride.searchAddr'), { type: 'search' });
@@ -27009,10 +27111,15 @@ function rpDriverOpen() {
     body.replaceChildren();
     const canGo = rpCanGoOnline(d, Date.now());
     const eligible = rpEligibleDriver(d, Date.now());
-    const online = rgBtn(d.online ? t('ride.online') : t('ride.offline'), 'it', () => {
+    const online = rgBtn(d.online ? t('ride.online') : t('ride.offline'), 'it', async () => {
       if (!d.online && !canGo) { body.prepend(rgNotice(t('ride.subPending'))); return; }
-      d.online = !d.online;
-      rpTrackSet(d, d.online);
+      const want = !d.online;
+      const loc = want && d.loc ? d.loc : null;
+      const { error } = await sbClient.rpc('ride_driver_presence', { p_online: want, p_lat: loc ? loc.lat : null, p_lng: loc ? loc.lng : null });
+      if (error) { body.prepend(rgNotice(rpPresenceErr(error))); return; }
+      d.online = want;
+      rpTrackSet(d, want);
+      rpServerPulse(d, want);
       render();
     });
     body.append(online);
@@ -27020,6 +27127,16 @@ function rpDriverOpen() {
     else if (d.online && !d.loc) body.append(rgNotice(t('ride.noLocation')));
     const open = RT.requests.filter((r) => r.status === 'open' && r.expiresAt > Date.now() && rtVisibleTo(r, d, Date.now()));
     body.append(rgEl('div', 'ride-steps', t('ride.openRequests')));
+    const srv = rgEl('div', '');
+    body.append(srv);
+    clearInterval(RP_OFFER_TIMER);
+    if (d.online && canGo) {
+      rpLoadOffers(srv, d, ov);
+      RP_OFFER_TIMER = setInterval(() => {
+        if (!ov.isConnected) { clearInterval(RP_OFFER_TIMER); return; }
+        if (d.online && !d.busy) rpLoadOffers(srv, d, ov);
+      }, 8000);
+    }
     if (!d.online || !eligible || !open.length) {
       body.append(rgNotice(t('ride.noTrips')));
     } else {
