@@ -8619,11 +8619,8 @@ function initChat({ onSend = () => {}, onSendMedia = () => {}, onAudioGift = () 
     b.className = 'gifts-pack';
     b.textContent = `🪙 ${p.coins}  •  ${p.price}`;
     b.addEventListener('click', () => {
-      // وضع التجربة: الدفع لسه مش متربط، فالعملات بتتضاف للاختبار بس
-      // الشراء التجريبي مغلق افتراضياً: لا تضاف عملات مجانية إلا إذا فُعّل وضع الاختبار يدوياً
-      if (window.CC_COIN_TEST !== true) { boxNote('coins.paySoon'); return; }
-      addCoins(p.coins);
-      boxNote('coins.testMode');
+      // الدفع لسه مش متربط: لا تُضاف أي عملات من المتصفح، والرصيد الحقيقي يأتي من الخادم فقط
+      boxNote('coins.paySoon');
     });
     packsEl.append(b);
   });
@@ -18463,17 +18460,20 @@ function atFeatured() {
       list.replaceChildren(...(rows.length ? rows.map((r) =>
         atRow((r.chan || r.chan_id) + " · " + (r.owner || ""), atStamp(r.created_at), [
           atBtn(t("at.common.approve"), "chip", async () => {
-            const { error: e } = await sbClient.rpc("chan_admin_featured_review", { p_req: r.id, p_accept: true });
+            const { error: e } = await sbClient.rpc("chan_admin_featured_review", { p_req: r.id, p_accept: true, p_days: Math.min(365, Math.max(1, Number(days.value) || 90)) });
             if (e) return note(e.message); draw();
           }),
           atBtn(t("at.common.reject"), "chip at-danger", async () => {
-            const { error: e } = await sbClient.rpc("chan_admin_featured_review", { p_req: r.id, p_accept: false });
+            const { error: e } = await sbClient.rpc("chan_admin_featured_review", { p_req: r.id, p_accept: false, p_days: 90 });
             if (e) return note(e.message); draw();
           }),
         ])) : [atEmpty()]));
     } catch (e) { note(e.message || String(e)); }
   };
-  box.append(list);
+  const days = document.createElement("input");
+  days.type = "number"; days.min = "1"; days.max = "365"; days.value = "90";
+  days.placeholder = "عدد الأيام (1 إلى 365)";
+  box.append(days, list);
   draw();
   return box;
 }
