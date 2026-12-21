@@ -6307,6 +6307,7 @@ img.grp-av { display: block; }
           <button class="sb-item" type="button" data-admin="chReports" data-i18n="admin.chReports"></button>
           <button class="sb-item" type="button" data-admin="feedback" data-i18n="admin.complaints"></button>
           <button class="sb-item" type="button" data-admin="verify" data-i18n="admin.verify"></button>
+          <button class="sb-item" type="button" data-admin="featured">⭐ طلبات ظهور القنوات</button>
           <button class="sb-item" type="button" data-admin="clean" data-i18n="admin.cleanMedia"></button>
           </div>
         </div>
@@ -18449,6 +18450,33 @@ function atLicenses() {
   return box;
 }
 
+function atFeatured() {
+  const box = atEl("div", "at-box");
+  const list = atEl("div");
+  const note = (msg) => list.replaceChildren(atEl("p", "at-note", msg));
+  const draw = async () => {
+    note("…");
+    try {
+      const { data, error } = await sbClient.rpc("chan_admin_featured_list");
+      if (error) throw error;
+      const rows = data || [];
+      list.replaceChildren(...(rows.length ? rows.map((r) =>
+        atRow((r.chan || r.chan_id) + " · " + (r.owner || ""), atStamp(r.created_at), [
+          atBtn(t("at.common.approve"), "chip", async () => {
+            const { error: e } = await sbClient.rpc("chan_admin_featured_review", { p_req: r.id, p_accept: true });
+            if (e) return note(e.message); draw();
+          }),
+          atBtn(t("at.common.reject"), "chip at-danger", async () => {
+            const { error: e } = await sbClient.rpc("chan_admin_featured_review", { p_req: r.id, p_accept: false });
+            if (e) return note(e.message); draw();
+          }),
+        ])) : [atEmpty()]));
+    } catch (e) { note(e.message || String(e)); }
+  };
+  box.append(list);
+  draw();
+  return box;
+}
 const AT_TOOLS = {
   announce: atAnnounce,
   clearRoom: atClearRoom,
@@ -18464,6 +18492,7 @@ const AT_TOOLS = {
   clean: atClean,
   musicOps: atMusicOps,
   verify: atVerify,
+  featured: atFeatured,
   ads: atAds,
   shop: atShop,
   earn: atEarn,
@@ -29692,7 +29721,9 @@ async function loadAdminRole() {
   try {
     const { data, error } = await sbClient.rpc('is_staff');
     if (error) throw error;
-    applyAdminRole(data === true);
+    // المشرف الرئيسي في app_admins يرى أدوات الإدارة وألوان الاسم حتى لو لم يكن في طاقم الموظفين
+    const ad = await sbClient.rpc('is_app_admin');
+    applyAdminRole(data === true || (!ad.error && ad.data === true));
   } catch (e) {
     applyAdminRole(false);
   }
@@ -32295,7 +32326,7 @@ async function discSearch(qIn) {
     if (!x || seen.has(x.id)) return;
     seen.add(x.id);
     const ico = { stars: '⭐', barber: '✂️', pub: '📰', publishing: '📰', commercial: '🛒' }[x.type] || '•';
-    const label = ico + ' ' + (x.name || '') + (x.live ? ' 🔴' : '') + (x.owner_nick ? ' — ' + x.owner_nick : '');
+    const label = ico + ' ' + (x.name || '') + (x.live ? ' 🔴' : '') + (x.featured ? ' ⭐' : '') + (x.owner_nick ? ' — ' + x.owner_nick : '');
     if (x.type === 'stars') chanRows.push(chanBtn(label, () => openStarFromSearch(x.id), 'chan-bar-btn'));
     else if (x.mine) chanRows.push(chanBtn(label, () => { discover.close(); const c = myChannels.find((m) => m.id === x.id); if (c) openChanView(c); }, 'chan-bar-btn'));
     else chanRows.push(chanBtn(label, () => chanJoinByCode(x.code), 'chan-bar-btn'));
