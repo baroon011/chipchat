@@ -6290,7 +6290,6 @@ img.grp-av { display: block; }
           <button class="sb-item" type="button" data-admin="announce" data-i18n="admin.announce"></button>
           <button class="sb-item" type="button" data-admin="clearRoom" data-i18n="admin.clearRoom"></button>
           <button class="sb-item" type="button" data-admin="audit" data-i18n="admin.audit"></button>
-          <button class="sb-item" type="button" data-admin="gifts" data-i18n="admin.gifts"></button>
           <button class="sb-item" type="button" data-admin="avatars" data-i18n="admin.avatars"></button>
           <button class="sb-item" type="button" data-admin="rooms" data-i18n="admin.rooms"></button>
           </div>
@@ -6303,6 +6302,8 @@ img.grp-av { display: block; }
           <button class="sb-item" type="button" data-admin="earn" data-i18n="admin.payments"></button>
           <button class="sb-item" type="button" data-admin="adOrders" data-i18n="admin.adOrders"></button>
           <button class="sb-item" type="button" data-admin="licenses">🎟 رخص التفعيل</button>
+          <button class="sb-item" type="button" data-admin="gifts" data-i18n="admin.gifts"></button>
+          <button class="sb-item" type="button" data-admin="musicPurchases">🎵 مشتريات مشغل الموسيقى</button>
           </div>
         </div>
         <div class="st-card">
@@ -6315,7 +6316,6 @@ img.grp-av { display: block; }
           <button class="sb-item" type="button" data-admin="verify" data-i18n="admin.verify"></button>
           <button class="sb-item" type="button" data-admin="featured">⭐ طلبات ظهور القنوات</button>
           <button class="sb-item" type="button" data-admin="directVerify">🔐 توثيق مباشر بالاسم</button>
-          <button class="sb-item" type="button" data-admin="paidPrices">💰 أسعار المدفوعات</button>
           <button class="sb-item" type="button" data-admin="clean" data-i18n="admin.cleanMedia"></button>
           </div>
         </div>
@@ -17508,6 +17508,43 @@ async function atLoadConfig(key, fb) {
   return data && data.value !== null && data.value !== undefined ? data.value : fb;
 }
 
+// حفظ سعر واحد على الخادم مع الحفاظ على باقي الأسعار
+async function atSavePaid(key, value) {
+  const cur = await sbClient.rpc('paid_prices_get');
+  if (cur.error) return cur.error;
+  const next = Object.assign({}, cur.data || {}, { [key]: value });
+  const r = await sbClient.rpc('paid_prices_set', { p_prices: next });
+  if (!r.error) ccLoadPaidPrices();
+  return r.error || null;
+}
+// أسعار مشتريات مشغل الموسيقى (الأشكال المدفوعة)، وأي ميزة مدفوعة جديدة تُضاف هنا
+function atMusicPurchases() {
+  const box = atEl('div', 'at-box');
+  const msg = atEl('p', 'app-note', '…');
+  box.append(msg);
+  const items = [['skin_rose', '🌹 الوردة الراقصة'], ['skin_aurora', '🌫️ الضباب الراقص']];
+  sbClient.rpc('paid_prices_get').then((r) => {
+    if (r.error) { msg.textContent = r.error.message; return; }
+    const p = r.data || {};
+    msg.textContent = 'حدد سعر كل شكل بالعملات (0 = مجاني).';
+    items.forEach(([k, label]) => {
+      const input = atInput(p[k] != null ? p[k] : 0, 'number');
+      input.min = '0';
+      input.className = 'at-input at-num';
+      box.append(atRow(label, '', [
+        atField(t('at.common.price'), input),
+        atBtn(t('at.common.save'), 'chip', async () => {
+          const err = await atSavePaid(k, Math.max(0, Math.round(+input.value || 0)));
+          const head = input.closest('.at-row').querySelector('.at-head');
+          head.querySelector('.at-small')?.remove();
+          head.append(atEl('small', 'at-small', err ? t('at.common.failed') : t('at.common.saved')));
+        }),
+      ]));
+    });
+  }, (e) => { msg.textContent = e.message || String(e); });
+  return box;
+}
+
 function atGifts() {
   const box = atEl('div', 'at-box');
   for (const g of GIFTS) {
@@ -17518,10 +17555,7 @@ function atGifts() {
       atRow(g.e + ' ' + t(g.labelKey), '', [
         atField(t('at.common.price'), input),
         atBtn(t('at.common.save'), 'chip', async () => {
-          const all = {};
-          GIFTS.forEach((x) => { all[x.id] = x.p; });
-          all[g.id] = Math.max(0, Math.round(+input.value || 0));
-          const err = await atSaveConfig('gift_prices', all);
+          const err = await atSavePaid(g.id, Math.max(0, Math.round(+input.value || 0)));
           const head = input.closest('.at-row').querySelector('.at-head');
           head.querySelector('.at-small')?.remove();
           head.append(atEl('small', 'at-small', err ? t('at.common.failed') : t('at.common.saved')));
@@ -18537,44 +18571,6 @@ function atFeatured() {
   draw();
   return box;
 }
-// قائمة أسعار المدفوعات: الهدايا (0 = مجانية) والمقطع الصوتي، تُحفظ على الخادم دفعة واحدة
-function atPaidPrices() {
-  const box = atEl("div", "at-box");
-  const msg = atEl("p", "app-note");
-  const list = atEl("div");
-  const keys = [["audio", "🎵 إهداء المقطع الصوتي"]].concat(GIFTS.map((g) => [g.id, t(g.labelKey)]), [["skin_rose", "🌹 الوردة الراقصة"], ["skin_aurora", "🌫️ الضباب الراقص"]]);
-  const inputs = {};
-  const draw = async () => {
-    msg.textContent = "…";
-    const { data, error } = await sbClient.rpc("paid_prices_get");
-    if (error) { msg.textContent = error.message; return; }
-    const p = data || {};
-    msg.textContent = "";
-    list.replaceChildren(...keys.map(([k, label]) => {
-      const i = atInput(p[k] != null ? p[k] : 0, "number");
-      i.min = "0";
-      i.step = "1";
-      inputs[k] = i;
-      return atField(label, i);
-    }));
-  };
-  const save = async () => {
-    const out = {};
-    for (const [k] of keys) {
-      const v = inputs[k].value.trim();
-      if (!/^\d+$/.test(v) || +v > 1000000) { msg.textContent = "أدخل أرقاماً صحيحة من 0 إلى 1000000"; return; }
-      out[k] = +v;
-    }
-    const { error } = await sbClient.rpc("paid_prices_set", { p_prices: out });
-    if (error) { msg.textContent = error.message; return; }
-    msg.textContent = "تم الحفظ";
-    ccLoadPaidPrices();
-  };
-  box.append(msg, list, atBtn("حفظ الأسعار", "chip", save));
-  draw();
-  return box;
-}
-
 function atDirectVerify() {
   const box = atEl("div", "at-box");
   const input = document.createElement("input");
@@ -18612,6 +18608,7 @@ const AT_TOOLS = {
   clearRoom: atClearRoom,
   audit: atAudit,
   gifts: atGifts,
+  musicPurchases: atMusicPurchases,
   avatars: atAvatars,
   reports: atReports,
   muted: atMuted,
@@ -18624,7 +18621,6 @@ const AT_TOOLS = {
   verify: atVerify,
   featured: atFeatured,
   directVerify: atDirectVerify,
-  paidPrices: atPaidPrices,
   ads: atAds,
   shop: atShop,
   earn: atEarn,
@@ -30441,7 +30437,7 @@ function ccLoadPaidPrices() {
     const p = r && r.data;
     if (p && typeof p === 'object') {
       ccPaid = p;
-      GIFTS.forEach((g) => { if (p[g.id] != null) g.p = +p[g.id]; });
+      applyGiftPrices(p);
       if (p.audio != null) AUDIO_PRICE = +p.audio;
     }
     vaLoadOwned();
@@ -33013,7 +33009,6 @@ async function loadAppConfig() {
         applySavedCover();
       }
     }
-    if (map.gift_prices && typeof map.gift_prices === 'object') applyGiftPrices(map.gift_prices);
     profile.setAvatarPool(Array.isArray(map.avatar_pool) ? map.avatar_pool : []);
     setAdsRemote(map.ads && typeof map.ads === 'object' ? map.ads : {});
     adPlans = Array.isArray(map.ad_plans) ? map.ad_plans.filter((p) => +p.price > 0) : [];
