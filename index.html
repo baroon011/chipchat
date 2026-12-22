@@ -26479,6 +26479,17 @@ function rpPresenceErr(e) {
   if (m.indexOf('driver_not_approved') > -1) return 'حسابك كسائق لم يُعتمد بعد';
   return rgErr(e);
 }
+// يطلب موقع السائق الآن؛ يرجع false إن رفض المتصفح الإذن أو تعذّر الموقع
+function rpGetLoc(d) {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) { resolve(false); return; }
+    navigator.geolocation.getCurrentPosition((pos) => {
+      d.loc = { lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) };
+      d.locAt = Date.now();
+      resolve(true);
+    }, () => resolve(false), { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
+  });
+}
 // إرسال الموقع إلى الخادم كل 20 ثانية طالما السائق متصل
 function rpServerPulse(d, on) {
   clearInterval(RP_PULSE);
@@ -27177,6 +27188,10 @@ function rpDriverOpen() {
     const online = rgBtn(d.online ? t('ride.online') : t('ride.offline'), 'it', async () => {
       if (!d.online && !canGo) { body.prepend(rgNotice(t('ride.subPending'))); return; }
       const want = !d.online;
+      if (want && !d.loc && !(await rpGetLoc(d))) {
+        body.prepend(rgNotice(RIDE_TX('ride.locNeeded', 'فعّل الموقع للمتصفح ثم اضغط متصل من جديد')));
+        return;
+      }
       const loc = want && d.loc ? d.loc : null;
       const { error } = await sbClient.rpc('ride_driver_presence', { p_online: want, p_lat: loc ? loc.lat : null, p_lng: loc ? loc.lng : null });
       if (error) { body.prepend(rgNotice(rpPresenceErr(error))); return; }
