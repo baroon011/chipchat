@@ -5110,7 +5110,7 @@ img.grp-av { display: block; }
 .ride-box h3 { margin: 0 0 4px; font-size: 17px; }
 .ride-box.ride-full { position: fixed; inset: 0; width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; border: 0; }
 .ride-ov.ride-hid { display: none; }
-.ride-bar { display: flex; gap: 8px; justify-content: flex-end; margin: 0 0 6px; }
+.ride-bar { display: flex; gap: 8px; justify-content: flex-start; margin: 0 0 6px; padding-inline-start: 0; }
 .ride-bar button { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 16px var(--font); cursor: pointer; padding: 0; }
 .ride-min-bubble { position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); z-index: 211; width: 56px; height: 56px; border-radius: 50%; border: 0; background: linear-gradient(90deg, var(--pink), var(--purple)); color: #fff; font-size: 24px; box-shadow: var(--shadow-bulge); cursor: pointer; }
 .ride-box h4 { margin: 12px 0 4px; font-size: 15px; color: var(--purple); }
@@ -25601,6 +25601,10 @@ function rgFile(box, key, label) {
 // ----- المدخل: اختيار الدور -----
 function rgHub() {
   const { ov, box } = rgOv(t('ride.hubTitle'));
+  const act = rgEl('div', '');
+  box.append(act);
+  rtPaintActive(act, ov);
+  rtRestoreActive().then(() => rtPaintActive(act, ov));
   box.append(rgBtn(t('ride.requestRide'), 'go', () => { ov.remove(); rtRequestOpen(); }));
   if (RG.driver && RG.driver.status === 'approved') box.append(rgBtn(t('ride.driverPanel'), 'go', () => { ov.remove(); rpDriverOpen(); }));
   box.append(rgBtn(RIDE_TX('ride.invTitle', 'دعوات الانضمام لشركة'), 'it', () => { ov.remove(); rgInvitesOpen(); }));
@@ -26603,6 +26607,7 @@ function rpGetLoc(d) {
 let RP_ACTIVE = null;
 // عند عودة التطبيق للمقدمة (بعد قفل الهاتف أو تبديل التطبيق) نحدّث الموقع فوراً
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') rtRestoreActive();
   const d = RP_ACTIVE;
   if (document.visibilityState !== 'visible' || !d || !d.online) return;
   rpGetLoc(d).then((ok) => {
@@ -26665,7 +26670,7 @@ function rtStatusPollStart() {
   RT_STATUS_TIMER = setInterval(rtStatusPollTick, 5000);
 }
 async function rtStatusPollTick() {
-  const live = RT.trips.filter((x) => x.serverId && x.riderSide && x.status !== 'completed' && x.status !== 'cancelled');
+  const live = RT.trips.filter((x) => x.serverId && x.status !== 'completed' && x.status !== 'cancelled');
   if (!live.length) return;
   for (const trip of live) {
     const { data, error } = await sbClient.rpc('ride_trip_status_of', { p_trip: trip.serverId });
@@ -26678,15 +26683,66 @@ async function rtStatusPollTick() {
     rtAnnounce(trip);
   }
 }
-function rtAnnounce(trip) {
-  const text = trip.status === 'completed' ? RIDE_TX('ride.tripEndedNote', 'انتهت الرحلة، قيّم تجربتك')
+function rtAdoptServerRow(row, role) {
+  const driver = role === 'driver' ? (RG.driver || { id: null, name: '', loc: null }) : { id: null, name: 'السائق', loc: null };
+  driver.busy = role === 'driver';
+  return {
+    id: 'sv' + row.id, serverId: row.id, requestId: null,
+    driverId: role === 'driver' ? driver.id || null : null, driver,
+    status: RT_FROM_SRV[row.status] || 'accepted', createdAt: Date.now(), riderSide: role === 'rider',
+    quote: { fare: Number(row.fare), km: 0, minutes: 0, rule: { ...RP_RULE_TEST, currency: 'ج.م' } },
+    messages: [], cashConfirmed: false, ratings: {}, fee: 0,
+    pickup: { lat: row.pickup_lat, lng: row.pickup_lng, text: row.pickup_text },
+    dropoff: { lat: row.dropoff_lat, lng: row.dropoff_lng, text: row.dropoff_text },
+  };
+}
+let RT_RESTORING = false;
+// يعيد الرحلات الجارية من الخادم بعد إعادة فتح التطبيق أو المتصفح
+async function rtRestoreActive() {
+  if (RT_RESTORING) return;
+  RT_RESTORING = true;
+  try {
+    const uid = await rgUid();
+    if (!uid) return;
+    const { data, error } = await sbClient.rpc('ride_trip_mine');
+    if (error || !Array.isArray(data)) return;
+    let added = 0;
+    for (const row of data) {
+      if (!['accepted', 'arrived', 'started'].includes(row.status)) continue;
+      if (RT.trips.some((x) => x.serverId === row.id)) continue;
+      const role = row.rider_id === uid ? 'rider' : 'driver';
+      const trip = rtAdoptServerRow(row, role);
+      RT.trips.push(trip);
+      added++;
+      if (added === 1) rtAnnounce(trip, RIDE_TX('ride.activeTripNote', 'لديك رحلة جارية لم تنتهِ بعد'));
+    }
+    if (RT.trips.some((x) => x.serverId && x.status !== 'completed' && x.status !== 'cancelled')) rtStatusPollStart();
+  } catch (e) {
+    /* يُعاد المحاولة عند العودة للتطبيق */
+  } finally {
+    RT_RESTORING = false;
+  }
+}
+// أزرار الرحلات الجارية داخل القائمة الرئيسية لرايد
+function rtPaintActive(host, ov) {
+  host.replaceChildren();
+  RT.trips.filter((x) => x.serverId && x.status !== 'completed' && x.status !== 'cancelled').forEach((trip) => {
+    const role = trip.riderSide ? 'rider' : 'driver';
+    host.append(rgBtn(RIDE_TX('ride.resumeTrip', 'متابعة الرحلة الجارية') + ' · ' + t('ride.st' + rtStateKey(trip.status)), 'go', () => {
+      ov.remove();
+      rtTripOpen(trip, role);
+    }));
+  });
+}
+function rtAnnounce(trip, override) {
+  const text = override || (trip.status === 'completed' ? RIDE_TX('ride.tripEndedNote', 'انتهت الرحلة، قيّم تجربتك')
     : trip.status === 'cancelled' ? RIDE_TX('ride.tripCancelledNote', 'تم إلغاء الرحلة')
-    : RIDE_TX('ride.tripUpdated', 'تم تحديث حالة الرحلة');
+    : RIDE_TX('ride.tripUpdated', 'تم تحديث حالة الرحلة'));
   const bar = rgEl('div', 'rp-in-bar');
   bar.style.cssText = RP_BAR_CSS;
   bar.append(rgEl('div', '', text));
   bar.append(rgRow(
-    rgBtn(RIDE_TX('ride.openTrip', 'فتح الرحلة'), 'go', () => { bar.remove(); rtTripOpen(trip, 'rider'); }),
+    rgBtn(RIDE_TX('ride.openTrip', 'فتح الرحلة'), 'go', () => { bar.remove(); rtTripOpen(trip, trip.riderSide ? 'rider' : 'driver'); }),
     rgBtn(RIDE_TX('ride.dismiss', 'إغلاق'), 'it', () => bar.remove())
   ));
   document.body.append(bar);
@@ -30850,7 +30906,7 @@ ccLoadPaidPrices();
 sbClient.auth.onAuthStateChange((ev) => {
   if (ev !== 'SIGNED_IN') return;
   ccLoadPaidPrices();
-  setTimeout(() => rgLoadSelf().then(() => { RG_SELF_AT = Date.now(); }), 1500);
+  setTimeout(() => rgLoadSelf().then(() => { RG_SELF_AT = Date.now(); rtRestoreActive(); }), 1500);
 });
 // إذا كانت الجلسة محفوظة من قبل يدخل المستخدم مباشرة
 // شاشة الدخول تبقى مخفية حتى نعرف هل يوجد حساب محفوظ، فلا تظهر للحظة ثم تختفي عند التحديث
