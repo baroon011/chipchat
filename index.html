@@ -26567,13 +26567,25 @@ function rpIncomingStart(d) {
 // بانر صغير أعلى الشاشة لا يغطي التطبيق، ويبقى حتى يقرر السائق (قبول أو رفض أو انتهاء المهلة)
 function rpShowIncoming(o, d) {
   RP_IN_SEEN.add(o.id);
-  const bar = rgEl('div', 'rp-in-bar');
+  const bar = rgEl('div', 'ride-box ride-inc');
   bar.setAttribute('role', 'alert');
-  bar.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:9999;background:#fff;color:#0b3d4a;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);padding:12px;font-size:14px;direction:rtl';
-  const finish = () => { rpRingStop(); bar.remove(); if (RP_IN_BAR === bar) RP_IN_BAR = null; };
-  bar.append(rgEl('b', '', RIDE_TX('ride.newTrip', 'طلب رحلة جديد')));
-  bar.append(rgEl('div', '', t('ride.fare') + ': ' + o.fare + ' · ' + o.km_to_pickup + ' كم للوصول إليه'));
-  bar.append(rgEl('div', '', RIDE_TX('ride.fromLabel', 'من') + ': ' + (o.pickup_text || '—')));
+  bar.style.cssText = 'position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:9999;width:auto;max-width:520px;margin:0 auto;max-height:86vh;overflow-y:auto;box-shadow:0 10px 30px rgba(0,0,0,.4)';
+  let left = 90;
+  let cd = null;
+  const timer = rgEl('small', 'ride-inc-timer', '');
+  const paintTimer = () => { timer.textContent = RIDE_TX('ride.offerLeft', 'ينتهي العرض خلال') + ' ' + left + ' ' + RIDE_TX('ride.seconds', 'ثانية'); };
+  const finish = () => {
+    rpRingStop();
+    if (cd) clearInterval(cd);
+    bar.remove();
+    if (RP_IN_BAR === bar) RP_IN_BAR = null;
+  };
+  bar.append(rgEl('h3', '', RIDE_TX('ride.newTrip', 'طلب رحلة جديد')));
+  bar.append(rgEl('div', 'ride-line', RIDE_TX('ride.fareEst', 'السعر') + ': ' + o.fare + ' ج.م'));
+  bar.append(rgEl('div', 'ride-line', RIDE_TX('ride.pickupDist', 'يبعد عنك') + ': ' + Number(o.km_to_pickup || 0).toFixed(1) + ' ' + RIDE_TX('ride.kmUnit', 'كم')));
+  bar.append(rgEl('div', 'ride-line', RIDE_TX('ride.fromLabel', 'من') + ': ' + (o.pickup_text || '—')));
+  bar.append(rgEl('div', 'ride-line', RIDE_TX('ride.toLabel', 'إلى') + ': ' + (o.dropoff_text || '—')));
+  bar.append(timer);
   bar.append(rgRow(
     rgBtn(RIDE_TX('ride.acceptTrip', 'قبول الرحلة'), 'go', async () => {
       const { error } = await sbClient.rpc('ride_trip_accept', { p_trip: o.id });
@@ -26585,12 +26597,10 @@ function rpShowIncoming(o, d) {
   ));
   document.body.append(bar);
   RP_IN_BAR = bar;
+  paintTimer();
+  cd = setInterval(() => { left -= 1; if (left <= 0) finish(); else paintTimer(); }, 1000);
   rpRingStart();
-  if ('Notification' in window && Notification.permission === 'granted') {
-    try { new Notification(RIDE_TX('ride.newTrip', 'طلب رحلة جديد'), { body: (o.pickup_text || '') + ' · ' + o.fare, tag: o.id, requireInteraction: true }); } catch (e) { /* اختياري */ }
-  }
-  setTimeout(() => { if (bar.isConnected) finish(); }, 90 * 1000);
-}
+} 
 
 // يطلب موقع السائق الآن؛ يرجع false إن رفض المتصفح الإذن أو تعذّر الموقع
 function rpGetLoc(d) {
@@ -26675,6 +26685,18 @@ async function rtStatusPollTick() {
   for (const trip of live) {
     const { data, error } = await sbClient.rpc('ride_trip_status_of', { p_trip: trip.serverId });
     if (error || !data) continue;
+    if (trip.riderSide && trip.status !== 'completed' && trip.status !== 'cancelled') {
+      const { data: info } = await sbClient.rpc('ride_trip_driver_info', { p_trip: trip.serverId });
+      if (info && info.lat != null && info.lng != null) {
+        trip.driver.name = info.name;
+        trip.driver.phone = info.phone;
+        trip.driver.loc = { lat: Number(info.lat), lng: Number(info.lng) };
+        if (trip.mapApi && trip.mapState && trip.uiOv && trip.uiOv.isConnected) {
+          trip.mapState.drivers = [trip.driver];
+          trip.mapApi.redraw();
+        }
+      }
+    }
     const next = RT_FROM_SRV[data.status];
     if (!next || next === trip.status) continue;
     trip.status = next;
@@ -26803,7 +26825,7 @@ function rpWaitRider(req, out, startedAt, got) {
   };
   out.replaceChildren(rgNotice(t('ride.waitingDriver')), rgBtn(RIDE_TX('ride.cancelRequest', 'إلغاء الطلب'), 'it', cancel));
   req.pollTimer = setInterval(async () => {
-    if (!out.isConnected) { clearInterval(req.pollTimer); return; }
+    if (!req.serverId) { clearInterval(req.pollTimer); return; }
     if (Date.now() - startedAt > 90 * 1000) {
       clearInterval(req.pollTimer);
       stopServer();
@@ -26813,12 +26835,16 @@ function rpWaitRider(req, out, startedAt, got) {
       );
       return;
     }
-    const { data, error } = await sbClient.rpc('ride_trip_mine');
-    if (error || !Array.isArray(data)) return;
-    const row = data.find((x) => x.id === req.serverId);
-    if (!row || !row.driver_id) return;
+    const { data, error } = await sbClient.rpc('ride_trip_status_of', { p_trip: req.serverId });
+    if (error || !data) return;
+    if (data.status === 'requested') return;
     clearInterval(req.pollTimer);
-    const trip = rpAdoptRiderTrip(row, req);
+    if (!['accepted', 'arrived', 'started'].includes(data.status)) {
+      req.serverId = null;
+      out.replaceChildren(rgNotice(RIDE_TX('ride.requestCancelled', 'تم إلغاء الطلب')));
+      return;
+    }
+    const trip = RT.trips.find((x) => x.serverId === data.id) || rpAdoptRiderTrip(data, req);
     const ov = out.closest('.ride-ov');
     if (ov) ov.remove();
     rtTripOpen(trip, 'rider');
@@ -27024,7 +27050,8 @@ function rtRequestOpen() {
 
 // ----- شاشة الرحلة (للطرفين) -----
 function rtTripOpen(trip, role) {
-  const { box } = rgOv(t('ride.tripAccepted'));
+  const { ov, box } = rgOv(t('ride.tripAccepted'));
+  trip.uiOv = ov;
   box.append(rgNotice(t('ride.localNote')));
   const st = rgEl('div', 'ride-line', t('ride.stateLabel') + ': ' + t('ride.st' + rtStateKey(trip.status)));
   box.append(st);
@@ -27034,13 +27061,22 @@ function rtTripOpen(trip, role) {
     const dest = trip.status === 'ongoing' && dropOk ? trip.dropoff : trip.pickup;
     const mapHost = rgEl('div', '');
     box.append(mapHost);
-    rmMount(mapHost, {
+    const mapState = {
       center: dest, z: 15, mode: 'drop', pickup: trip.pickup, drop: dropOk ? trip.dropoff : null,
-      drivers: role === 'driver' && RG.driver && RG.driver.loc ? [RG.driver] : [], onPick: () => {},
-    });
+      drivers: role === 'driver' ? (RG.driver && RG.driver.loc ? [RG.driver] : []) : (trip.driver && trip.driver.loc ? [trip.driver] : []),
+      onPick: () => {},
+    };
+    trip.mapState = mapState;
+    trip.mapApi = rmMount(mapHost, mapState);
     box.append(rgBtn(RIDE_TX('ride.openDirections', 'فتح الاتجاهات في الخرائط'), 'go', () => {
       window.open('https://www.google.com/maps/dir/?api=1&destination=' + dest.lat + ',' + dest.lng, '_blank', 'noopener');
     }));
+  }
+  if (role === 'rider' && trip.driver && trip.driver.phone) {
+    box.append(rgRow(
+      rgEl('div', 'ride-line', RIDE_TX('ride.yourDriver', 'السائق') + ': ' + (trip.driver.name || '—')),
+      rgBtn(RIDE_TX('ride.callDriver', 'اتصال بالسائق'), 'go', () => { window.location.href = 'tel:' + trip.driver.phone; })
+    ));
   }
   if (trip.fee) box.append(rgEl('div', 'ride-line', t('ride.cancelFee') + ': ' + trip.fee));
   if (role === 'driver') {
@@ -27163,7 +27199,64 @@ function rtIncoming(reason, ov) {
 }
 
 // ----- محادثة الرحلة: رسائل سريعة فقط -----
+// محادثة حقيقية عبر الخادم للرحلات المسجلة؛ الرحلات المحلية تبقى كما هي
+async function rtChatServerInit(trip, role, box, ov) {
+  void role;
+  const log = rgEl('div', '');
+  log.style.cssText = 'max-height:50vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:4px 0';
+  box.append(log);
+  const hint = rgEl('div', 'ride-note', '');
+  const input = document.createElement('textarea');
+  input.className = 'f';
+  input.rows = 2;
+  input.maxLength = 300;
+  input.placeholder = t('ride.textPh');
+  const seen = new Set();
+  let lastAt = null;
+  let me = null;
+  const addMsg = (m) => {
+    if (seen.has(m.id)) return;
+    seen.add(m.id);
+    const mine = me && m.sender_id === me;
+    const b = rgEl('div', '', m.body);
+    b.style.cssText = 'align-self:' + (mine ? 'flex-end' : 'flex-start') + ';max-width:80%;padding:8px 12px;border-radius:14px;background:' + (mine ? 'var(--purple)' : 'var(--line)') + ';color:' + (mine ? '#fff' : 'var(--ink)') + ';word-break:break-word';
+    log.append(b);
+    log.scrollTop = log.scrollHeight;
+    if (!lastAt || m.created_at > lastAt) lastAt = m.created_at;
+  };
+  const load = async () => {
+    if (!ov.isConnected) return false;
+    const { data, error } = await sbClient.rpc('ride_trip_msg_list', { p_trip: trip.serverId, p_after: lastAt });
+    if (error) { hint.textContent = ccSendErrText(error, RIDE_TX('ride.errSave', 'تعذّر تحميل الرسائل')); return true; }
+    (Array.isArray(data) ? data : []).forEach(addMsg);
+    return true;
+  };
+  const sendBtn = rgBtn(t('ride.sendText'), 'go', async () => {
+    const text = input.value.trim();
+    if (!text) return;
+    sendBtn.disabled = true;
+    const { data, error } = await sbClient.rpc('ride_trip_msg_send', { p_trip: trip.serverId, p_text: text });
+    sendBtn.disabled = false;
+    if (error) { hint.textContent = ccSendErrText(error, RIDE_TX('ride.errSave', 'تعذّر الإرسال')); return; }
+    input.value = '';
+    hint.textContent = '';
+    addMsg({ id: data.id, sender_id: data.sender_id, body: data.body, created_at: data.created_at });
+  });
+  box.append(input, hint, sendBtn);
+  me = await rgUid();
+  await load();
+  const timer = setInterval(async () => {
+    if (!ov.isConnected) { clearInterval(timer); return; }
+    await load();
+  }, 4000);
+}
 function rtChatOpen(trip, role) {
+  if (trip.serverId) {
+    const { box, ov } = rgOv(t('ride.chatTitle'));
+    rtHoldWhileOpen('chat', ov);
+    rtChatServerInit(trip, role, box, ov);
+    return;
+  }
   const { box, ov } = rgOv(t('ride.chatTitle'));
   rtHoldWhileOpen('chat', ov);
   box.append(rgNotice(t('ride.musicHeld')));
