@@ -26660,7 +26660,8 @@ function rtRequestOpen() {
     rpQuoteBox(pickupIn, dropIn, out);
     nearBox.replaceChildren();
     const list = rpNearest(drivers(), picked.pickup, Date.now(), 5);
-    if (!list.length) { nearBox.append(rgNotice(t('ride.noneNearby'))); return; }
+    // القائمة هنا معلومة فقط؛ السائقون الفعليون يُبحث عنهم على الخادم بعد إرسال الطلب
+    if (!list.length) { nearBox.append(rgNotice(RIDE_TX('ride.searchingNote', 'سنبحث عن أقرب سائق متاح بعد إرسال الطلب'))); return; }
     nearBox.append(rgEl('div', 'ride-steps', t('ride.nearest')));
     list.forEach((x) => nearBox.append(rgEl('div', 'ride-line', (x.driver.name || '—') + ' · ' + x.km + ' ' + t('ride.kilometers') + ' · ' + x.eta + ' ' + t('ride.minutes'))));
   };
