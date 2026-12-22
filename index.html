@@ -5108,6 +5108,11 @@ img.grp-av { display: block; }
 .ride-ov { position: fixed; inset: 0; z-index: 210; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
 .ride-box { position: relative; width: min(560px, 100%); max-height: 88vh; overflow-y: auto; background: var(--surface); color: var(--ink); font-family: var(--font); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-menu); min-width: 0; }
 .ride-box h3 { margin: 0 0 4px; font-size: 17px; }
+.ride-box.ride-full { position: fixed; inset: 0; width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; border: 0; }
+.ride-ov.ride-hid { display: none; }
+.ride-bar { display: flex; gap: 8px; justify-content: flex-end; margin: 0 0 6px; }
+.ride-bar button { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 16px var(--font); cursor: pointer; padding: 0; }
+.ride-min-bubble { position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); z-index: 211; width: 56px; height: 56px; border-radius: 50%; border: 0; background: linear-gradient(90deg, var(--pink), var(--purple)); color: #fff; font-size: 24px; box-shadow: var(--shadow-bulge); cursor: pointer; }
 .ride-box h4 { margin: 12px 0 4px; font-size: 15px; color: var(--purple); }
 .ride-x { position: absolute; top: 10px; inset-inline-end: 10px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; }
 .ride-body { display: flex; flex-direction: column; gap: 8px; }
@@ -25498,13 +25503,45 @@ function rgEl(tag, cls, text) {
   if (text != null) e.textContent = String(text);
   return e;
 }
+let RG_BUBBLE = null;
+let RG_MIN_OV = null;
+// تصغير شاشة رايد إلى أيقونة عائمة، والنقر عليها يعيدها
+function rgMinimize(ov) {
+  ov.classList.add('ride-hid');
+  RG_MIN_OV = ov;
+  if (RG_BUBBLE) return;
+  const b = rgEl('button', 'ride-min-bubble', '🚗');
+  b.type = 'button';
+  b.setAttribute('aria-label', RIDE_TX('ride.restore', 'فتح رايد'));
+  b.addEventListener('click', () => {
+    if (RG_BUBBLE) { RG_BUBBLE.remove(); RG_BUBBLE = null; }
+    document.querySelectorAll('.ride-ov.ride-hid').forEach((o) => o.classList.remove('ride-hid'));
+  });
+  document.body.append(b);
+  RG_BUBBLE = b;
+}
 function rgOv(title) {
+  if (RG_BUBBLE && (!RG_MIN_OV || !RG_MIN_OV.isConnected)) { RG_BUBBLE.remove(); RG_BUBBLE = null; }
   const ov = rgEl('div', 'ride-ov');
   const box = rgEl('div', 'ride-box');
   const x = rgEl('button', 'ride-x', '✕');
   x.type = 'button';
   x.addEventListener('click', () => ov.remove());
-  box.append(x, rgEl('h3', '', title));
+  // شريط علوي: تكبير الشاشة وتصغيرها إلى أيقونة
+  const bar = rgEl('div', 'ride-bar');
+  const minB = rgEl('button', '', '↓');
+  minB.type = 'button';
+  minB.setAttribute('aria-label', RIDE_TX('ride.minimize', 'تصغير'));
+  minB.addEventListener('click', () => rgMinimize(ov));
+  const fullB = rgEl('button', '', '⤢');
+  fullB.type = 'button';
+  fullB.setAttribute('aria-label', RIDE_TX('ride.fullScreen', 'تكبير الشاشة'));
+  fullB.addEventListener('click', () => {
+    const on = box.classList.toggle('ride-full');
+    fullB.textContent = on ? '⤡' : '⤢';
+  });
+  bar.append(fullB, minB);
+  box.append(x, bar, rgEl('h3', '', title));
   ov.append(box);
   ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
   document.body.append(ov);
@@ -26563,9 +26600,19 @@ function rpGetLoc(d) {
   });
 }
 // إرسال الموقع إلى الخادم كل 20 ثانية طالما السائق متصل
+let RP_ACTIVE = null;
+// عند عودة التطبيق للمقدمة (بعد قفل الهاتف أو تبديل التطبيق) نحدّث الموقع فوراً
+document.addEventListener('visibilitychange', () => {
+  const d = RP_ACTIVE;
+  if (document.visibilityState !== 'visible' || !d || !d.online) return;
+  rpGetLoc(d).then((ok) => {
+    if (ok && d.loc) sbClient.rpc('ride_driver_presence', { p_online: true, p_lat: d.loc.lat, p_lng: d.loc.lng });
+  });
+});
 function rpServerPulse(d, on) {
   clearInterval(RP_PULSE);
   RP_PULSE = null;
+  RP_ACTIVE = on ? d : null;
   if (!on) return;
   RP_PULSE = setInterval(async () => {
     if (!d.online) return;
