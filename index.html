@@ -27064,9 +27064,11 @@ function rtRequestOpen() {
 function rtTripOpen(trip, role) {
   const { ov, box } = rgOv(t('ride.tripAccepted'));
   trip.uiOv = ov;
-  box.append(rgNotice(t('ride.localNote')));
+  if (!trip.serverId) box.append(rgNotice(t('ride.localNote')));
   const st = rgEl('div', 'ride-line', t('ride.stateLabel') + ': ' + t('ride.st' + rtStateKey(trip.status)));
   box.append(st);
+  const top = rgEl('div', 'ride-actions');
+  box.append(top);
   box.append(rgEl('div', 'ride-line', t('ride.fare') + ': ' + trip.quote.fare + ' ' + trip.quote.rule.currency));
   if (rpValidPoint(trip.pickup)) {
     const dropOk = rpValidPoint(trip.dropoff);
@@ -27092,6 +27094,7 @@ function rtTripOpen(trip, role) {
   }
   if (trip.fee) box.append(rgEl('div', 'ride-line', t('ride.cancelFee') + ': ' + trip.fee));
   if (role === 'driver') {
+    const box = top;
     const nextMap = { driver_en_route: 'ride.stEnRoute', arrived: 'ride.stArrived', ongoing: 'ride.startTrip', completed: 'ride.endTrip' };
     const nextTo = (RT_NEXT[trip.status] || []).find((s) => s !== 'cancelled');
     if (nextTo) {
@@ -27105,15 +27108,19 @@ function rtTripOpen(trip, role) {
       box.append(rgBtn(t('ride.cashReceived'), 'it', () => { rtCashConfirm(trip); rtTripOpen(trip, role); }));
     }
   }
-  if (role === 'rider' && trip.status === 'ongoing') {
-    box.append(rgBtn(RIDE_TX('ride.endTripRider', 'إنهاء الرحلة'), 'go', async () => {
+  if (role === 'rider' && trip.status !== 'completed' && trip.status !== 'cancelled') {
+    top.append(rgBtn(RIDE_TX('ride.endTripRider', 'وصلت إلى وجهتي وأغلق الرحلة'), 'go', async () => {
+      if (trip.status !== 'ongoing') {
+        top.append(rgNotice(RIDE_TX('ride.waitStart', 'ستتمكن من إغلاق الرحلة بعد أن يبدأ السائق الرحلة')));
+        return;
+      }
       const prev = trip.status;
       rtMove(trip, 'completed');
       const ok = await rtSyncServer(trip, 'completed');
       if (!ok) {
         trip.status = prev;
         trip.completedAt = null;
-        box.append(rgNotice(RIDE_TX('ride.endFailed', 'تعذّر إنهاء الرحلة، حاول مرة أخرى')));
+        top.append(rgNotice(RIDE_TX('ride.endFailed', 'تعذّر إنهاء الرحلة، حاول مرة أخرى')));
         return;
       }
       rtTripOpen(trip, role);
