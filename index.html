@@ -25941,7 +25941,14 @@ async function rpAdminSubsLoad(host) {
 }
 
 // عند فتح الرايد: حمّل الحالة من الخادم أولاً ثم اعرض اللوحة
-window.ccRideHub = async () => { await rgLoadSelf(); rgHub(); };
+let RG_SELF_AT = 0;
+window.ccRideHub = async () => {
+  if (Date.now() - RG_SELF_AT > 60000) { await rgLoadSelf(); RG_SELF_AT = Date.now(); }
+  rgHub();
+};
+sbClient.auth.onAuthStateChange((ev) => {
+  if (ev === 'SIGNED_IN') setTimeout(() => rgLoadSelf().then(() => { RG_SELF_AT = Date.now(); }), 1500);
+});
 
 
 // ===== CHIPCHAT RIDE — الخطوة 5: الاشتراكات =====
@@ -26520,24 +26527,56 @@ function rtSyncServer(trip, to) {
     if (error) console.warn('ride status', error.message);
   });
 }
-// الراكب: إرسال الطلب إلى الخادم، ثم انتظار سائق يقبله
-async function rpServerRequest(got, req, out) {
+// الراكب: قائمة السائقين المتاحين القريبين، يختار واحداً، ثم ينتظر قبوله
+async function rpChooseDriver(got, req, out) {
+  out.replaceChildren(rgNotice(RIDE_TX('ride.searchingDrivers', 'جارٍ البحث عن السائقين المتاحين…')));
+  const { data, error } = await sbClient.rpc('ride_nearby_drivers', { p_lat: got.pickup.lat, p_lng: got.pickup.lng });
+  if (!out.isConnected) return;
+  out.replaceChildren();
+  if (error) { out.append(rgNotice(rgErr(error))); return; }
+  const rows = Array.isArray(data) ? data : [];
+  if (!rows.length) {
+    out.append(rgNotice(t('ride.noneNearby')));
+    out.append(rgBtn(RIDE_TX('ride.retrySearch', 'إعادة البحث'), 'it', () => rpChooseDriver(got, req, out)));
+    return;
+  }
+  out.append(rgEl('div', 'ride-steps', t('ride.chooseTitle')));
+  rows.forEach((o) => out.append(rgRow(
+    rgEl('div', 'ride-line', (o.name || '—') + ' · ' + o.km + ' ' + t('ride.kilometers') + ' · ' + o.eta + ' ' + t('ride.minutes')),
+    rgBtn(RIDE_TX('ride.chooseDriver', 'اختيار'), 'go', () => rpRequestTo(o.id, got, req, out))
+  )));
+}
+async function rpRequestTo(driverId, got, req, out) {
   out.replaceChildren(rgNotice(t('ride.waitingDriver')));
-  const { data, error } = await sbClient.rpc('ride_trip_request', {
-    p_pl: got.pickup.lat, p_pg: got.pickup.lng, p_ptext: '',
+  const { data, error } = await sbClient.rpc('ride_trip_request_to', {
+    p_driver: driverId, p_pl: got.pickup.lat, p_pg: got.pickup.lng, p_ptext: '',
     p_dl: got.dropoff.lat, p_dg: got.dropoff.lng, p_dtext: '',
   });
   if (error) { out.replaceChildren(rgNotice(rgErr(error))); return; }
   req.serverId = data;
-  rpWaitRider(req, out, Date.now());
+  rpWaitRider(req, out, Date.now(), got);
 }
-function rpWaitRider(req, out, startedAt) {
+function rpWaitRider(req, out, startedAt, got) {
   clearInterval(req.pollTimer);
+  const stopServer = () => {
+    if (req.serverId) sbClient.rpc('ride_trip_set_status', { p_trip: req.serverId, p_status: 'cancelled' });
+    req.serverId = null;
+  };
+  const cancel = () => {
+    clearInterval(req.pollTimer);
+    stopServer();
+    out.replaceChildren(rgNotice(RIDE_TX('ride.requestCancelled', 'تم إلغاء الطلب')));
+  };
+  out.replaceChildren(rgNotice(t('ride.waitingDriver')), rgBtn(RIDE_TX('ride.cancelRequest', 'إلغاء الطلب'), 'it', cancel));
   req.pollTimer = setInterval(async () => {
     if (!out.isConnected) { clearInterval(req.pollTimer); return; }
-    if (Date.now() - startedAt > 5 * 60 * 1000) {
+    if (Date.now() - startedAt > 90 * 1000) {
       clearInterval(req.pollTimer);
-      out.replaceChildren(rgNotice(t('ride.noneNearby')));
+      stopServer();
+      out.replaceChildren(
+        rgNotice(RIDE_TX('ride.driverTimeout', 'لم يقبل السائق خلال 90 ثانية')),
+        rgBtn(RIDE_TX('ride.chooseOther', 'اختر سائقاً آخر'), 'go', () => rpChooseDriver(got, req, out))
+      );
       return;
     }
     const { data, error } = await sbClient.rpc('ride_trip_mine');
@@ -26691,7 +26730,7 @@ function rtRequestOpen() {
     const offered = rpNearest(drivers(), got.pickup, Date.now(), RT_OFFER_MAX).map((x) => x.driver);
     const r = rtRequest(got.pickup, got.dropoff, got.quote, undefined, offered);
     if (r.error) { out.prepend(rgNotice(t('ride.errFields'))); return; }
-    rpServerRequest(got, r.req, out);
+    rpChooseDriver(got, r.req, out);
   });
   // بحث بالعنوان: يضع النتيجة في الوضع المختار (انطلاق أو وصول)
   const searchIn = rgInput(t('ride.searchAddr'), { type: 'search' });
@@ -26730,7 +26769,8 @@ function rtRequestOpen() {
   });
   // نقطة الانطلاق من موقع الهاتف مباشرة
   const useMe = rgBtn(t('ride.useMyPickup'), 'it', () => {
-    if (!navigator.geolocation) { out.prepend(rgNotice(t('ride.locFail'))); return; }
+    if (!navigator.geolocation) { status.textContent = t('ride.locFail'); return; }
+    status.textContent = RIDE_TX('ride.locating', 'جارٍ تحديد موقعك…');
     navigator.geolocation.getCurrentPosition((pos) => {
       const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
       picked.pickup = p;
@@ -26741,7 +26781,7 @@ function rtRequestOpen() {
       modeRow.replaceChildren(modeBtn('pickup', t('ride.mapPickup')), modeBtn('drop', t('ride.mapDrop')));
       mapApi.redraw();
       refresh();
-    }, () => { out.prepend(rgNotice(t('ride.locFail'))); }, { enableHighAccuracy: true, timeout: 10000 });
+    }, () => { status.textContent = t('ride.locFail'); }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
   });
   box.append(modeRow, useMe, searchIn, searchOut, mapHost, status, out, nearBox, go, pickupIn, dropIn);
   refresh();
