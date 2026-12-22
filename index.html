@@ -26479,6 +26479,46 @@ function rpPresenceErr(e) {
   if (m.indexOf('driver_not_approved') > -1) return 'حسابك كسائق لم يُعتمد بعد';
   return rgErr(e);
 }
+// ===== طلبات الرحلات الواردة: تظهر للسائق أينما كان داخل التطبيق طالما هو متصل =====
+let RP_IN_TIMER = null;
+let RP_IN_OV = null;
+const RP_IN_SEEN = new Set();
+function rpIncomingStop() {
+  clearInterval(RP_IN_TIMER);
+  RP_IN_TIMER = null;
+}
+function rpIncomingStart(d) {
+  rpIncomingStop();
+  RP_IN_TIMER = setInterval(async () => {
+    if (!d.online) { rpIncomingStop(); return; }
+    if (d.busy) return;
+    if (RP_IN_OV && !RP_IN_OV.isConnected) RP_IN_OV = null;
+    if (RP_IN_OV) return;
+    const { data } = await sbClient.rpc('ride_trip_offers');
+    const rows = Array.isArray(data) ? data : [];
+    const fresh = rows.find((o) => !RP_IN_SEEN.has(o.id));
+    if (fresh) rpShowIncoming(fresh, d);
+  }, 6000);
+}
+function rpShowIncoming(o, d) {
+  RP_IN_SEEN.add(o.id);
+  const { ov, box } = rgOv(RIDE_TX('ride.newTrip', 'طلب رحلة جديد'));
+  RP_IN_OV = ov;
+  box.append(rgEl('div', 'ride-line', t('ride.fare') + ': ' + o.fare + ' · ' + o.km_to_pickup + ' ' + t('ride.kilometers')));
+  box.append(rgEl('div', 'ride-line', RIDE_TX('ride.fromLabel', 'من') + ': ' + (o.pickup_text || '—')));
+  box.append(rgEl('div', 'ride-line', RIDE_TX('ride.toLabel', 'إلى') + ': ' + (o.dropoff_text || '—')));
+  box.append(rgRow(
+    rgBtn(t('ride.acceptTrip'), 'go', async () => {
+      const { error } = await sbClient.rpc('ride_trip_accept', { p_trip: o.id });
+      if (error) { box.prepend(rgNotice(rgErr(error))); return; }
+      ov.remove();
+      RP_IN_OV = null;
+      rtTripOpen(rpAdoptTrip(o, d), 'driver');
+    }),
+    rgBtn(RIDE_TX('ride.declineTrip', 'رفض'), 'it', () => { ov.remove(); RP_IN_OV = null; })
+  ));
+}
+
 // يطلب موقع السائق الآن؛ يرجع false إن رفض المتصفح الإذن أو تعذّر الموقع
 function rpGetLoc(d) {
   return new Promise((resolve) => {
@@ -27198,6 +27238,7 @@ function rpDriverOpen() {
       d.online = want;
       rpTrackSet(d, want);
       rpServerPulse(d, want);
+      if (want) rpIncomingStart(d); else rpIncomingStop();
       render();
     });
     body.append(online);
