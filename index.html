@@ -25946,9 +25946,7 @@ window.ccRideHub = async () => {
   if (Date.now() - RG_SELF_AT > 60000) { await rgLoadSelf(); RG_SELF_AT = Date.now(); }
   rgHub();
 };
-sbClient.auth.onAuthStateChange((ev) => {
-  if (ev === 'SIGNED_IN') setTimeout(() => rgLoadSelf().then(() => { RG_SELF_AT = Date.now(); }), 1500);
-});
+
 
 
 // ===== CHIPCHAT RIDE — الخطوة 5: الاشتراكات =====
@@ -30626,7 +30624,11 @@ function ccLoadPaidPrices() {
   }, () => {});
 }
 ccLoadPaidPrices();
-sbClient.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN') ccLoadPaidPrices(); });
+sbClient.auth.onAuthStateChange((ev) => {
+  if (ev !== 'SIGNED_IN') return;
+  ccLoadPaidPrices();
+  setTimeout(() => rgLoadSelf().then(() => { RG_SELF_AT = Date.now(); }), 1500);
+});
 // إذا كانت الجلسة محفوظة من قبل يدخل المستخدم مباشرة
 // شاشة الدخول تبقى مخفية حتى نعرف هل يوجد حساب محفوظ، فلا تظهر للحظة ثم تختفي عند التحديث
 sbClient.auth.getSession().then(({ data }) => {
