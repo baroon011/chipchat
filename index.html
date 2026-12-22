@@ -26535,8 +26535,10 @@ function rpServerPulse(d, on) {
   clearInterval(RP_PULSE);
   RP_PULSE = null;
   if (!on) return;
-  RP_PULSE = setInterval(() => {
-    if (!d.online || !d.loc) return;
+  RP_PULSE = setInterval(async () => {
+    if (!d.online) return;
+    const ok = await rpGetLoc(d);
+    if (!ok || !d.loc) return;
     sbClient.rpc('ride_driver_presence', { p_online: true, p_lat: d.loc.lat, p_lng: d.loc.lng });
   }, 20000);
 }
@@ -26595,13 +26597,26 @@ async function rpChooseDriver(got, req, out) {
     rgBtn(RIDE_TX('ride.chooseDriver', 'اختيار'), 'go', () => rpRequestTo(o.id, got, req, out))
   )));
 }
+function rpRequestErr(e) {
+  const m = String((e && e.message) || '');
+  if (m.indexOf('driver_unavailable') > -1) return 'هذا السائق غير متاح الآن (ربما انقطع موقعه)، اختر سائقاً آخر';
+  if (m.indexOf('trip_active') > -1) return 'لديك رحلة نشطة بالفعل';
+  if (m.indexOf('too_far') > -1) return 'المسافة بعيدة جداً';
+  return rgErr(e);
+}
 async function rpRequestTo(driverId, got, req, out) {
   out.replaceChildren(rgNotice(t('ride.waitingDriver')));
   const { data, error } = await sbClient.rpc('ride_trip_request_to', {
     p_driver: driverId, p_pl: got.pickup.lat, p_pg: got.pickup.lng, p_ptext: '',
     p_dl: got.dropoff.lat, p_dg: got.dropoff.lng, p_dtext: '',
   });
-  if (error) { out.replaceChildren(rgNotice(rgErr(error))); return; }
+  if (error) {
+    out.replaceChildren(
+      rgNotice(rpRequestErr(error)),
+      rgBtn(RIDE_TX('ride.chooseOther', 'اختر سائقاً آخر'), 'go', () => rpChooseDriver(got, req, out))
+    );
+    return;
+  }
   req.serverId = data;
   rpWaitRider(req, out, Date.now(), got);
 }
