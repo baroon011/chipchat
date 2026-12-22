@@ -25565,6 +25565,7 @@ function rgFile(box, key, label) {
 function rgHub() {
   const { ov, box } = rgOv(t('ride.hubTitle'));
   box.append(rgBtn(t('ride.requestRide'), 'go', () => { ov.remove(); rtRequestOpen(); }));
+  if (RG.driver && RG.driver.status === 'approved') box.append(rgBtn(t('ride.driverPanel'), 'go', () => { ov.remove(); rpDriverOpen(); }));
   box.append(rgBtn(RIDE_TX('ride.invTitle', 'دعوات الانضمام لشركة'), 'it', () => { ov.remove(); rgInvitesOpen(); }));
   box.append(rgBtn(t('ride.subsTitle'), 'it', () => { ov.remove(); rsHub(); }));
 }
@@ -25853,9 +25854,9 @@ async function rgLoadSelf() {
   try {
     const uid = await rgUid();
     if (!uid) return;
-    const dr = await sbClient.from('ride_drivers').select('id,status,name,phone').eq('user_id', uid).maybeSingle();
+    const dr = await sbClient.from('ride_drivers').select('id,status,name,phone,company_id').eq('user_id', uid).maybeSingle();
     if (dr.data) {
-      RG.driver = Object.assign(RG.driver || { step: 0, docs: {} }, { status: dr.data.status, name: dr.data.name, phone: dr.data.phone });
+      RG.driver = Object.assign(RG.driver || { step: 0, docs: {} }, { status: dr.data.status, name: dr.data.name, phone: dr.data.phone, serverId: dr.data.id, fleet: !!dr.data.company_id });
       RG.driver.subs = RG.driver.subs || {};
     }
     const co = await sbClient.from('ride_companies').select('id,status,name,reg_no,city,country').eq('owner_id', uid).order('created_at', { ascending: false }).limit(1).maybeSingle();
@@ -26148,6 +26149,7 @@ function rpValidPoint(p) {
 // هل يحق للسائق الاتصال (الاعتماد والاشتراك والسيارة)؟ لا يشترط موقعاً بعد
 function rpCanGoOnline(d, now) {
   if (!d || d.status !== 'approved' || d.suspended) return false;
+  if (d.fleet) return true; // سائق الأسطول: الخادم يتحقق من الشركة والسيارة عند الاتصال
   // سائق الأسطول: الشركة وأسطولها ساريان، والسائق والسيارة المربوطة به معتمدان
   if (RG.company && (RG.drivers || []).includes(d)) {
     if (d.review !== 'approved' || !rsCompanyVehicleVisible(RG.company, now)) return false;
@@ -27100,6 +27102,28 @@ function rpDecisionRow(label, onApprove, onReject, details) {
   return row;
 }
 
+// رحلات السائق من الخادم (تبقى بعد إعادة فتح التطبيق)
+function rpAdoptDriverRow(row, d) {
+  const tr = rpAdoptTrip(row, d);
+  tr.status = RT_FROM_SRV[row.status] || 'accepted';
+  return tr;
+}
+async function rpLoadMyTrips(box, d, ov) {
+  const { data, error } = await sbClient.rpc('ride_trip_mine');
+  if (!box.isConnected) return;
+  box.replaceChildren();
+  if (error) { box.append(rgNotice(rgErr(error))); return; }
+  const rows = (Array.isArray(data) ? data : []).filter((x) => d.serverId && x.driver_id === d.serverId);
+  if (!rows.length) { box.append(rgNotice(t('ride.noTrips'))); return; }
+  rows.forEach((row) => {
+    const trip = RT.trips.find((x) => x.serverId === row.id) || rpAdoptDriverRow(row, d);
+    box.append(rgRow(
+      rgEl('div', 'ride-line', t('ride.fare') + ' ' + row.fare + ' · ' + t('ride.stateLabel') + ': ' + t('ride.st' + rtStateKey(trip.status))),
+      rgBtn(RIDE_TX('ride.openTrip', 'فتح الرحلة'), 'go', () => { ov.remove(); rtTripOpen(trip, 'driver'); })
+    ));
+  });
+}
+
 // لوحة السائق: الاتصال، الطلبات المفتوحة، سجل الرحلات
 function rpDriverOpen() {
   const d = RG.driver;
@@ -27151,9 +27175,9 @@ function rpDriverOpen() {
         }))));
     }
     body.append(rgEl('div', 'ride-steps', t('ride.noTrips')));
-    const mine = RT.trips.filter((x) => x.driver === d);
-    if (!mine.length) body.append(rgNotice(t('ride.noTrips')));
-    mine.forEach((x) => body.append(rgEl('div', 'ride-line', t('ride.fare') + ' ' + x.quote.fare + ' · ' + t('ride.stateLabel') + ': ' + t('ride.st' + rtStateKey(x.status)))));
+    const srvMine = rgEl('div', '');
+    body.append(srvMine);
+    rpLoadMyTrips(srvMine, d, ov);
   };
   const ov = box.closest('.ride-ov');
   render();
