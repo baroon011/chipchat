@@ -26585,6 +26585,11 @@ function rpShowIncoming(o, d) {
   bar.append(rgEl('div', 'ride-line', RIDE_TX('ride.pickupDist', 'يبعد عنك') + ': ' + Number(o.km_to_pickup || 0).toFixed(1) + ' ' + RIDE_TX('ride.kmUnit', 'كم')));
   bar.append(rgEl('div', 'ride-line', RIDE_TX('ride.fromLabel', 'من') + ': ' + (o.pickup_text || '—')));
   bar.append(rgEl('div', 'ride-line', RIDE_TX('ride.toLabel', 'إلى') + ': ' + (o.dropoff_text || '—')));
+  if (o.dropoff_lat != null && o.dropoff_lng != null) {
+    bar.append(rgBtn(RIDE_TX('ride.openDest', 'فتح الوجهة في الخرائط'), 'it', () => {
+      window.open('https://www.google.com/maps/dir/?api=1&destination=' + o.dropoff_lat + ',' + o.dropoff_lng, '_blank', 'noopener');
+    }));
+  }
   bar.append(timer);
   bar.append(rgRow(
     rgBtn(RIDE_TX('ride.acceptTrip', 'قبول الرحلة'), 'go', async () => {
@@ -26799,8 +26804,10 @@ function rpRequestErr(e) {
 async function rpRequestTo(driverId, got, req, out) {
   out.replaceChildren(rgNotice(t('ride.waitingDriver')));
   const { data, error } = await sbClient.rpc('ride_trip_request_to', {
-    p_driver: driverId, p_pl: got.pickup.lat, p_pg: got.pickup.lng, p_ptext: '',
-    p_dl: got.dropoff.lat, p_dg: got.dropoff.lng, p_dtext: '',
+    p_driver: driverId, p_pl: got.pickup.lat, p_pg: got.pickup.lng,
+    p_ptext: 'نقطة الانطلاق (' + got.pickup.lat.toFixed(5) + ', ' + got.pickup.lng.toFixed(5) + ')',
+    p_dl: got.dropoff.lat, p_dg: got.dropoff.lng,
+    p_dtext: 'الوجهة (' + got.dropoff.lat.toFixed(5) + ', ' + got.dropoff.lng.toFixed(5) + ')',
   });
   if (error) {
     out.replaceChildren(
@@ -26809,7 +26816,7 @@ async function rpRequestTo(driverId, got, req, out) {
     );
     return;
   }
-  req.serverId = data;
+  req.serverId = data && typeof data === 'object' ? (data.id || null) : data;
   rpWaitRider(req, out, Date.now(), got);
 }
 function rpWaitRider(req, out, startedAt, got) {
@@ -26825,7 +26832,6 @@ function rpWaitRider(req, out, startedAt, got) {
   };
   out.replaceChildren(rgNotice(t('ride.waitingDriver')), rgBtn(RIDE_TX('ride.cancelRequest', 'إلغاء الطلب'), 'it', cancel));
   req.pollTimer = setInterval(async () => {
-    if (!req.serverId) { clearInterval(req.pollTimer); return; }
     if (Date.now() - startedAt > 90 * 1000) {
       clearInterval(req.pollTimer);
       stopServer();
@@ -26835,8 +26841,14 @@ function rpWaitRider(req, out, startedAt, got) {
       );
       return;
     }
-    const { data, error } = await sbClient.rpc('ride_trip_status_of', { p_trip: req.serverId });
-    if (error || !data) return;
+    const uid = await rgUid();
+    const { data: mine, error } = await sbClient.rpc('ride_trip_mine');
+    if (error || !Array.isArray(mine)) return;
+    const data = req.serverId
+      ? mine.find((x) => x.id === req.serverId)
+      : mine.find((x) => x.rider_id === uid && ['accepted', 'arrived', 'started'].includes(x.status));
+    if (!data) return;
+    if (!req.serverId) req.serverId = data.id;
     if (data.status === 'requested') return;
     clearInterval(req.pollTimer);
     if (!['accepted', 'arrived', 'started'].includes(data.status)) {
