@@ -26481,42 +26481,74 @@ function rpPresenceErr(e) {
 }
 // ===== طلبات الرحلات الواردة: تظهر للسائق أينما كان داخل التطبيق طالما هو متصل =====
 let RP_IN_TIMER = null;
-let RP_IN_OV = null;
+let RP_IN_BAR = null;
+let RP_RING = null;
+let RP_AC = null;
 const RP_IN_SEEN = new Set();
+function rpRingStart() {
+  rpRingStop();
+  const beep = () => {
+    if (!RP_AC || RP_AC.state !== 'running') return;
+    const osc = RP_AC.createOscillator();
+    const gain = RP_AC.createGain();
+    osc.frequency.value = 880;
+    gain.gain.value = 0.25;
+    osc.connect(gain);
+    gain.connect(RP_AC.destination);
+    osc.start();
+    osc.stop(RP_AC.currentTime + 0.4);
+  };
+  beep();
+  if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+  RP_RING = setInterval(() => { beep(); if (navigator.vibrate) navigator.vibrate([400, 200, 400]); }, 1500);
+}
+function rpRingStop() {
+  if (RP_RING) { clearInterval(RP_RING); RP_RING = null; }
+  if (navigator.vibrate) navigator.vibrate(0);
+}
 function rpIncomingStop() {
   clearInterval(RP_IN_TIMER);
   RP_IN_TIMER = null;
+  rpRingStop();
+  if (RP_IN_BAR) { RP_IN_BAR.remove(); RP_IN_BAR = null; }
 }
 function rpIncomingStart(d) {
   rpIncomingStop();
   RP_IN_TIMER = setInterval(async () => {
     if (!d.online) { rpIncomingStop(); return; }
-    if (d.busy) return;
-    if (RP_IN_OV && !RP_IN_OV.isConnected) RP_IN_OV = null;
-    if (RP_IN_OV) return;
+    if (d.busy || (RP_IN_BAR && RP_IN_BAR.isConnected)) return;
     const { data } = await sbClient.rpc('ride_trip_offers');
     const rows = Array.isArray(data) ? data : [];
     const fresh = rows.find((o) => !RP_IN_SEEN.has(o.id));
     if (fresh) rpShowIncoming(fresh, d);
   }, 6000);
 }
+// بانر صغير أعلى الشاشة لا يغطي التطبيق، ويبقى حتى يقرر السائق (قبول أو رفض أو انتهاء المهلة)
 function rpShowIncoming(o, d) {
   RP_IN_SEEN.add(o.id);
-  const { ov, box } = rgOv(RIDE_TX('ride.newTrip', 'طلب رحلة جديد'));
-  RP_IN_OV = ov;
-  box.append(rgEl('div', 'ride-line', t('ride.fare') + ': ' + o.fare + ' · ' + o.km_to_pickup + ' ' + t('ride.kilometers')));
-  box.append(rgEl('div', 'ride-line', RIDE_TX('ride.fromLabel', 'من') + ': ' + (o.pickup_text || '—')));
-  box.append(rgEl('div', 'ride-line', RIDE_TX('ride.toLabel', 'إلى') + ': ' + (o.dropoff_text || '—')));
-  box.append(rgRow(
-    rgBtn(t('ride.acceptTrip'), 'go', async () => {
+  const bar = rgEl('div', 'rp-in-bar');
+  bar.setAttribute('role', 'alert');
+  bar.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:9999;background:#fff;color:#0b3d4a;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);padding:12px;font-size:14px;direction:rtl';
+  const finish = () => { rpRingStop(); bar.remove(); if (RP_IN_BAR === bar) RP_IN_BAR = null; };
+  bar.append(rgEl('b', '', RIDE_TX('ride.newTrip', 'طلب رحلة جديد')));
+  bar.append(rgEl('div', '', t('ride.fare') + ': ' + o.fare + ' · ' + o.km_to_pickup + ' كم للوصول إليه'));
+  bar.append(rgEl('div', '', RIDE_TX('ride.fromLabel', 'من') + ': ' + (o.pickup_text || '—')));
+  bar.append(rgRow(
+    rgBtn(RIDE_TX('ride.acceptTrip', 'قبول الرحلة'), 'go', async () => {
       const { error } = await sbClient.rpc('ride_trip_accept', { p_trip: o.id });
-      if (error) { box.prepend(rgNotice(rgErr(error))); return; }
-      ov.remove();
-      RP_IN_OV = null;
+      if (error) { bar.prepend(rgNotice(rgErr(error))); return; }
+      finish();
       rtTripOpen(rpAdoptTrip(o, d), 'driver');
     }),
-    rgBtn(RIDE_TX('ride.declineTrip', 'رفض'), 'it', () => { ov.remove(); RP_IN_OV = null; })
+    rgBtn(RIDE_TX('ride.declineTrip', 'رفض'), 'it', () => finish())
   ));
+  document.body.append(bar);
+  RP_IN_BAR = bar;
+  rpRingStart();
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try { new Notification(RIDE_TX('ride.newTrip', 'طلب رحلة جديد'), { body: (o.pickup_text || '') + ' · ' + o.fare, tag: o.id, requireInteraction: true }); } catch (e) { /* اختياري */ }
+  }
+  setTimeout(() => { if (bar.isConnected) finish(); }, 90 * 1000);
 }
 
 // يطلب موقع السائق الآن؛ يرجع false إن رفض المتصفح الإذن أو تعذّر الموقع
@@ -26858,6 +26890,19 @@ function rtTripOpen(trip, role) {
   const st = rgEl('div', 'ride-line', t('ride.stateLabel') + ': ' + t('ride.st' + rtStateKey(trip.status)));
   box.append(st);
   box.append(rgEl('div', 'ride-line', t('ride.fare') + ': ' + trip.quote.fare + ' ' + trip.quote.rule.currency));
+  if (rpValidPoint(trip.pickup)) {
+    const dropOk = rpValidPoint(trip.dropoff);
+    const dest = trip.status === 'ongoing' && dropOk ? trip.dropoff : trip.pickup;
+    const mapHost = rgEl('div', '');
+    box.append(mapHost);
+    rmMount(mapHost, {
+      center: dest, z: 15, mode: 'drop', pickup: trip.pickup, drop: dropOk ? trip.dropoff : null,
+      drivers: role === 'driver' && RG.driver && RG.driver.loc ? [RG.driver] : [], onPick: () => {},
+    });
+    box.append(rgBtn(RIDE_TX('ride.openDirections', 'فتح الاتجاهات في الخرائط'), 'go', () => {
+      window.open('https://www.google.com/maps/dir/?api=1&destination=' + dest.lat + ',' + dest.lng, '_blank', 'noopener');
+    }));
+  }
   if (trip.fee) box.append(rgEl('div', 'ride-line', t('ride.cancelFee') + ': ' + trip.fee));
   if (role === 'driver') {
     const nextMap = { driver_en_route: 'ride.stEnRoute', arrived: 'ride.stArrived', ongoing: 'ride.startTrip', completed: 'ride.endTrip' };
@@ -27242,6 +27287,9 @@ function rpDriverOpen() {
     const eligible = rpEligibleDriver(d, Date.now());
     const online = rgBtn(d.online ? t('ride.online') : t('ride.offline'), 'it', async () => {
       if (!d.online && !canGo) { body.prepend(rgNotice(t('ride.subPending'))); return; }
+      if (!RP_AC) { try { RP_AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { RP_AC = null; } }
+      if (RP_AC && RP_AC.state === 'suspended') RP_AC.resume().catch(() => {});
+      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
       const want = !d.online;
       if (want && !d.loc && !(await rpGetLoc(d))) {
         body.prepend(rgNotice(RIDE_TX('ride.locNeeded', 'فعّل الموقع للمتصفح ثم اضغط متصل من جديد')));
