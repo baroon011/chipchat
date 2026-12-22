@@ -26605,10 +26605,45 @@ function rpAdoptTrip(o, d) {
   return trip;
 }
 function rtSyncServer(trip, to) {
-  if (!trip.serverId || !RT_SRV[to]) return;
-  sbClient.rpc('ride_trip_set_status', { p_trip: trip.serverId, p_status: RT_SRV[to] }).then(({ error }) => {
-    if (error) console.warn('ride status', error.message);
+  if (!trip.serverId || !RT_SRV[to]) return Promise.resolve(true);
+  return sbClient.rpc('ride_trip_set_status', { p_trip: trip.serverId, p_status: RT_SRV[to] }).then(({ error }) => {
+    if (error) { console.warn('ride status', error.message); return false; }
+    return true;
   });
+}
+const RP_BAR_CSS = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:9999;background:#fff;color:#0b3d4a;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);padding:12px;font-size:14px;direction:rtl';
+let RT_STATUS_TIMER = null;
+function rtStatusPollStart() {
+  if (RT_STATUS_TIMER) return;
+  RT_STATUS_TIMER = setInterval(rtStatusPollTick, 5000);
+}
+async function rtStatusPollTick() {
+  const live = RT.trips.filter((x) => x.serverId && x.riderSide && x.status !== 'completed' && x.status !== 'cancelled');
+  if (!live.length) return;
+  for (const trip of live) {
+    const { data, error } = await sbClient.rpc('ride_trip_status_of', { p_trip: trip.serverId });
+    if (error || !data) continue;
+    const next = RT_FROM_SRV[data.status];
+    if (!next || next === trip.status) continue;
+    trip.status = next;
+    if (next === 'completed') trip.completedAt = Date.now();
+    if ((next === 'completed' || next === 'cancelled') && trip.driver) trip.driver.busy = false;
+    rtAnnounce(trip);
+  }
+}
+function rtAnnounce(trip) {
+  const text = trip.status === 'completed' ? RIDE_TX('ride.tripEndedNote', 'انتهت الرحلة، قيّم تجربتك')
+    : trip.status === 'cancelled' ? RIDE_TX('ride.tripCancelledNote', 'تم إلغاء الرحلة')
+    : RIDE_TX('ride.tripUpdated', 'تم تحديث حالة الرحلة');
+  const bar = rgEl('div', 'rp-in-bar');
+  bar.style.cssText = RP_BAR_CSS;
+  bar.append(rgEl('div', '', text));
+  bar.append(rgRow(
+    rgBtn(RIDE_TX('ride.openTrip', 'فتح الرحلة'), 'go', () => { bar.remove(); rtTripOpen(trip, 'rider'); }),
+    rgBtn(RIDE_TX('ride.dismiss', 'إغلاق'), 'it', () => bar.remove())
+  ));
+  document.body.append(bar);
+  setTimeout(() => { if (bar.isConnected) bar.remove(); }, 30000);
 }
 // الراكب: قائمة السائقين المتاحين القريبين، يختار واحداً، ثم ينتظر قبوله
 async function rpChooseDriver(got, req, out) {
@@ -26690,12 +26725,13 @@ function rpAdoptRiderTrip(row, req) {
   const trip = {
     id: 'sv' + row.id, serverId: row.id, requestId: req.id, driverId: null,
     driver: { id: null, name: 'السائق', loc: null, busy: true },
-    status: RT_FROM_SRV[row.status] || 'accepted', createdAt: Date.now(),
+    status: RT_FROM_SRV[row.status] || 'accepted', createdAt: Date.now(), riderSide: true,
     quote: { fare: Number(row.fare), km: 0, minutes: 0, rule: { ...RP_RULE_TEST, currency: 'ج.م' } },
     messages: [], cashConfirmed: false, ratings: {}, fee: 0,
     pickup: req.pickup, dropoff: req.dropoff,
   };
   RT.trips.push(trip);
+  rtStatusPollStart();
   return trip;
 }
 
@@ -26911,9 +26947,26 @@ function rtTripOpen(trip, role) {
       const label = nextTo === 'driver_en_route' ? t('ride.stEnRoute') : nextTo === 'arrived' ? t('ride.stArrived') : nextTo === 'ongoing' ? t('ride.startTrip') : t('ride.endTrip');
       box.append(rgBtn(label, 'go', () => { rtMove(trip, nextTo); rtTripOpen(trip, role); }));
     }
+    if (trip.status === 'completed') {
+      box.append(rgNotice(RIDE_TX('ride.backAvailable', 'أنت متاح الآن لطلب جديد')));
+    }
     if (trip.status === 'completed' && !trip.cashConfirmed) {
       box.append(rgBtn(t('ride.cashReceived'), 'it', () => { rtCashConfirm(trip); rtTripOpen(trip, role); }));
     }
+  }
+  if (role === 'rider' && trip.status === 'ongoing') {
+    box.append(rgBtn(RIDE_TX('ride.endTripRider', 'إنهاء الرحلة'), 'go', async () => {
+      const prev = trip.status;
+      rtMove(trip, 'completed');
+      const ok = await rtSyncServer(trip, 'completed');
+      if (!ok) {
+        trip.status = prev;
+        trip.completedAt = null;
+        box.append(rgNotice(RIDE_TX('ride.endFailed', 'تعذّر إنهاء الرحلة، حاول مرة أخرى')));
+        return;
+      }
+      rtTripOpen(trip, role);
+    }));
   }
   if ((RT_NEXT[trip.status] || []).includes('cancelled')) {
     box.append(rgBtn(t('ride.stCancelled'), 'it', () => { rtMove(trip, 'cancelled'); rtTripOpen(trip, role); }));
@@ -26951,8 +27004,12 @@ function rtRateBox(box, trip, role) {
   const tagHost = rgEl('div', '');
   const noteIn = rgInput(t('ride.rateNote'), { maxLength: RT_RATE_MAX_TEXT });
   const msg = rgEl('div', '');
-  const submit = rgBtn(t('ride.rateSubmit'), 'go', () => {
+  const submit = rgBtn(t('ride.rateSubmit'), 'go', async () => {
     if (!stars) { msg.replaceChildren(rgNotice(t('ride.rateNeedStars'))); return; }
+    if (trip.serverId) {
+      const { error } = await sbClient.rpc('ride_trip_rate', { p_trip: trip.serverId, p_stars: stars, p_tags: chosen.slice(), p_note: String(noteIn.value || '').slice(0, 300) });
+      if (error) { msg.replaceChildren(rgNotice(rgErr(error))); return; }
+    }
     const r = rtRate(trip, role, stars, chosen.slice(), noteIn.value);
     if (r.error) { msg.replaceChildren(rgNotice(t('ride.errFields'))); return; }
     msg.replaceChildren(rgNotice(t('ride.rateDone')));
