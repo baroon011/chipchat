@@ -26695,6 +26695,10 @@ async function rtStatusPollTick() {
       if (info && info.lat != null && info.lng != null) {
         trip.driver.name = info.name;
         trip.driver.phone = info.phone;
+        Object.assign(trip.driver, {
+          avatar: info.avatar, car_photo: info.car_photo, car_model: info.car_model,
+          car_color: info.car_color, plate: info.plate, rating: info.rating, rating_count: info.rating_count,
+        });
         trip.driver.loc = { lat: Number(info.lat), lng: Number(info.lng) };
         if (trip.mapApi && trip.mapState && trip.uiOv && trip.uiOv.isConnected) {
           trip.mapState.drivers = [trip.driver];
@@ -27067,6 +27071,8 @@ function rtTripOpen(trip, role) {
   const top = rgEl('div', 'ride-actions');
   box.append(top);
   box.append(rgEl('div', 'ride-line', t('ride.fare') + ': ' + trip.quote.fare + ' ' + trip.quote.rule.currency));
+  const more = rgEl('details', 'ride-more');
+  more.append(rgEl('summary', '', RIDE_TX('ride.moreOpts', 'المزيد')));
   if (rpValidPoint(trip.pickup)) {
     const dropOk = rpValidPoint(trip.dropoff);
     const dest = trip.status === 'ongoing' && dropOk ? trip.dropoff : trip.pickup;
@@ -27079,7 +27085,7 @@ function rtTripOpen(trip, role) {
     };
     trip.mapState = mapState;
     trip.mapApi = rmMount(mapHost, mapState);
-    box.append(rgBtn(RIDE_TX('ride.openDirections', 'فتح الاتجاهات في الخرائط'), 'go', () => {
+    more.append(rgBtn(RIDE_TX('ride.openDirections', 'فتح الاتجاهات في الخرائط'), 'go', () => {
       window.open('https://www.google.com/maps/dir/?api=1&destination=' + dest.lat + ',' + dest.lng, '_blank', 'noopener');
     }));
   }
@@ -27126,20 +27132,19 @@ function rtTripOpen(trip, role) {
   if ((RT_NEXT[trip.status] || []).includes('cancelled')) {
     box.append(rgBtn(t('ride.stCancelled'), 'it', () => { rtMove(trip, 'cancelled'); rtTripOpen(trip, role); }));
   }
-  // الرسائل السريعة (قائمة ثابتة)
-  box.append(rgEl('div', 'ride-steps', t('ride.quick')));
-  RT_QUICK_KEYS.forEach((k) => box.append(rgBtn(t('ride.' + k), 'it', () => { rtQuick(trip, k); box.append(rgNotice(t('ride.' + k))); })));
-  // قنوات الاتصال: محلياً لا تُربط بعد
-  box.append(rgRow(rgBtn(t('ride.chat'), 'it', () => rtChatOpen(trip, role)), rgBtn(t('ride.voice'), 'it', () => rtCallOpen(trip, role)), rgBtn(t('ride.video'), 'it', () => rtCallOpen(trip, role))));
-  box.append(rgBtn(t('ride.shareTrip'), 'it', () => {
+  // الدردشة هي المكان الوحيد للرسائل السريعة والمكالمة الصوتية
+  box.append(rgBtn(t('ride.chat'), 'go', () => rtChatOpen(trip, role)));
+  // مشاركة الرحلة: تبقى في الواجهة وسيُجعل إرسالها حقيقياً لاحقاً
+  more.append(rgBtn(t('ride.shareTrip'), 'it', () => {
     const txt = rtShareText(trip);
     if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
     box.append(rgNotice(txt));
   }));
-  box.append(rgBtn(t('ride.sos'), 'it', () => {
+  more.append(rgBtn(t('ride.sos'), 'it', () => {
     const n = RT_EMERGENCY[(RG.driver && RG.driver.country) || 'EG'] || '';
     box.append(rgNotice(t('ride.emergencyNote') + (n ? ' — ' + n : '')));
   }));
+  box.append(more);
   if (window.CC_REVIEW_DEMO === true && role === 'rider') {
     box.append(rgBtn(t('ride.demoDriverView'), 'it', () => rtTripOpen(trip, 'driver')));
   }
@@ -27216,6 +27221,43 @@ function rtIncoming(reason, ov) {
 
 // ----- محادثة الرحلة: رسائل سريعة فقط -----
 // محادثة حقيقية عبر الخادم للرحلات المسجلة؛ الرحلات المحلية تبقى كما هي
+// خريطة المسار أعلى الدردشة: الانطلاق والوجهة وموقع السائق، وتُحدَّث تلقائياً
+function rtChatMap(trip, role, box, ov) {
+  if (!rpValidPoint(trip.pickup)) return;
+  const dropOk = rpValidPoint(trip.dropoff);
+  const dest = trip.status === 'ongoing' && dropOk ? trip.dropoff : trip.pickup;
+  const host = rgEl('div', 'ride-chat-map');
+  box.append(host);
+  const state = {
+    center: dest, z: 15, mode: 'drop', pickup: trip.pickup, drop: dropOk ? trip.dropoff : null,
+    drivers: role === 'driver' ? (RG.driver && RG.driver.loc ? [RG.driver] : []) : (trip.driver && trip.driver.loc ? [trip.driver] : []),
+    onPick: () => {},
+  };
+  trip.uiOv = ov;
+  trip.mapState = state;
+  trip.mapApi = rmMount(host, state);
+}
+// بطاقة السائق: صورته الشخصية على اليسار، وصورة سيارته فوق بياناتها على اليمين
+function rtDriverHeader(d) {
+  const wrap = rgEl('div', 'ride-dhead');
+  wrap.style.cssText = 'display:flex;gap:10px;align-items:stretch;padding:8px;border:1px solid var(--line);border-radius:16px;background:var(--surface)';
+  const av = rgEl('img', '');
+  av.style.cssText = 'width:96px;height:96px;border-radius:14px;object-fit:cover;flex:0 0 96px;background:var(--line)';
+  if (d.avatar) av.src = rpPhotoUrl(d.avatar); else av.style.visibility = 'hidden';
+  const right = rgEl('div', '');
+  right.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:4px';
+  const car = rgEl('img', '');
+  car.style.cssText = 'width:100%;height:72px;object-fit:cover;border-radius:12px;background:var(--line)';
+  if (d.car_photo) car.src = rpPhotoUrl(d.car_photo); else car.style.visibility = 'hidden';
+  const rating = d.rating_count ? '★ ' + Number(d.rating).toFixed(1) + ' (' + d.rating_count + ')' : RIDE_TX('ride.newDriver', 'سائق جديد');
+  right.append(car);
+  right.append(rgEl('b', '', d.name || '—'));
+  right.append(rgEl('div', 'ride-line', RIDE_TX('ride.plateLabel', 'اللوحة') + ': ' + (d.plate || '—')));
+  right.append(rgEl('div', 'ride-line', RIDE_TX('ride.colorLabel', 'اللون') + ': ' + (d.car_color || '—') + ' · ' + (d.car_model || '')));
+  right.append(rgEl('div', 'ride-line', rating));
+  wrap.append(av, right);
+  return wrap;
+}
 async function rtChatServerInit(trip, role, box, ov) {
   void role;
   const log = rgEl('div', '');
@@ -27247,29 +27289,64 @@ async function rtChatServerInit(trip, role, box, ov) {
     (Array.isArray(data) ? data : []).forEach(addMsg);
     return true;
   };
-  const sendBtn = rgBtn(t('ride.sendText'), 'go', async () => {
-    const text = input.value.trim();
-    if (!text) return;
-    sendBtn.disabled = true;
-    const { data, error } = await sbClient.rpc('ride_trip_msg_send', { p_trip: trip.serverId, p_text: text });
-    sendBtn.disabled = false;
+  const sendText = async (text, btn) => {
+    const v = String(text || '').trim();
+    if (!v) return;
+    if (btn) btn.disabled = true;
+    const { data, error } = await sbClient.rpc('ride_trip_msg_send', { p_trip: trip.serverId, p_text: v });
+    if (btn) btn.disabled = false;
     if (error) { hint.textContent = ccSendErrText(error, RIDE_TX('ride.errSave', 'تعذّر الإرسال')); return; }
     input.value = '';
     hint.textContent = '';
     addMsg({ id: data.id, sender_id: data.sender_id, body: data.body, created_at: data.created_at });
-  });
+  };
+  const sendBtn = rgBtn(t('ride.sendText'), 'go', () => sendText(input.value, sendBtn));
   box.append(input, hint, sendBtn);
+  const quick = rgEl('div', 'ride-row');
+  RT_QUICK_KEYS.forEach((k) => quick.append(rgBtn(t('ride.' + k), 'it', () => sendText(t('ride.' + k)))));
+  box.append(quick);
+  if (role === 'rider') {
+    const { data: info } = await sbClient.rpc('ride_trip_driver_info', { p_trip: trip.serverId });
+    if (info) {
+      Object.assign(trip.driver, {
+        name: info.name, phone: info.phone, avatar: info.avatar, car_photo: info.car_photo,
+        car_model: info.car_model, car_color: info.car_color, plate: info.plate,
+        rating: info.rating, rating_count: info.rating_count,
+      });
+    }
+    const head = rtDriverHeader(trip.driver);
+    const anchor = box.querySelector('.ride-chat-map');
+    if (anchor) anchor.after(head); else box.prepend(head);
+    const callRow = rgEl('div', 'ride-row');
+    if (trip.driver.phone) {
+      callRow.append(rgBtn(RIDE_TX('ride.voiceCall', 'مكالمة صوتية'), 'go', () => { window.location.href = 'tel:' + trip.driver.phone; }));
+    } else {
+      callRow.append(rgNotice(RIDE_TX('ride.noDriverPhone', 'لم يضف السائق رقم هاتفه')));
+    }
+    head.after(callRow);
+  }
   me = await rgUid();
   await load();
+  let lastLocKey = '';
   const timer = setInterval(async () => {
     if (!ov.isConnected) { clearInterval(timer); return; }
     await load();
+    if (trip.mapApi && trip.mapState) {
+      const dr = role === 'driver' ? RG.driver : trip.driver;
+      const key = dr && dr.loc ? dr.loc.lat + ',' + dr.loc.lng : '';
+      if (key !== lastLocKey) {
+        lastLocKey = key;
+        trip.mapState.drivers = dr && dr.loc ? [dr] : [];
+        trip.mapApi.redraw();
+      }
+    }
   }, 4000);
 }
 function rtChatOpen(trip, role) {
   if (trip.serverId) {
     const { box, ov } = rgOv(t('ride.chatTitle'));
     rtHoldWhileOpen('chat', ov);
+    rtChatMap(trip, role, box, ov);
     rtChatServerInit(trip, role, box, ov);
     return;
   }
