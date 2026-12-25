@@ -29058,7 +29058,7 @@ async function grpOpenChat(g) {
   const minB = grpIconBtn('down', 'تصغير', 'grp-ib-head');
   minB.onclick = minimize;
   const aBtn = grpIconBtn('phone', 'مكالمة صوتية', 'grp-ib-head');
-  const vBtn = grpIconBtn('camera', 'الكاميرا', 'grp-ib-head');
+  const vBtn = grpIconBtn('video', 'مكالمة فيديو', 'grp-ib-head');
   aBtn.onclick = () => startCall(false);
   const closeB = grpIconBtn('close', 'إغلاق', 'grp-ib-head');
   closeB.onclick = closeChat;
@@ -29165,7 +29165,11 @@ async function grpOpenChat(g) {
       await doSend((caption ? caption + '\n' : '') + '📍 موقعي: ' + url, null);
     }, () => grpToast('تعذّر تحديد الموقع، تأكد من السماح بالوصول للموقع'), { enableHighAccuracy: true, timeout: 15000 });
   };
-  menu.append(mFile, mLoc, mBg);
+  const mCam = grpEl('button', 'grp-mitem');
+  mCam.type = 'button';
+  mCam.innerHTML = grpIco('camera') + '<span>الكاميرا</span>';
+  mCam.onclick = () => { menu.hidden = true; openCam('both'); };
+  menu.append(mFile, mCam, mLoc, mBg);
   const fileIn = grpEl('input');
   fileIn.type = 'file';
   fileIn.accept = '*/*';
@@ -29186,27 +29190,7 @@ async function grpOpenChat(g) {
     syncSend();
     await doSend(caption, f);
   }, mode);
-  vBtn.onclick = () => {
-    const box = grpEl('div', 'grp-fwd');
-    const card = grpEl('div', 'grp-fwd-card');
-    const opt = (icon, label, fn) => {
-      const b = grpEl('button', 'grp-copt');
-      b.type = 'button';
-      b.innerHTML = grpIco(icon);
-      b.append(grpEl('span', '', label));
-      b.onclick = () => { box.remove(); fn(); };
-      return b;
-    };
-    const cx = grpEl('button', 'grp-btn', 'إلغاء');
-    cx.type = 'button';
-    cx.onclick = () => box.remove();
-    box.onclick = (e) => { if (e.target === box) box.remove(); };
-    card.append(grpEl('div', 'grp-fwd-hd', 'اختر'),
-      opt('camera', 'صورة', () => openCam('both')),
-      opt('video', 'مكالمة فيديو', () => startCall(true)), cx);
-    box.append(card);
-    ov.append(box);
-  };
+  vBtn.onclick = () => startCall(true);
   const sendB = grpIconBtn('send', 'إرسال', 'grp-ib-primary');
   sendB.hidden = true;
   const voice = grpVoiceRecorder(async (f) => { await doSend('', f); });
