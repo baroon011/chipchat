@@ -27535,11 +27535,11 @@ async function rtChatServerInit(trip, role, box, ov) {
   iconBtn(callBtn, RIDE_TX('ride.voiceCall', 'مكالمة صوتية'));
   sendBtn.style.cssText = 'flex:0 0 auto';
   if (role === 'driver') {
-    row.append(recBtn, input, micBtn, callBtn);
+    row.append(micBtn, input, recBtn, callBtn);
   } else {
     sendBtn.textContent = '➤';
     iconBtn(sendBtn, t('ride.sendText'));
-    row.append(recBtn, input, sendBtn, callBtn);
+    row.append(sendBtn, input, recBtn, callBtn);
   }
   box.append(row, hint);
   if (role === 'driver') {
@@ -36614,5 +36614,5 @@ async function gcToggleOut() {
   document.addEventListener('touchcancel', () => { y0 = null; armed = false; dy = 0; showInd('', false); }, { passive: true });
 })();
 </script>
-</body>
+<style>.ca-screen,.ca-inc,.ca-mini{z-index:10000 !important}</style></body>
 </html>
