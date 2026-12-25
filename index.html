@@ -20062,7 +20062,13 @@ function initCall({ music, getRoom, getFriends = () => [], isFriend = () => fals
   document.getElementById('caMin').addEventListener('click', () => {
     if (!caCall) return;
     document.getElementById('callScreen').hidden = true;
-    document.getElementById('caMini').hidden = false;
+    const mi2 = document.getElementById('caMini');
+    // المكالمات العادية (بث، قنوات، غرف) تنزل شريط التصغير لأسفل الشاشة حتى لا يغطي الأزرار العلوية
+    // أما رحلات الرايد فيبقى الشريط أعلى الخريطة كما هو
+    const isRide = String(caCall.room || '').startsWith('rd:');
+    mi2.style.top = isRide ? 'calc(env(safe-area-inset-top,0px) + 6px)' : 'auto';
+    mi2.style.bottom = isRide ? 'auto' : 'calc(env(safe-area-inset-bottom,0px) + 84px)';
+    mi2.hidden = false;
   });
   document.getElementById('caMini').addEventListener('click', () => {
     document.getElementById('callScreen').hidden = false;
