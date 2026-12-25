@@ -27305,7 +27305,7 @@ function rtChatDock(trip, role) {
   document.querySelectorAll('.ride-dock, .ride-dock-map').forEach((el) => el.remove());
   const mapPanel = rgEl('div', 'ride-dock-map');
   mapPanel.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:300;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.2)';
-  mapPanel.style.maxHeight = '38vh';
+  mapPanel.style.maxHeight = '26vh';
   mapPanel.style.overflow = 'hidden';
   document.body.append(mapPanel);
   const dock = rgEl('div', 'ride-dock ride-box');
@@ -27336,6 +27336,8 @@ function rtChatMap(trip, role, box, ov) {
   trip.uiOv = ov;
   trip.mapState = state;
   trip.mapApi = rmMount(host, state);
+  const vm = host.querySelector('.ride-map');
+  if (vm) vm.style.height = '20vh';
 }
 // بطاقة السائق: صورته الشخصية على اليسار، وصورة سيارته فوق بياناتها على اليمين
 function rtDriverHeader(d) {
@@ -27358,6 +27360,49 @@ function rtDriverHeader(d) {
   wrap.append(av, right);
   return wrap;
 }
+// تنبيه الرسائل الجديدة: فحص خفيف كل 6 ثوانٍ للرحلات الجارية، وزر أحمر يومض أعلى الشاشة
+const RT_BG = { me: null, badge: null };
+function rtBadgeShow(trip, n) {
+  if (!RT_BG.badge) {
+    const st = document.createElement('style');
+    st.textContent = '@keyframes rtBlink{0%,100%{opacity:1}50%{opacity:.35}} .rt-badge{animation:rtBlink 1s infinite}';
+    document.head.append(st);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rt-badge';
+    b.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);z-index:9998;background:#e11d48;color:#fff;border:0;border-radius:999px;padding:8px 16px;font:700 14px var(--font);box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer';
+    document.body.append(b);
+    RT_BG.badge = b;
+  }
+  RT_BG.badge.textContent = '💬 رسالة جديدة' + (n > 1 ? ' (' + n + ')' : '');
+  RT_BG.badge.hidden = false;
+  RT_BG.badge.onclick = () => {
+    RT_BG.badge.hidden = true;
+    trip.unread = 0;
+    try { rtChatOpen(trip, trip.riderSide ? 'rider' : 'driver'); } catch (e) {}
+  };
+}
+async function rtBgTick() {
+  if (typeof RT === 'undefined' || !RT || !Array.isArray(RT.trips) || typeof sbClient === 'undefined') return;
+  const live = RT.trips.filter((t) => t.serverId && t.status !== 'completed' && t.status !== 'cancelled');
+  if (!live.length) return;
+  if (!RT_BG.me) RT_BG.me = await rgUid();
+  for (const trip of live) {
+    const { data, error } = await sbClient.rpc('ride_trip_msg_list', { p_trip: trip.serverId, p_after: trip.chatSeen || null });
+    if (error || !Array.isArray(data)) continue;
+    const last = data.length ? data[data.length - 1].created_at : null;
+    if (!trip.chatSeen) { trip.chatSeen = last || new Date().toISOString(); continue; }
+    if (last) trip.chatSeen = last;
+    const open = !!document.querySelector('.ride-dock');
+    const fresh = data.filter((m) => m.sender_id !== RT_BG.me).length;
+    if (open) { trip.unread = 0; continue; }
+    if (fresh > 0) {
+      trip.unread = (trip.unread || 0) + fresh;
+      rtBadgeShow(trip, trip.unread);
+    }
+  }
+}
+setInterval(() => { try { rtBgTick(); } catch (e) {} }, 6000);
 // رسالة صوتية: مشغّل صوت، والرابط موقّع ومؤقت يُجلب عند العرض
 function rtVoiceBubble(m) {
   const wrap = rgEl('div', '');
@@ -27393,7 +27438,7 @@ async function rtChatServerInit(trip, role, box, ov) {
   const hint = rgEl('div', 'ride-note', '');
   const input = document.createElement('textarea');
   input.className = 'f';
-  input.rows = 2;
+  input.rows = 1;
   input.maxLength = 300;
   input.placeholder = t('ride.textPh');
   const seen = new Set();
@@ -27428,6 +27473,9 @@ async function rtChatServerInit(trip, role, box, ov) {
     addMsg({ id: data.id, sender_id: data.sender_id, body: data.body, created_at: data.created_at });
   };
   const sendBtn = rgBtn(t('ride.sendText'), 'go', () => sendText(input.value, sendBtn));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(input.value, sendBtn); }
+  });
   const sendVoice = async (blob) => {
     const uid = me || (await rgUid());
     const ext = (blob.type || '').indexOf('mp4') > -1 ? 'm4a' : 'webm';
@@ -27446,13 +27494,13 @@ async function rtChatServerInit(trip, role, box, ov) {
     if (mm && mm[1].trim()) { input.value = mm[1].trim(); sendText(input.value, sendBtn); return; }
     input.value = (input.value ? input.value + ' ' : '') + cleaned;
   });
-  const micBtn = rgBtn('🎤 ' + RIDE_TX('ride.speak', 'كتابة ذكية'), 'it', () => {
+  const micBtn = rgBtn('🎤', 'it', () => {
     if (!sr) { hint.textContent = RIDE_TX('ride.noSpeech', 'الكتابة الذكية تعمل في Chrome على Android فقط'); return; }
     try { sr.start(); } catch (e) {}
   });
   let rec = null;
   let chunks = [];
-  const recLabel = '🎙 ' + RIDE_TX('ride.voiceMsg', 'رسالة صوتية');
+  const recLabel = '🎙';
   const recBtn = rgBtn(recLabel, 'it', async () => {
     if (rec && rec.state === 'recording') { rec.stop(); return; }
     if (!navigator.mediaDevices || !window.MediaRecorder) { hint.textContent = RIDE_TX('ride.noRec', 'التسجيل الصوتي غير مدعوم في هذا المتصفح'); return; }
@@ -27467,7 +27515,7 @@ async function rtChatServerInit(trip, role, box, ov) {
         await sendVoice(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
       };
       rec.start();
-      recBtn.textContent = '⏹ ' + RIDE_TX('ride.voiceStop', 'إيقاف وإرسال');
+      recBtn.textContent = '⏹';
     } catch (e) { hint.textContent = RIDE_TX('ride.micDenied', 'لم يُسمح باستخدام الميكروفون'); }
   });
   const callBtn = rgBtn('📞', 'it', () => rpCallUser(
@@ -27475,10 +27523,24 @@ async function rtChatServerInit(trip, role, box, ov) {
     trip.serverId || trip.id, t('ride.callTitle')));
   callBtn.setAttribute('aria-label', RIDE_TX('ride.voiceCall', 'مكالمة صوتية'));
   const row = rgEl('div', 'ride-row');
-  row.style.cssText = 'display:flex;gap:6px;align-items:stretch;flex-wrap:wrap';
-  input.style.cssText = 'flex:1 1 160px;min-width:0';
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:nowrap';
+  input.style.cssText = 'flex:1 1 auto;min-width:0;height:44px;min-height:44px;max-height:110px;resize:none;padding:10px 14px;box-sizing:border-box';
+  const iconBtn = (b, title) => {
+    b.style.cssText = 'flex:0 0 40px;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;font-size:17px;line-height:1;display:flex;align-items:center;justify-content:center';
+    b.setAttribute('aria-label', title);
+    return b;
+  };
+  iconBtn(recBtn, RIDE_TX('ride.voiceMsg', 'رسالة صوتية'));
+  iconBtn(micBtn, RIDE_TX('ride.speak', 'كتابة ذكية'));
+  iconBtn(callBtn, RIDE_TX('ride.voiceCall', 'مكالمة صوتية'));
   sendBtn.style.cssText = 'flex:0 0 auto';
-  row.append(callBtn, input, sendBtn, micBtn, recBtn);
+  if (role === 'driver') {
+    row.append(recBtn, input, micBtn, callBtn);
+  } else {
+    sendBtn.textContent = '➤';
+    iconBtn(sendBtn, t('ride.sendText'));
+    row.append(recBtn, input, sendBtn, callBtn);
+  }
   box.append(row, hint);
   if (role === 'driver') {
     // اختصارات السائق فقط، وتفتح كقائمة صغيرة لا تملأ الشاشة
@@ -27487,6 +27549,7 @@ async function rtChatServerInit(trip, role, box, ov) {
     quick.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
     ['quick1', 'quick2'].forEach((k) => quick.append(rgBtn(t('ride.' + k), 'it', () => sendText(t('ride.' + k)))));
     const qBtn = rgBtn(RIDE_TX('ride.shortcuts', 'الاختصارات'), 'it', () => { quick.hidden = !quick.hidden; });
+    qBtn.style.cssText = 'width:auto;padding:6px 14px;font-size:13px;align-self:flex-start';
     box.append(qBtn, quick);
   }
   if (role === 'rider') {
