@@ -31302,7 +31302,15 @@ sbClient.auth.onAuthStateChange((ev) => {
 sbClient.auth.getSession().then(({ data }) => {
   // رابط الاسترداد: نعرض شاشة تعيين كلمة مرور جديدة بدل الدخول التلقائي
   if (recoveryLink || recoveryMode) { auth.hidden = false; renderAuthForm('reset'); return; }
-  if (data && data.session) { showHome(); feedServer.load(); }
+  if (data && data.session) {
+    try { showHome(); } catch (e) { console.warn('showHome', e); }
+    feedServer.load();
+    setTimeout(() => {
+      try { loadMyProfile(); } catch (e) {}
+      try { pfRefresh(); } catch (e) {}
+      feedServer.load();
+    }, 1500);
+  }
   else if (pendingChanId) { auth.hidden = false; } // الرابط بلا جلسة: شاشة الاختيار (دخول بحساب أو كزائر باسم يكتبه)
   else { auth.hidden = false; }
 }).catch(() => { auth.hidden = false; });
