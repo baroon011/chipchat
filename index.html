@@ -36726,6 +36726,7 @@ async function gcToggleOut() {
 
   var HATS = new Map();
   function placeHats(){
+    return; // القبعات ملغاة
     var seen = new Set();
     document.querySelectorAll('img.pf-av,img.avatar,img.cv-av,img.dm-avatar,.pf-av-wrap img,.st-av-wrap img,.dm-avatar img,.cv-av img,.avatar img,.pf-av img').forEach(function(img){
       if (img.offsetWidth > 220 || img.offsetWidth < 16) return;
@@ -36761,9 +36762,6 @@ async function gcToggleOut() {
   function queue(){ if (queued) return; queued = true; requestAnimationFrame(function(){ queued = false; scan(); }); }
   new MutationObserver(queue).observe(document.body, { childList: true, subtree: true });
   scan();
-  setInterval(placeHats, 250);
-  window.addEventListener('scroll', placeHats, true);
-  window.addEventListener('resize', placeHats);
 
   // أجراس خفيفة بعد رسالة الترحيب
   function bells(){
