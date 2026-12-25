@@ -26671,6 +26671,7 @@ function rpAdoptTrip(o, d) {
   RT.trips.push(trip);
   return trip;
 }
+const RT_RANK = { accepted: 1, driver_en_route: 1.5, arrived: 2, ongoing: 3, completed: 4, cancelled: 5 };
 function rtSyncServer(trip, to) {
   if (!trip.serverId || !RT_SRV[to]) return Promise.resolve(true);
   return sbClient.rpc('ride_trip_set_status', { p_trip: trip.serverId, p_status: RT_SRV[to] }).then(({ error }) => {
@@ -26708,6 +26709,7 @@ async function rtStatusPollTick() {
     }
     const next = RT_FROM_SRV[data.status];
     if (!next || next === trip.status) continue;
+    if (next !== 'cancelled' && RT_RANK[next] < RT_RANK[trip.status]) continue;
     trip.status = next;
     if (next === 'completed') trip.completedAt = Date.now();
     if ((next === 'completed' || next === 'cancelled') && trip.driver) trip.driver.busy = false;
@@ -27125,7 +27127,18 @@ function rtTripOpen(trip, role) {
     const nextTo = (RT_NEXT[trip.status] || []).find((s) => s !== 'cancelled');
     if (nextTo) {
       const label = nextTo === 'driver_en_route' ? t('ride.stEnRoute') : nextTo === 'arrived' ? t('ride.stArrived') : nextTo === 'ongoing' ? t('ride.startTrip') : t('ride.endTrip');
-      box.append(rgBtn(label, 'go', () => { rtMove(trip, nextTo); rtTripOpen(trip, role); }));
+      box.append(rgBtn(label, 'go', async () => {
+        const prev = trip.status;
+        if (rtMove(trip, nextTo).error) return;
+        const ok = await rtSyncServer(trip, nextTo);
+        if (!ok) {
+          trip.status = prev;
+          rtAnnounce(trip, RIDE_TX('ride.syncFailed', 'تعذّر تحديث الحالة على الخادم، حاول مرة أخرى'));
+          rtTripOpen(trip, role);
+          return;
+        }
+        rtTripOpen(trip, role);
+      }));
     }
     if (trip.status === 'completed') {
       box.append(rgNotice(RIDE_TX('ride.backAvailable', 'أنت متاح الآن لطلب جديد')));
@@ -27244,6 +27257,21 @@ function rtIncoming(reason, ov) {
 
 // ----- محادثة الرحلة: رسائل سريعة فقط -----
 // محادثة حقيقية عبر الخادم للرحلات المسجلة؛ الرحلات المحلية تبقى كما هي
+// الدردشة نافذة سفلية، والخريطة شريط علوي ثابت، فلا تغطي إحداهما الأخرى
+function rtChatDock(trip, role) {
+  document.querySelectorAll('.ride-dock, .ride-dock-map').forEach((el) => el.remove());
+  const mapPanel = rgEl('div', 'ride-dock-map');
+  mapPanel.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:300;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.2)';
+  document.body.append(mapPanel);
+  const dock = rgEl('div', 'ride-dock');
+  dock.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:301;overflow-y:auto;background:var(--surface);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);box-shadow:0 -6px 20px rgba(0,0,0,.25)';
+  document.body.append(dock);
+  dock.append(rgBtn(RIDE_TX('ride.closeChat', 'إغلاق المحادثة'), 'it', () => { mapPanel.remove(); dock.remove(); }));
+  dock.style.maxHeight = Math.max(220, window.innerHeight - mapPanel.offsetHeight - 8) + 'px';
+  rtHoldWhileOpen('chat', dock);
+  rtChatMap(trip, role, mapPanel, dock);
+  rtChatServerInit(trip, role, dock, dock);
+}
 // خريطة المسار أعلى الدردشة: الانطلاق والوجهة وموقع السائق، وتُحدَّث تلقائياً
 function rtChatMap(trip, role, box, ov) {
   if (!rpValidPoint(trip.pickup)) return;
@@ -27367,10 +27395,7 @@ async function rtChatServerInit(trip, role, box, ov) {
 }
 function rtChatOpen(trip, role) {
   if (trip.serverId) {
-    const { box, ov } = rgOv(t('ride.chatTitle'));
-    rtHoldWhileOpen('chat', ov);
-    rtChatMap(trip, role, box, ov);
-    rtChatServerInit(trip, role, box, ov);
+    rtChatDock(trip, role);
     return;
   }
   const { box, ov } = rgOv(t('ride.chatTitle'));
