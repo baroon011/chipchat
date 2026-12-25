@@ -5378,6 +5378,15 @@ img.grp-av { display: block; }
 .grp-typing { background: color-mix(in srgb, var(--surface, #1b1530) 70%, transparent); border-color: color-mix(in srgb, var(--purple, #7c3aed) 50%, transparent); }
 .grp-dots i { background: var(--purple, #c084fc); }
 </style>
+<style>
+/* وضوح النص في كل الثيمات: فقاعات الآخرين بلون السطح والنص بلون الحبر، وفقاعتي بلون الثيم والنص أبيض */
+.grp-msg { background: color-mix(in srgb, var(--surface, #ffffff) 90%, transparent); color: var(--ink, #222222); border-color: color-mix(in srgb, var(--purple, #8e2440) 30%, transparent); }
+.grp-msg .grp-who { color: var(--purple, #8e2440); }
+.grp-msg .grp-time, .grp-msg small { color: var(--muted, #8a8a99); }
+.grp-msg.mine { background: color-mix(in srgb, var(--purple, #8e2440) 92%, transparent); color: #ffffff; border-color: color-mix(in srgb, var(--purple, #8e2440) 60%, transparent); }
+.grp-msg.mine .grp-who, .grp-msg.mine .grp-time, .grp-msg.mine small { color: rgba(255,255,255,.88); }
+.grp-typing { background: color-mix(in srgb, var(--surface, #ffffff) 92%, transparent); color: var(--ink, #222222); }
+</style>
 </head>
 <body>
 
