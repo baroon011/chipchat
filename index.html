@@ -27739,7 +27739,6 @@ async function rpUploadPhoto(uid, name, blob) {
 function rpProfileOpen(d) {
   const { box } = rgOv(RIDE_TX('ride.myProfile', 'ملفي كسائق'));
   const msg = rgEl('div', '');
-  box.append(msg);
   box.append(rgEl('div', 'ride-steps', RIDE_TX('ride.profilePhoto', 'صورتك الشخصية')));
   const preview = rgEl('img', '');
   preview.style.cssText = 'width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;margin:0 auto;background:var(--line)';
@@ -27775,7 +27774,10 @@ function rpProfileOpen(d) {
     try { carBlob = await rpResizeImage(f, 1280, false); carPrev.src = URL.createObjectURL(carBlob); }
     catch (e) { msg.replaceChildren(rgNotice(RIDE_TX('ride.badImage', 'تعذّر قراءة الصورة'))); }
   });
-  box.append(rgBtn(RIDE_TX('ride.saveProfile', 'حفظ الملف'), 'go', async () => {
+  box.append(msg);
+  const saveB = rgBtn(RIDE_TX('ride.saveProfile', 'حفظ الملف'), 'go', async () => {
+    saveB.disabled = true;
+    msg.replaceChildren(rgNotice('جارٍ الحفظ… انتظر قليلاً'));
     try {
       const uid = await rgUid();
       const args = {
@@ -27787,16 +27789,19 @@ function rpProfileOpen(d) {
       if (avBlob) args.p_avatar = await rpUploadPhoto(uid, 'avatar', avBlob);
       if (carBlob) args.p_car_photo = await rpUploadPhoto(uid, 'car', carBlob);
       const { error } = await sbClient.rpc('ride_driver_profile_set', args);
-      if (error) { msg.replaceChildren(rgNotice(rgErr(error))); return; }
+      if (error) { msg.replaceChildren(rgNotice(rgErr(error) + ' (' + (error.message || '') + ')')); return; }
       if (args.p_avatar) d.avatar_path = args.p_avatar;
       if (args.p_car_photo) d.car_photo = args.p_car_photo;
       d.car_model = args.p_model;
       d.car_color = args.p_color;
       msg.replaceChildren(rgNotice(RIDE_TX('ride.profileSaved', 'تم حفظ ملفك')));
     } catch (e) {
-      msg.replaceChildren(rgNotice(RIDE_TX('ride.uploadFailed', 'تعذّر رفع الصورة، حاول مرة أخرى')));
+      msg.replaceChildren(rgNotice(RIDE_TX('ride.uploadFailed', 'تعذّر رفع الصورة، حاول مرة أخرى') + ' — ' + String((e && e.message) || e)));
+    } finally {
+      saveB.disabled = false;
     }
-  }));
+  });
+  box.append(saveB);
 }
 // بطاقة السائق للزبون: الصورة والتقييم والسيارة قبل الاختيار
 function rpDriverCard(o, got, req, out) {
