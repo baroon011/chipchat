@@ -36690,8 +36690,9 @@ async function gcToggleOut() {
     '.xcov .xgar{position:absolute;left:0;top:0;width:100%;height:26px}' +
     '.xcov .xtrack{position:absolute;left:0;right:0;top:14px;height:54px;overflow:hidden}' +
     '.xcov .xsleigh{position:absolute;left:0;top:0;width:150px;height:54px;animation:xfly 18s linear infinite}' +
+    '.xcov .xsleigh svg{transform:scaleX(-1)}' +
     '@keyframes xfly{from{transform:translateX(-160px)}to{transform:translateX(100vw)}}' +
-    '.xhat{position:absolute;width:62%;left:19%;top:-38%;pointer-events:none;z-index:5;transform:rotate(-12deg)}' +
+    '.xhat{position:absolute;width:44%;left:28%;top:-34%;pointer-events:none;z-index:5;transform:rotate(-12deg)}' +
     '.xhat svg{display:block;width:100%;height:auto}';
   document.head.appendChild(st);
 
@@ -36720,19 +36721,21 @@ async function gcToggleOut() {
       '<path d="M104 10 h16" stroke="#d7191f" stroke-width="3"/>' +
     '</svg></div></div></div>';
 
-  function addHat(el){
-    if (!el || el.tagName === 'IMG') el = el && el.parentElement;
-    if (!el || el.dataset.xhat || el.closest('[data-xhat]')) return;
-    el.dataset.xhat = '1';
-    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-    el.style.overflow = 'visible';
+  function addHat(img){
+    if (!img || img.tagName !== 'IMG' || img.dataset.xhat) return;
+    if (img.offsetWidth > 220 || img.offsetWidth < 16) return;
+    img.dataset.xhat = '1';
+    var w = document.createElement('span');
+    w.style.cssText = 'position:relative;display:inline-block;line-height:0;flex:0 0 auto;vertical-align:middle';
+    img.parentNode.insertBefore(w, img);
+    w.append(img);
     var h = document.createElement('span');
     h.className = 'xhat';
     h.innerHTML = HAT;
-    el.append(h);
+    w.append(h);
   }
   function scan(){
-    document.querySelectorAll('.pf-av-wrap,.st-av-wrap,.avatar,.cv-av,.dm-avatar,.pf-av').forEach(addHat);
+    document.querySelectorAll('img.pf-av,img.avatar,img.cv-av,img.dm-avatar,.pf-av-wrap img,.st-av-wrap img,.dm-avatar img,.cv-av img,.avatar img,.pf-av img').forEach(addHat);
     document.querySelectorAll('.pf-cover').forEach(function(c){
       if (!c.querySelector('.xcov')) { var w = document.createElement('div'); w.innerHTML = COVER; c.append(w.firstChild); }
     });
