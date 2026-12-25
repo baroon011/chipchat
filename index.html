@@ -6131,8 +6131,6 @@ img.grp-av { display: block; }
             <button class="st-bg bgp-3" type="button" data-bg-pick="3" aria-pressed="false" data-i18n-aria="settings.bgOption"></button>
             <button class="st-bg bgp-4" type="button" data-bg-pick="4" aria-pressed="false" data-i18n-aria="settings.bgOption"></button>
           </div>
-          <button class="st-btn" id="stBgUpload" type="button" data-i18n="settings.bgUpload"></button>
-          <input type="file" id="stBgFile" accept="image/*" hidden>
         </div>
 
         <div class="st-card">
@@ -7282,16 +7280,6 @@ function initSettings(handlers = {}) {
       writeStorage(BG_KEY, b.dataset.bgPick);
       setBg(`var(--bg-${b.dataset.bgPick})`, b);
     });
-  });
-
-  const bgFile = document.getElementById('stBgFile');
-  document.getElementById('stBgUpload').addEventListener('click', () => bgFile.click());
-  bgFile.addEventListener('change', (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    // صورة الجهاز بتفضل للجلسة دي (من غير تخزين الصورة نفسها)
-    setBg(`url("${URL.createObjectURL(f)}")`, null);
-    e.target.value = '';
   });
 
   const savedBg = readStorage(BG_KEY) || '1';
@@ -9306,6 +9294,8 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
     const applyBg = (v) => {
       for (let n = 1; n <= 18; n++) log.classList.remove('dbg-' + n);
       if (/^([1-9]|1[0-8])$/.test(v)) log.classList.add('dbg-' + v);
+      if (v.indexOf('data:') === 0) { log.style.backgroundImage = 'url("' + v + '")'; log.style.backgroundSize = 'cover'; log.style.backgroundPosition = 'center'; }
+      else { log.style.backgroundImage = ''; log.style.backgroundSize = ''; log.style.backgroundPosition = ''; }
       bgBox.querySelectorAll('[data-dmbg]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.dmbg === v)));
     };
     const bgBox = document.createElement('div');
@@ -9324,6 +9314,16 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
       });
       bgBox.append(b);
     });
+    const upDm = document.createElement('button');
+    upDm.type = 'button';
+    upDm.textContent = t('settings.bgUpload');
+    upDm.style.cssText = 'margin:8px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 13px var(--font);cursor:pointer';
+    upDm.addEventListener('click', () => bgPickImage((d) => {
+      try { localStorage.setItem(BG_KEY, d); } catch (e) { /* التخزين غير متاح */ }
+      applyBg(d);
+      bgBox.hidden = true;
+    }));
+    bgBox.append(upDm);
     applyBg(readBg());
 
     // ----- الألواح اللي بتفتح فوق حقل الكتابة (واحدة في المرة) -----
@@ -27909,6 +27909,23 @@ async function rpLoadMyTrips(box, d, ov) {
 function rpPhotoUrl(path) {
   return sbClient.storage.from('ride-photos').getPublicUrl(path).data.publicUrl;
 }
+// اختيار صورة من الجهاز كخلفية للمحادثة، تُصغّر وتُحفظ على الجهاز
+function bgPickImage(cb) {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    try {
+      const b = await rpResizeImage(f, 1000, false);
+      const r = new FileReader();
+      r.onload = () => cb(String(r.result || ''));
+      r.readAsDataURL(b);
+    } catch (e) { /* صورة غير مقروءة */ }
+  };
+  inp.click();
+}
 function rpResizeImage(file, size, square) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -29212,10 +29229,22 @@ async function grpOpenChat(g) {
     card.onclick = () => applyBg(k);
     bgPanel.append(card);
   });
+  const applyBgImg = (d) => {
+    wrap.style.background = 'center / cover no-repeat url("' + d + '")';
+    wrap.dataset.bg = 'img';
+    bgPanel.querySelectorAll('.grp-bgcard').forEach((c) => c.classList.toggle('on', c.dataset.k === 'img'));
+    try { localStorage.setItem('cc_grp_bg', d); } catch (e) { /* تجاهل */ }
+  };
+  const upCard = grpEl('button', 'grp-bgcard');
+  upCard.type = 'button';
+  upCard.dataset.k = 'img';
+  upCard.append(grpEl('span', 'grp-bgsw'), grpEl('span', 'grp-bglbl', t('settings.bgUpload')));
+  upCard.onclick = () => bgPickImage((d) => { applyBgImg(d); bgPanel.hidden = true; });
+  bgPanel.append(upCard);
   mBg.onclick = () => { menu.hidden = true; bgPanel.hidden = !bgPanel.hidden; };
   let savedBg = 'none';
   try { savedBg = localStorage.getItem('cc_grp_bg') || 'none'; } catch (e) { /* تجاهل */ }
-  applyBg(savedBg);
+  if (savedBg.indexOf('data:') === 0) applyBgImg(savedBg); else applyBg(savedBg);
 
   // ----- الإرفاق من القائمة: كاميرا وملف -----
   mFile.onclick = () => { menu.hidden = true; fileIn.click(); };
