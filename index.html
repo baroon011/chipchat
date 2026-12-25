@@ -20250,7 +20250,7 @@ function bcOpen(room) {
   bcUpdateLikes();
   // المطر والمسابقات: استطلاع كل 1.5 ثانية، وشريط الحالة كل نصف ثانية
   // الاستطلاع كل 3 ثوانٍ (وليس 1.5) لتقليل الطلبات مع كثرة المشاهدين، ويتوقف والصفحة مخفية
-  BCR.timers = [setInterval(() => { bcrPoll(); bctCheck(); }, 3000), setInterval(bcrTick, 500), setInterval(bcrCounts, 5000)];
+  BCR.timers = [setInterval(() => { if (!document.hidden) { bcrPoll(); bctCheck(); } }, 10000), setInterval(bcrTick, 500), setInterval(() => { if (!document.hidden) bcrCounts(); }, 15000)];
   bcrPoll();
   bctCheck();
   bcrCoinSync();
@@ -20739,7 +20739,7 @@ function bctOpen(cid, chanId, asSheet = false) {
     card.classList.add('bc-race', 'bc-race-sheet');
     bctWire(card);
   }
-  BCR.race = { cid, chanId, title: '', taps: 0, card, ov, timer: setInterval(bctRefresh, 3000) };
+  BCR.race = { cid, chanId, title: '', taps: 0, card, ov, timer: setInterval(() => { if (!document.hidden) bctRefresh(); }, 10000) };
   card.hidden = false;
   bctRefresh();
 }
@@ -23507,7 +23507,7 @@ function openThemes() {
 }
 
 // ===== المشاريع داخل القناة: قائمة، إنشاء، محادثة لكل مشروع، وإدارة للمالك والمشرف =====
-const PROJ_POLL = 8000;
+const PROJ_POLL = 20000;
 
 function projOops(list, e) {
   console.warn('projects', e);
@@ -24251,7 +24251,7 @@ function initChanChat({ sb, t, getNick, openSheet, closeSheet, body, box, form, 
 // شريط سباق الفريقين أعلى الدردشة في قناة النجوم، وشارة تاج الإنفاق.
 // الخادم يحسب كل شيء (contest_standings و contest_finish_team و chan_crowns). الواجهة تعرض فقط.
 
-const RACE_STRIP_MS = 3000;
+const RACE_STRIP_MS = 8000;
 const RACE_RESULT_SHOW_MS = 90000;
 let CHAN_CROWN_NICKS = new Set(); // أسماء أصحاب تاج الإنفاق النشط في القناة الحالية
 
@@ -26659,7 +26659,7 @@ function rpIncomingStart(d) {
     const rows = Array.isArray(data) ? data : [];
     const fresh = rows.find((o) => !RP_IN_SEEN.has(o.id));
     if (fresh) rpShowIncoming(fresh, d);
-  }, 6000);
+  }, 8000);
 }
 // بانر صغير أعلى الشاشة لا يغطي التطبيق، ويبقى حتى يقرر السائق (قبول أو رفض أو انتهاء المهلة)
 function rpShowIncoming(o, d) {
@@ -26786,7 +26786,7 @@ const RP_BAR_CSS = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-i
 let RT_STATUS_TIMER = null;
 function rtStatusPollStart() {
   if (RT_STATUS_TIMER) return;
-  RT_STATUS_TIMER = setInterval(rtStatusPollTick, 5000);
+  RT_STATUS_TIMER = setInterval(() => { if (!document.hidden) rtStatusPollTick(); }, 12000);
 }
 async function rtStatusPollTick() {
   const live = RT.trips.filter((x) => x.serverId && x.status !== 'completed' && x.status !== 'cancelled');
@@ -27473,7 +27473,7 @@ async function rtBgTick() {
     }
   }
 }
-setInterval(() => { try { rtBgTick(); } catch (e) {} }, 6000);
+setInterval(() => { try { if (!document.hidden) rtBgTick(); } catch (e) {} }, 15000);
 // رسالة صوتية: مشغّل صوت، والرابط موقّع ومؤقت يُجلب عند العرض
 function rtVoiceBubble(m) {
   const wrap = rgEl('div', '');
@@ -27652,7 +27652,7 @@ async function rtChatServerInit(trip, role, box, ov) {
         trip.mapApi.redraw();
       }
     }
-  }, 4000);
+  }, 8000);
 }
 function rtChatOpen(trip, role) {
   if (trip.serverId) {
@@ -30533,7 +30533,7 @@ function cvChatSet(on) {
   document.getElementById('cvChatForm').hidden = !on;
   document.getElementById('cvComment').classList.toggle('on', on);
   clearInterval(cvChatTimer);
-  if (on) { cvChatLoad(); cvChatTimer = setInterval(() => { if (!document.hidden) cvChatLoad(); }, 8000); cvBarWake(); }
+  if (on) { cvChatLoad(); cvChatTimer = setInterval(() => { if (!document.hidden) cvChatLoad(); }, 20000); cvBarWake(); }
   else { cvChatReply = null; cvChatNoteSet(); document.getElementById('cvChatList').textContent = ''; }
 }
 document.getElementById('cvComment').addEventListener('click', () => {
