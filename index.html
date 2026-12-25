@@ -27299,8 +27299,8 @@ function rtChatDock(trip, role) {
   const mapPanel = rgEl('div', 'ride-dock-map');
   mapPanel.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:300;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.2)';
   document.body.append(mapPanel);
-  const dock = rgEl('div', 'ride-dock');
-  dock.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:301;overflow-y:auto;background:var(--surface);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);box-shadow:0 -6px 20px rgba(0,0,0,.25)';
+  const dock = rgEl('div', 'ride-dock ride-box');
+  dock.style.cssText = 'width:100%;max-width:100%;box-sizing:border-box;border:0;border-top:1px solid var(--line);position:fixed;left:0;right:0;bottom:0;z-index:301;overflow-y:auto;background:var(--surface);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);box-shadow:0 -6px 20px rgba(0,0,0,.25)';
   document.body.append(dock);
   dock.append(rgBtn(RIDE_TX('ride.closeChat', 'إغلاق المحادثة'), 'it', () => { mapPanel.remove(); dock.remove(); }));
   dock.style.maxHeight = Math.max(220, window.innerHeight - mapPanel.offsetHeight - 8) + 'px';
@@ -27372,7 +27372,7 @@ async function rtChatServerInit(trip, role, box, ov) {
   const load = async () => {
     if (!ov.isConnected) return false;
     const { data, error } = await sbClient.rpc('ride_trip_msg_list', { p_trip: trip.serverId, p_after: lastAt });
-    if (error) { hint.textContent = ccSendErrText(error, RIDE_TX('ride.errSave', 'تعذّر تحميل الرسائل')); return true; }
+    if (error) { hint.textContent = ccSendErrText(error, RIDE_TX('ride.errSave', 'تعذّر تحميل الرسائل') + ' — ' + String(error.message || error.code || '')); return true; }
     (Array.isArray(data) ? data : []).forEach(addMsg);
     return true;
   };
@@ -27382,7 +27382,7 @@ async function rtChatServerInit(trip, role, box, ov) {
     if (btn) btn.disabled = true;
     const { data, error } = await sbClient.rpc('ride_trip_msg_send', { p_trip: trip.serverId, p_text: v });
     if (btn) btn.disabled = false;
-    if (error) { hint.textContent = ccSendErrText(error, RIDE_TX('ride.errSave', 'تعذّر الإرسال')); return; }
+    if (error) { hint.textContent = ccSendErrText(error, RIDE_TX('ride.errSave', 'تعذّر الإرسال') + ' — ' + String(error.message || error.code || '')); return; }
     input.value = '';
     hint.textContent = '';
     addMsg({ id: data.id, sender_id: data.sender_id, body: data.body, created_at: data.created_at });
