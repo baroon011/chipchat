@@ -26822,6 +26822,8 @@ async function rpRequestTo(driverId, got, req, out) {
 }
 function rpWaitRider(req, out, startedAt, got) {
   clearInterval(req.pollTimer);
+  let fails = 0;
+  let netNoted = false;
   const stopServer = () => {
     if (req.serverId) sbClient.rpc('ride_trip_set_status', { p_trip: req.serverId, p_status: 'cancelled' });
     req.serverId = null;
@@ -26831,37 +26833,58 @@ function rpWaitRider(req, out, startedAt, got) {
     stopServer();
     out.replaceChildren(rgNotice(RIDE_TX('ride.requestCancelled', 'تم إلغاء الطلب')));
   };
-  out.replaceChildren(rgNotice(t('ride.waitingDriver')), rgBtn(RIDE_TX('ride.cancelRequest', 'إلغاء الطلب'), 'it', cancel));
-  req.pollTimer = setInterval(async () => {
-    if (Date.now() - startedAt > 90 * 1000) {
-      clearInterval(req.pollTimer);
-      stopServer();
-      out.replaceChildren(
-        rgNotice(RIDE_TX('ride.driverTimeout', 'لم يقبل السائق خلال 90 ثانية')),
-        rgBtn(RIDE_TX('ride.chooseOther', 'اختر سائقاً آخر'), 'go', () => rpChooseDriver(got, req, out))
-      );
-      return;
+  // يقرأ حالة الرحلة مباشرة بمعرّفها، أو من قائمة رحلات الزبون إن لم يكن المعرّف معروفاً
+  const readState = async () => {
+    if (req.serverId) {
+      const { data, error } = await sbClient.rpc('ride_trip_status_of', { p_trip: req.serverId });
+      if (error) throw error;
+      return data;
     }
     const uid = await rgUid();
     const { data: mine, error } = await sbClient.rpc('ride_trip_mine');
-    if (error || !Array.isArray(mine)) return;
-    const data = req.serverId
-      ? mine.find((x) => x.id === req.serverId)
-      : mine.find((x) => x.rider_id === uid && ['accepted', 'arrived', 'started'].includes(x.status));
-    if (!data) return;
-    if (!req.serverId) req.serverId = data.id;
-    if (data.status === 'requested') return;
+    if (error) throw error;
+    const row = (Array.isArray(mine) ? mine : []).find((x) => x.rider_id === uid && ['accepted', 'arrived', 'started'].includes(x.status));
+    if (row) req.serverId = row.id;
+    return row || null;
+  };
+  const openTrip = (data) => {
     clearInterval(req.pollTimer);
-    if (!['accepted', 'arrived', 'started'].includes(data.status)) {
-      req.serverId = null;
-      out.replaceChildren(rgNotice(RIDE_TX('ride.requestCancelled', 'تم إلغاء الطلب')));
-      return;
-    }
     const trip = RT.trips.find((x) => x.serverId === data.id) || rpAdoptRiderTrip(data, req);
     const ov = out.closest('.ride-ov');
     if (ov) ov.remove();
     rtTripOpen(trip, 'rider');
-  }, 4000);
+  };
+  const timeout = () => {
+    clearInterval(req.pollTimer);
+    stopServer();
+    out.replaceChildren(
+      rgNotice(RIDE_TX('ride.driverTimeout', 'لم يقبل السائق خلال 90 ثانية')),
+      rgBtn(RIDE_TX('ride.chooseOther', 'اختر سائقاً آخر'), 'go', () => rpChooseDriver(got, req, out))
+    );
+  };
+  out.replaceChildren(rgNotice(t('ride.waitingDriver')), rgBtn(RIDE_TX('ride.cancelRequest', 'إلغاء الطلب'), 'it', cancel));
+  req.pollTimer = setInterval(async () => {
+    let data = null;
+    try {
+      data = await readState();
+      fails = 0;
+    } catch (e) {
+      fails++;
+      if (fails >= 3 && !netNoted) {
+        netNoted = true;
+        out.prepend(rgNotice(RIDE_TX('ride.netProblem', 'تعذّر الاتصال بالخادم، نعيد المحاولة…')));
+      }
+      return;
+    }
+    if (data && data.status && data.status !== 'requested') {
+      if (['accepted', 'arrived', 'started'].includes(data.status)) { openTrip(data); return; }
+      clearInterval(req.pollTimer);
+      req.serverId = null;
+      out.replaceChildren(rgNotice(RIDE_TX('ride.requestCancelled', 'تم إلغاء الطلب')));
+      return;
+    }
+    if (Date.now() - startedAt > 90 * 1000) timeout();
+  }, 3000);
 }
 function rpAdoptRiderTrip(row, req) {
   const trip = {
