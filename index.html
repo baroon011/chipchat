@@ -36398,23 +36398,61 @@ async function gcToggleOut() {
 
   
 ;(function feedPullRefresh(){
-  let y0 = null;
-  let armed = false;
+  // سحب الحائط للأسفل يحدّث المنشورات فقط، بدون إعادة تحميل التطبيق كله
+  // القاعدة overscroll-behavior تمنع التحديث الكامل للمتصفح، وهذا الكود يتولى التحديث داخل التطبيق
+  const LIMIT = 80;
+  let y0 = null, armed = false, dy = 0, busy = false, ind = null;
+  const scrollerOf = (el) => {
+    let n = el;
+    while (n && n !== document.body && n !== document.documentElement) {
+      if (n.nodeType === 1) {
+        const st = getComputedStyle(n);
+        if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight) return n;
+      }
+      n = n.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+  };
+  const feedVisible = () => {
+    const f = document.getElementById('feedList');
+    return !!(f && f.offsetParent !== null);
+  };
+  const showInd = (text, show) => {
+    if (!ind) {
+      ind = document.createElement('div');
+      ind.style.cssText = 'position:fixed;left:50%;top:env(safe-area-inset-top,0px);transform:translate(-50%,-100%);z-index:9999;background:var(--ink,#222);color:var(--page,#fff);font-size:13px;padding:6px 14px;border-radius:0 0 12px 12px;transition:transform .2s;pointer-events:none;';
+      document.body.append(ind);
+    }
+    ind.textContent = text;
+    ind.style.transform = show ? 'translate(-50%,0)' : 'translate(-50%,-100%)';
+  };
   document.addEventListener('touchstart', (e) => {
+    if (busy || e.touches.length !== 1) { y0 = null; return; }
     y0 = e.touches[0].clientY;
-    armed = window.scrollY <= 0;
+    dy = 0;
+    armed = feedVisible() && scrollerOf(e.target).scrollTop <= 0;
   }, { passive: true });
-  document.addEventListener('touchend', (e) => {
-    const start = y0;
-    const was = armed;
-    y0 = null;
-    armed = false;
-    if (!was || start == null) return;
-    const dy = ((e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : start) - start;
-    if (dy < 90) return;
-    if (typeof feedList === 'undefined' || !feedList || feedList.offsetParent === null) return;
-    if (typeof feedServer !== 'undefined' && feedServer && feedServer.load) feedServer.load();
+  document.addEventListener('touchmove', (e) => {
+    if (!armed || y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy > 10) showInd(dy >= LIMIT ? 'أفلت للتحديث' : 'اسحب للتحديث', true);
   }, { passive: true });
+  const finish = () => {
+    const was = armed && y0 != null;
+    const pull = dy;
+    y0 = null; armed = false; dy = 0;
+    if (!was) return;
+    if (pull < LIMIT) { showInd('', false); return; }
+    busy = true;
+    showInd('جارٍ التحديث…', true);
+    Promise.resolve()
+      .then(() => (typeof feedServer !== 'undefined' && feedServer.load) ? feedServer.load() : null)
+      .catch(() => {})
+      .then(() => { try { loadMyProfile(); } catch (err) {} })
+      .finally(() => { busy = false; showInd('تم التحديث', true); setTimeout(() => showInd('', false), 900); });
+  };
+  document.addEventListener('touchend', finish, { passive: true });
+  document.addEventListener('touchcancel', () => { y0 = null; armed = false; dy = 0; showInd('', false); }, { passive: true });
 })();
 </script>
 </body>
