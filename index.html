@@ -5358,7 +5358,8 @@ img.grp-av { display: block; }
 .topbar .ibtn { color: var(--purple, #7b2cff) !important; }
 .tab:not([data-key="post"]) svg { stroke: var(--purple, #7b2cff) !important; }
 
-  </style>
+  html, body { overscroll-behavior-y: none; }
+</style>
 <style>
 .dm-sep { height: 1px; margin: 12px 0 8px; background: color-mix(in srgb, var(--ink) 18%, transparent); }
 .dm-friends-btn { display: block; width: 100%; margin: 4px 0 8px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--surface, #fff); color: var(--ink); font: 800 15px var(--font); text-align: start; cursor: pointer; }
@@ -20965,6 +20966,17 @@ const BACK_LAYERS = [
 function initBack() {
   history.pushState({ app: 1 }, '');
   window.addEventListener('popstate', () => {
+    // رايد أولاً: نافذة الدردشة، ثم أي نافذة رايد مفتوحة (الأحدث أولاً)
+    const dock = document.querySelector('.ride-dock');
+    if (dock) {
+      const close = [...dock.querySelectorAll('button')].find((b) => /إغلاق/.test(b.textContent));
+      if (close) { close.click(); history.pushState({ app: 1 }, ''); return; }
+    }
+    if (document.querySelector('.ride-ov:not(.ride-hid)') || RG_NAV.length) {
+      rgBack();
+      history.pushState({ app: 1 }, '');
+      return;
+    }
     for (const [sel, backSel] of BACK_LAYERS) {
       const el = document.querySelector(sel);
       if (!el || el.hidden) continue;
@@ -25520,13 +25532,37 @@ function rgMinimize(ov) {
   document.body.append(b);
   RG_BUBBLE = b;
 }
+// مكدّس شاشات رايد: الشاشة التي يغلقها أحد أزرارها (للانتقال إلى شاشة أخرى) تُحفظ لتعود إليها عند الرجوع
+const RG_NAV = [];
+const RG_QUIET = new WeakSet();
+function rgDismiss(ov) {
+  RG_QUIET.add(ov);
+  RG_NAV.length = 0;
+  ov.remove();
+}
+function rgBack() {
+  const vis = [...document.querySelectorAll('.ride-ov:not(.ride-hid)')];
+  const top = vis[vis.length - 1];
+  if (top) { RG_QUIET.add(top); top.remove(); }
+  const prev = RG_NAV.pop();
+  if (prev) { document.body.append(prev); return true; }
+  return !!top;
+}
+new MutationObserver((muts) => {
+  muts.forEach((m) => m.removedNodes.forEach((n) => {
+    if (!n || n.nodeType !== 1 || !n.classList || !n.classList.contains('ride-ov')) return;
+    if (RG_QUIET.has(n)) { RG_QUIET.delete(n); return; }
+    RG_NAV.push(n);
+    if (RG_NAV.length > 10) RG_NAV.shift();
+  }));
+}).observe(document.documentElement, { childList: true, subtree: true });
 function rgOv(title) {
   if (RG_BUBBLE && (!RG_MIN_OV || !RG_MIN_OV.isConnected)) { RG_BUBBLE.remove(); RG_BUBBLE = null; }
   const ov = rgEl('div', 'ride-ov');
   const box = rgEl('div', 'ride-box');
   const x = rgEl('button', 'ride-x', '✕');
   x.type = 'button';
-  x.addEventListener('click', () => ov.remove());
+  x.addEventListener('click', () => rgDismiss(ov));
   // شريط علوي: تكبير الشاشة وتصغيرها إلى أيقونة
   const bar = rgEl('div', 'ride-bar');
   const minB = rgEl('button', '', '↓');
@@ -25543,7 +25579,7 @@ function rgOv(title) {
   bar.append(fullB, minB);
   box.append(x, bar, rgEl('h3', '', title));
   ov.append(box);
-  ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
+  ov.addEventListener('click', (e) => { if (e.target === ov) rgDismiss(ov); });
   document.body.append(ov);
   return { ov, box };
 }
@@ -36352,6 +36388,26 @@ async function gcToggleOut() {
   GC.ui.append(panel);
 }
 
-  </script>
+  
+;(function feedPullRefresh(){
+  let y0 = null;
+  let armed = false;
+  document.addEventListener('touchstart', (e) => {
+    y0 = e.touches[0].clientY;
+    armed = window.scrollY <= 0;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    const start = y0;
+    const was = armed;
+    y0 = null;
+    armed = false;
+    if (!was || start == null) return;
+    const dy = ((e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : start) - start;
+    if (dy < 90) return;
+    if (typeof feedList === 'undefined' || !feedList || feedList.offsetParent === null) return;
+    if (typeof feedServer !== 'undefined' && feedServer && feedServer.load) feedServer.load();
+  }, { passive: true });
+})();
+</script>
 </body>
 </html>
