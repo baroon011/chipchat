@@ -27168,6 +27168,7 @@ function rtRequestOpen() {
 
 // ----- شاشة الرحلة (للطرفين) -----
 function rtTripOpen(trip, role) {
+  if (trip.uiOv && trip.uiOv.isConnected && trip.uiOv.classList && trip.uiOv.classList.contains('ride-ov')) { RG_QUIET.add(trip.uiOv); trip.uiOv.remove(); }
   const { ov, box } = rgOv(t('ride.tripAccepted'));
   trip.uiOv = ov;
   if (!trip.serverId) box.append(rgNotice(t('ride.localNote')));
@@ -27212,6 +27213,10 @@ function rtTripOpen(trip, role) {
         const prev = trip.status;
         if (rtMove(trip, nextTo).error) return;
         const ok = await rtSyncServer(trip, nextTo);
+        if (ok && nextTo === 'completed') {
+          if (RG.driver) RG.driver.busy = false;
+          rtAnnounce(trip, RIDE_TX('ride.driverFree', 'أنت متاح الآن لقبول رحلة جديدة'));
+        }
         if (!ok) {
           trip.status = prev;
           rtAnnounce(trip, RIDE_TX('ride.syncFailed', 'تعذّر تحديث الحالة على الخادم، حاول مرة أخرى'));
@@ -36670,5 +36675,41 @@ async function gcToggleOut() {
   mi.append(btn('🎤','كتم / تشغيل الميكروفون','caMic','rgba(255,255,255,.18)'));
   mi.append(btn('🔊','تكبير الصوت','caSpk','rgba(255,255,255,.18)'));
   mi.append(btn('⏹','إنهاء المكالمة','caEnd','#e11d48'));
+})();</script><script>(function(){
+  function xmasOn(){ var n=new Date(), m=n.getMonth()+1, d=n.getDate(); return (m===12 && d>=20) || (m===1 && d<=7); }
+  if(!xmasOn()) return;
+  document.documentElement.classList.add('xmas');
+  var st=document.createElement('style');
+  st.textContent =
+    '.xmas .pf-cover{position:relative}' +
+    '.xmas .pf-cover::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;' +
+      'background-image:radial-gradient(circle,#fff 2px,transparent 2.5px),radial-gradient(circle,#fff 1.5px,transparent 2px);' +
+      'background-size:70px 70px,45px 45px;animation:xsnow 9s linear infinite;opacity:.9}' +
+    '@keyframes xsnow{from{background-position:0 0,0 0}to{background-position:0 420px,0 300px}}' +
+    '.xmas .avatar,.xmas .pf-av,.xmas .cv-av,.xmas .dm-avatar,.xmas .pf-av-wrap,.xmas .st-av-wrap{position:relative !important}' +
+    '.xmas .avatar::before,.xmas .pf-av::before,.xmas .cv-av::before,.xmas .dm-avatar::before,.xmas .pf-av-wrap::before,.xmas .st-av-wrap::before{' +
+      'content:"";position:absolute;left:50%;top:-22%;width:62%;height:48%;transform:translateX(-50%) rotate(-10deg);z-index:3;pointer-events:none;' +
+      'background:linear-gradient(#d91e2b,#b3121d);clip-path:polygon(0 100%,100% 100%,80% 0,30% 30%)}' ;
+  document.head.appendChild(st);
+  // أجراس خفيفة بعد رسالة الترحيب
+  function bells(){
+    try {
+      var AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+      var ctx=new AC();
+      [1318.5,1567.98,2093].forEach(function(f,i){
+        var o=ctx.createOscillator(), g=ctx.createGain();
+        o.type='sine'; o.frequency.value=f;
+        g.gain.setValueAtTime(0.0001,ctx.currentTime+i*0.18);
+        g.gain.exponentialRampToValueAtTime(0.06,ctx.currentTime+i*0.18+0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+i*0.18+1.6);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime+i*0.18); o.stop(ctx.currentTime+i*0.18+1.7);
+      });
+    } catch(e) {}
+  }
+  if (typeof showWelcome === 'function') {
+    var base = showWelcome;
+    showWelcome = function(name){ base(name); bells(); };
+  }
 })();</script></body>
 </html>
