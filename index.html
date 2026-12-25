@@ -26764,7 +26764,7 @@ function rtAdoptServerRow(row, role) {
   return {
     id: 'sv' + row.id, serverId: row.id, requestId: null,
     driverId: role === 'driver' ? driver.id || null : null, driver,
-    status: RT_FROM_SRV[row.status] || 'accepted', createdAt: Date.now(), riderSide: role === 'rider',
+    status: RT_FROM_SRV[row.status] || 'accepted', createdAt: Date.now(), riderSide: role === 'rider', riderId: row.rider_id || null,
     quote: { fare: Number(row.fare), km: 0, minutes: 0, rule: { ...RP_RULE_TEST, currency: 'ج.م' } },
     messages: [], cashConfirmed: false, ratings: {}, fee: 0,
     pickup: { lat: row.pickup_lat, lng: row.pickup_lng, text: row.pickup_text },
@@ -27358,6 +27358,33 @@ function rtDriverHeader(d) {
   wrap.append(av, right);
   return wrap;
 }
+// رسالة صوتية: مشغّل صوت، والرابط موقّع ومؤقت يُجلب عند العرض
+function rtVoiceBubble(m) {
+  const wrap = rgEl('div', '');
+  const a = document.createElement('audio');
+  a.controls = true;
+  a.preload = 'none';
+  a.style.cssText = 'max-width:230px;height:40px';
+  wrap.append(a);
+  if (m.audio_path) {
+    sbClient.storage.from('ride-voice').createSignedUrl(m.audio_path, 3600)
+      .then(({ data }) => { if (data && data.signedUrl) a.src = data.signedUrl; })
+      .catch(() => {});
+  }
+  return wrap;
+}
+// الكتابة الذكية: تحويل الكلام إلى نص داخل حقل الكتابة، وقول "إرسال" أو "send" يرسل الرسالة
+function rtSpeech(onText) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return null;
+  const r = new SR();
+  r.lang = 'ar-EG';
+  r.interimResults = false;
+  r.continuous = false;
+  r.onresult = (e) => onText((e.results && e.results[0] && e.results[0][0].transcript) || '');
+  r.onerror = () => {};
+  return r;
+}
 async function rtChatServerInit(trip, role, box, ov) {
   void role;
   const log = rgEl('div', '');
@@ -27376,7 +27403,7 @@ async function rtChatServerInit(trip, role, box, ov) {
     if (seen.has(m.id)) return;
     seen.add(m.id);
     const mine = me && m.sender_id === me;
-    const b = rgEl('div', '', m.body);
+    const b = m.kind === 'voice' ? rtVoiceBubble(m) : rgEl('div', '', m.body);
     b.style.cssText = 'align-self:' + (mine ? 'flex-end' : 'flex-start') + ';max-width:80%;padding:8px 12px;border-radius:14px;background:' + (mine ? 'var(--purple)' : 'var(--line)') + ';color:' + (mine ? '#fff' : 'var(--ink)') + ';word-break:break-word';
     log.append(b);
     log.scrollTop = log.scrollHeight;
@@ -27401,11 +27428,67 @@ async function rtChatServerInit(trip, role, box, ov) {
     addMsg({ id: data.id, sender_id: data.sender_id, body: data.body, created_at: data.created_at });
   };
   const sendBtn = rgBtn(t('ride.sendText'), 'go', () => sendText(input.value, sendBtn));
-  box.append(input, hint, sendBtn);
-  const quick = rgEl('div', 'ride-row');
-  const QK = role === 'driver' ? ['quick1', 'quick2'] : ['quick3', 'quick4', 'quick5'];
-  QK.forEach((k) => quick.append(rgBtn(t('ride.' + k), 'it', () => sendText(t('ride.' + k)))));
-  box.append(quick);
+  const sendVoice = async (blob) => {
+    const uid = me || (await rgUid());
+    const ext = (blob.type || '').indexOf('mp4') > -1 ? 'm4a' : 'webm';
+    const path = uid + '/' + Date.now() + '.' + ext;
+    hint.textContent = RIDE_TX('ride.uploading', 'جارٍ الإرسال…');
+    const { error: upErr } = await sbClient.storage.from('ride-voice').upload(path, blob, { contentType: blob.type || 'audio/webm', upsert: false });
+    if (upErr) { hint.textContent = RIDE_TX('ride.errSave', 'تعذّر الإرسال') + ' — ' + String(upErr.message || ''); return; }
+    const { data, error } = await sbClient.rpc('ride_trip_voice_send', { p_trip: trip.serverId, p_path: path });
+    if (error) { hint.textContent = RIDE_TX('ride.errSave', 'تعذّر الإرسال') + ' — ' + String(error.message || error.code || ''); return; }
+    hint.textContent = '';
+    addMsg({ id: data.id, sender_id: data.sender_id, body: data.body, kind: 'voice', audio_path: data.audio_path, created_at: data.created_at });
+  };
+  const sr = rtSpeech((txt) => {
+    const cleaned = String(txt || '').trim();
+    const mm = cleaned.match(/^(.*?)[\s،,.]*(إرسال|ارسال|send)[\s.!؟?]*$/i);
+    if (mm && mm[1].trim()) { input.value = mm[1].trim(); sendText(input.value, sendBtn); return; }
+    input.value = (input.value ? input.value + ' ' : '') + cleaned;
+  });
+  const micBtn = rgBtn('🎤 ' + RIDE_TX('ride.speak', 'كتابة ذكية'), 'it', () => {
+    if (!sr) { hint.textContent = RIDE_TX('ride.noSpeech', 'الكتابة الذكية تعمل في Chrome على Android فقط'); return; }
+    try { sr.start(); } catch (e) {}
+  });
+  let rec = null;
+  let chunks = [];
+  const recLabel = '🎙 ' + RIDE_TX('ride.voiceMsg', 'رسالة صوتية');
+  const recBtn = rgBtn(recLabel, 'it', async () => {
+    if (rec && rec.state === 'recording') { rec.stop(); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) { hint.textContent = RIDE_TX('ride.noRec', 'التسجيل الصوتي غير مدعوم في هذا المتصفح'); return; }
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunks = [];
+      rec = new MediaRecorder(st);
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = async () => {
+        st.getTracks().forEach((tr) => tr.stop());
+        recBtn.textContent = recLabel;
+        await sendVoice(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+      };
+      rec.start();
+      recBtn.textContent = '⏹ ' + RIDE_TX('ride.voiceStop', 'إيقاف وإرسال');
+    } catch (e) { hint.textContent = RIDE_TX('ride.micDenied', 'لم يُسمح باستخدام الميكروفون'); }
+  });
+  const callBtn = rgBtn('📞', 'it', () => rpCallUser(
+    role === 'driver' ? (trip.riderId || trip.rider_id) : (trip.driver && trip.driver.user_id),
+    trip.serverId || trip.id, t('ride.callTitle')));
+  callBtn.setAttribute('aria-label', RIDE_TX('ride.voiceCall', 'مكالمة صوتية'));
+  const row = rgEl('div', 'ride-row');
+  row.style.cssText = 'display:flex;gap:6px;align-items:stretch;flex-wrap:wrap';
+  input.style.cssText = 'flex:1 1 160px;min-width:0';
+  sendBtn.style.cssText = 'flex:0 0 auto';
+  row.append(callBtn, input, sendBtn, micBtn, recBtn);
+  box.append(row, hint);
+  if (role === 'driver') {
+    // اختصارات السائق فقط، وتفتح كقائمة صغيرة لا تملأ الشاشة
+    const quick = rgEl('div', 'ride-row');
+    quick.hidden = true;
+    quick.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+    ['quick1', 'quick2'].forEach((k) => quick.append(rgBtn(t('ride.' + k), 'it', () => sendText(t('ride.' + k)))));
+    const qBtn = rgBtn(RIDE_TX('ride.shortcuts', 'الاختصارات'), 'it', () => { quick.hidden = !quick.hidden; });
+    box.append(qBtn, quick);
+  }
   if (role === 'rider') {
     const { data: info } = await sbClient.rpc('ride_trip_driver_info', { p_trip: trip.serverId });
     if (info) {
@@ -27418,13 +27501,7 @@ async function rtChatServerInit(trip, role, box, ov) {
     const head = rtDriverHeader(trip.driver);
     const anchor = box.querySelector('.ride-chat-map');
     if (anchor) anchor.after(head); else box.prepend(head);
-    const callRow = rgEl('div', 'ride-row');
-    if (trip.driver.user_id) {
-      callRow.append(rgBtn(RIDE_TX('ride.voiceCall', 'مكالمة صوتية'), 'go', () => rpCallUser(trip.driver.user_id, trip.serverId || trip.id, t('ride.callTitle'))));
-    } else {
-      callRow.append(rgNotice(RIDE_TX('ride.noDriverPhone', 'المكالمة غير متاحة الآن')));
-    }
-    head.after(callRow);
+
   }
   me = await rgUid();
   await load();
