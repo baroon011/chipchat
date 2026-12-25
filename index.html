@@ -17795,6 +17795,7 @@ function atRooms() {
       msg.textContent = t('at.rooms.created');
       idIn.value = nameIn.value = '';
       draw();
+      loadRooms();
     }),
     msg,
     atSec(t('at.common.history')),
@@ -34697,7 +34698,7 @@ async function pubNickOf(uid) {
 }
 async function publicShow(r, self) {
   const mv = r.meta && r.meta.x && r.meta.x.media;
-  const name = r.nick || (await pubNickOf(r.user_id)) || '?';
+  const name = (await pubNickOf(r.user_id)) || r.nick || '?';
   const style = await pubStyleOf(r.user_id);
   if (mv && mv.rid) {
     const isImg = /image/.test(String(mv.kind || mv.mime || '')) || /\.(png|jpe?g|gif|webp|avif|heic|bmp)$/i.test(String(mv.name || ''));
@@ -34797,6 +34798,7 @@ async function publicStart() {
     await assignPubRoom();
     await loadRooms();
     sbClient.channel('rooms-live').on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, () => loadRooms()).subscribe();
+    setInterval(() => { if (!document.hidden) loadRooms(); }, 60000);
     setInterval(() => sbClient.rpc('room_heartbeat', { p_room: PUBLIC_ROOM }), 60000);
     const { data } = await sbClient.from('messages').select('*').eq('room', PUBLIC_ROOM).order('created_at', { ascending: false }).limit(50);
     for (const r of (data || []).reverse()) await publicShow(r, !!pubMyId && r.user_id === pubMyId);
