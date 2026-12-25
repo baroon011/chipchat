@@ -19267,6 +19267,12 @@ function caPresStop() {
 function caBegin(room, title, video, stream) {
   caDbg('begin: video=' + !!video + ' tracks=' + stream.getTracks().length);
   caCall = { room, title, video, local: stream, pcs: {}, q: {}, tiles: {}, t0: Date.now() };
+  if (String(room || '').startsWith('rd:')) {
+    setTimeout(() => {
+      const cs = document.getElementById('callScreen'); const mi = document.getElementById('caMini');
+      if (cs && mi && caCall) { cs.hidden = true; mi.hidden = false; }
+    }, 0);
+  }
   paintBcMode();
   if (String(room || '').startsWith('im:')) caPresStart(room);
   document.getElementById('caTitle').textContent = title || '';
@@ -27342,22 +27348,27 @@ function rtChatMap(trip, role, box, ov) {
 // بطاقة السائق: صورته الشخصية على اليسار، وصورة سيارته فوق بياناتها على اليمين
 function rtDriverHeader(d) {
   const wrap = rgEl('div', 'ride-dhead');
-  wrap.style.cssText = 'display:flex;gap:10px;align-items:stretch;padding:8px;border:1px solid var(--line);border-radius:16px;background:var(--surface)';
+  wrap.style.cssText = 'border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:6px 8px;display:flex;flex-direction:column;gap:6px';
+  const row = rgEl('div', '');
+  row.style.cssText = 'display:flex;gap:8px;align-items:center;min-width:0';
   const av = rgEl('img', '');
-  av.style.cssText = 'width:96px;height:96px;border-radius:14px;object-fit:cover;flex:0 0 96px;background:var(--line)';
+  av.style.cssText = 'width:36px;height:36px;border-radius:50%;object-fit:cover;flex:0 0 36px;background:var(--line)';
   if (d.avatar) av.src = rpPhotoUrl(d.avatar); else av.style.visibility = 'hidden';
-  const right = rgEl('div', '');
-  right.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:4px';
+  const info = rgEl('div', '');
+  info.style.cssText = 'flex:1;min-width:0;font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  const rating = d.rating_count ? '★ ' + Number(d.rating).toFixed(1) : RIDE_TX('ride.newDriver', 'سائق جديد');
+  info.append(rgEl('b', '', d.name || '—'), document.createTextNode('  ·  ' + (d.plate || '—') + '  ·  ' + rating));
+  const det = rgEl('div', '');
+  det.hidden = true;
+  det.style.cssText = 'display:flex;gap:8px;align-items:center';
+  const more = rgBtn('▾', 'it', () => { det.hidden = !det.hidden; more.textContent = det.hidden ? '▾' : '▴'; });
+  more.style.cssText = 'width:auto;flex:0 0 auto;padding:2px 10px;font-size:14px;line-height:1';
+  row.append(av, info, more);
   const car = rgEl('img', '');
-  car.style.cssText = 'width:100%;height:72px;object-fit:cover;border-radius:12px;background:var(--line)';
+  car.style.cssText = 'width:110px;height:64px;object-fit:cover;border-radius:10px;background:var(--line);flex:0 0 auto';
   if (d.car_photo) car.src = rpPhotoUrl(d.car_photo); else car.style.visibility = 'hidden';
-  const rating = d.rating_count ? '★ ' + Number(d.rating).toFixed(1) + ' (' + d.rating_count + ')' : RIDE_TX('ride.newDriver', 'سائق جديد');
-  right.append(car);
-  right.append(rgEl('b', '', d.name || '—'));
-  right.append(rgEl('div', 'ride-line', RIDE_TX('ride.plateLabel', 'اللوحة') + ': ' + (d.plate || '—')));
-  right.append(rgEl('div', 'ride-line', RIDE_TX('ride.colorLabel', 'اللون') + ': ' + (d.car_color || '—') + ' · ' + (d.car_model || '')));
-  right.append(rgEl('div', 'ride-line', rating));
-  wrap.append(av, right);
+  det.append(car, rgEl('div', 'ride-line', RIDE_TX('ride.colorLabel', 'اللون') + ': ' + (d.car_color || '—') + ' · ' + (d.car_model || '')));
+  wrap.append(row, det);
   return wrap;
 }
 // تنبيه الرسائل الجديدة: فحص خفيف كل 6 ثوانٍ للرحلات الجارية، وزر أحمر يومض أعلى الشاشة
@@ -36614,5 +36625,18 @@ async function gcToggleOut() {
   document.addEventListener('touchcancel', () => { y0 = null; armed = false; dy = 0; showInd('', false); }, { passive: true });
 })();
 </script>
-<style>.ca-screen,.ca-inc,.ca-mini{z-index:10000 !important}</style></body>
+<style>.ca-screen,.ca-inc,.ca-mini{z-index:10000 !important}</style><script>(function(){['callScreen','callInc','caMini'].forEach(function(id){var e=document.getElementById(id);if(e)document.body.appendChild(e);});})();</script><script>(function(){
+  var mi=document.getElementById('caMini'); if(!mi) return;
+  mi.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:8px;right:8px;width:auto;transform:none;z-index:10000;display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;border:0;border-radius:16px;background:rgba(20,10,40,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;font:600 13px system-ui,sans-serif';
+  function btn(label,title,target,bg){
+    var b=document.createElement('button');
+    b.type='button'; b.textContent=label; b.setAttribute('aria-label',title); b.title=title;
+    b.style.cssText='width:38px;height:38px;border:0;border-radius:50%;font-size:16px;color:#fff;background:'+bg+';flex:0 0 38px;padding:0';
+    b.addEventListener('click',function(e){ e.stopPropagation(); var t=document.getElementById(target); if(t) t.click(); });
+    return b;
+  }
+  mi.append(btn('🎤','كتم / تشغيل الميكروفون','caMic','rgba(255,255,255,.18)'));
+  mi.append(btn('🔊','تكبير الصوت','caSpk','rgba(255,255,255,.18)'));
+  mi.append(btn('⏹','إنهاء المكالمة','caEnd','#e11d48'));
+})();</script></body>
 </html>
