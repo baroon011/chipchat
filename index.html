@@ -29288,6 +29288,17 @@ async function grpOpenChat(g) {
     voice.mic.hidden = has;
   };
   txt.addEventListener('input', syncSend);
+  // عند بدء الكتابة تظهر آخر رسالة تلقائياً فوق الكيبورد
+  const keepLastVisible = () => {
+    setTimeout(() => { log.scrollTop = log.scrollHeight; }, 250);
+    setTimeout(() => { log.scrollTop = log.scrollHeight; }, 700);
+  };
+  txt.addEventListener('focus', keepLastVisible);
+  const vvKeep = () => {
+    if (!ov.isConnected) { window.visualViewport && window.visualViewport.removeEventListener('resize', vvKeep); return; }
+    if (document.activeElement === txt) keepLastVisible();
+  };
+  window.visualViewport && window.visualViewport.addEventListener('resize', vvKeep);
   sendB.onclick = async () => {
     const v = txt.value.trim();
     if (!v) return;
