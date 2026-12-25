@@ -19446,7 +19446,7 @@ function caHangUp() {
   const c = caCall;
   const alone = !Object.keys(c.pcs).length;
   const owningBc = !!(caBc && caBc.room === c.room);
-  caSend(c.room, '*', alone || owningBc ? 'end' : 'leave', {});
+  caSend(c.room, '*', alone || owningBc || String(c.room).startsWith('rd:') ? 'end' : 'leave', {});
   Object.keys(c.pcs).forEach((n) => c.pcs[n].close());
   c.local.getTracks().forEach((tr) => tr.stop());
   clearInterval(caClockIv);
@@ -19597,7 +19597,7 @@ function caOnMsg(m) {
   if (k === 'end') {
     if (caInc && caInc.room === m.room) caIncEnd();
     // صاحب البث أنهى البث: نغادر المشاهدة
-    if (caCall && caCall.room === m.room && caFrom === m.from) caTeardown();
+    if (caCall && caCall.room === m.room && (caFrom === m.from || String(m.room).startsWith('rd:'))) caTeardown();
     return;
   }
   // طرد من صاحب البث: أغادر البث فوراً
@@ -25641,6 +25641,37 @@ function rgFile(box, key, label) {
 }
 
 // ----- المدخل: اختيار الدور -----
+// رحلاتي: الرحلات المنتهية خلال 3 أيام، ومن كل رحلة تُفتح محادثتها
+async function rhOpen() {
+  const { box } = rgOv(RIDE_TX('ride.myTrips', 'رحلاتي'));
+  box.append(rgNotice(RIDE_TX('ride.tripsNote', 'الرحلات المنتهية تبقى ثلاثة أيام، ويمكنك خلالها فتح محادثتها مع السائق')));
+  const list = rgEl('div', '');
+  list.style.cssText = 'display:flex;flex-direction:column;gap:8px';
+  box.append(list);
+  list.append(rgEl('div', 'ride-line', RIDE_TX('ride.loading', 'جارٍ التحميل…')));
+  const { data, error } = await sbClient.rpc('ride_trip_history');
+  list.replaceChildren();
+  if (error) { list.append(rgNotice(rgErr(error))); return; }
+  const rows = Array.isArray(data) ? data : [];
+  if (!rows.length) { list.append(rgNotice(RIDE_TX('ride.noTrips', 'لا توجد رحلات خلال آخر 3 أيام'))); return; }
+  rows.forEach((r) => {
+    const card = rgEl('div', '');
+    card.style.cssText = 'border:1px solid var(--line);border-radius:14px;padding:10px;background:var(--surface);display:flex;flex-direction:column;gap:4px';
+    const when = new Date(r.updated_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+    card.append(rgEl('b', '', (r.pickup_text || '—') + '  إلى  ' + (r.dropoff_text || '—')));
+    card.append(rgEl('div', 'ride-line', when + ' · ' + r.fare + ' ج.م'));
+    if (r.role === 'rider') {
+      const car = [r.plate ? RIDE_TX('ride.plateLabel', 'اللوحة') + ': ' + r.plate : '', r.car_model || '', r.car_color || ''].filter(Boolean).join(' · ');
+      card.append(rgEl('div', 'ride-line', RIDE_TX('ride.driverLbl', 'السائق') + ': ' + (r.driver_name || '—') + (car ? ' · ' + car : '')));
+    }
+    card.append(rgBtn(RIDE_TX('ride.openChat', 'فتح المحادثة'), 'it', () => {
+      const trip = { id: 'hs' + r.id, serverId: r.id, status: 'completed', riderSide: r.role === 'rider', pickup: {}, dropoff: {},
+        driver: { name: r.driver_name || '', avatar: r.driver_avatar || null }, messages: [], ratings: {} };
+      try { rtChatOpen(trip, r.role); } catch (e) {}
+    }));
+    list.append(card);
+  });
+}
 function rgHub() {
   const { ov, box } = rgOv(t('ride.hubTitle'));
   const act = rgEl('div', '');
@@ -25648,6 +25679,7 @@ function rgHub() {
   rtPaintActive(act, ov);
   rtRestoreActive().then(() => rtPaintActive(act, ov));
   box.append(rgBtn(t('ride.requestRide'), 'go', () => { ov.remove(); rtRequestOpen(); }));
+  box.append(rgBtn(RIDE_TX('ride.myTrips', 'رحلاتي'), 'it', () => { ov.remove(); rhOpen(); }));
   if (RG.driver && RG.driver.status === 'approved') box.append(rgBtn(t('ride.driverPanel'), 'go', () => { ov.remove(); rpDriverOpen(); }));
   box.append(rgBtn(RIDE_TX('ride.invTitle', 'دعوات الانضمام لشركة'), 'it', () => { ov.remove(); rgInvitesOpen(); }));
   box.append(rgBtn(t('ride.subsTitle'), 'it', () => { ov.remove(); rsHub(); }));
