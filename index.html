@@ -26621,6 +26621,7 @@ function rpShowIncoming(o, d) {
   bar.append(rgEl('div', 'ride-line', RIDE_TX('ride.pickupDist', 'يبعد عنك') + ': ' + Number(o.km_to_pickup || 0).toFixed(1) + ' ' + RIDE_TX('ride.kmUnit', 'كم')));
   bar.append(rgEl('div', 'ride-line', RIDE_TX('ride.fromLabel', 'من') + ': ' + (o.pickup_text || '—')));
   bar.append(rgEl('div', 'ride-line', RIDE_TX('ride.toLabel', 'إلى') + ': ' + (o.dropoff_text || '—')));
+  if (o.rider_id) bar.append(rgBtn(RIDE_TX('ride.callRider', 'اتصال بالزبون'), 'it', () => rpCallUser(o.rider_id, 'o' + o.id, t('ride.callTitle'))));
   if (o.dropoff_lat != null && o.dropoff_lng != null) {
     bar.append(rgBtn(RIDE_TX('ride.openDest', 'فتح الوجهة في الخرائط'), 'it', () => {
       window.open('https://www.google.com/maps/dir/?api=1&destination=' + o.dropoff_lat + ',' + o.dropoff_lng, '_blank', 'noopener');
@@ -26694,9 +26695,14 @@ async function rpLoadOffers(srv, d, ov) {
       rtTripOpen(trip, 'driver');
     }))));
 }
+// اتصال صوتي داخل التطبيق فقط (بلا رقم هاتف، وبلا كشف حساب الطرف الآخر في الواجهة)
+function rpCallUser(uid, key, title) {
+  if (!uid || typeof caStart !== 'function') return;
+  caStart('rd:' + key, title, false, uid);
+}
 function rpAdoptTrip(o, d) {
   const trip = {
-    id: 'sv' + o.id, serverId: o.id, requestId: null, driverId: d.id || null, driver: d,
+    id: 'sv' + o.id, serverId: o.id, requestId: null, driverId: d.id || null, driver: d, riderId: o.rider_id || null,
     status: 'accepted', createdAt: Date.now(),
     quote: { fare: Number(o.fare), km: Number(o.km_to_pickup) || 0, minutes: 0, rule: { ...RP_RULE_TEST, currency: 'ج.م' } },
     messages: [], cashConfirmed: false, ratings: {}, fee: 0,
@@ -27130,6 +27136,7 @@ function rtTripOpen(trip, role) {
   const st = rgEl('div', 'ride-line', t('ride.stateLabel') + ': ' + t('ride.st' + rtStateKey(trip.status)));
   box.append(st);
   const top = rgEl('div', 'ride-actions');
+  if (role === 'driver' && (trip.riderId || trip.rider_id)) top.append(rgBtn(RIDE_TX('ride.callRider', 'اتصال بالزبون'), 'it', () => rpCallUser(trip.riderId || trip.rider_id, trip.serverId || trip.id, t('ride.callTitle'))));
   box.append(top);
   box.append(rgEl('div', 'ride-line', t('ride.fare') + ': ' + trip.quote.fare + ' ' + trip.quote.rule.currency));
   const more = rgEl('details', 'ride-more');
@@ -27298,12 +27305,18 @@ function rtChatDock(trip, role) {
   document.querySelectorAll('.ride-dock, .ride-dock-map').forEach((el) => el.remove());
   const mapPanel = rgEl('div', 'ride-dock-map');
   mapPanel.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:300;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.2)';
+  mapPanel.style.maxHeight = '38vh';
+  mapPanel.style.overflow = 'hidden';
   document.body.append(mapPanel);
   const dock = rgEl('div', 'ride-dock ride-box');
   dock.style.cssText = 'width:100%;max-width:100%;box-sizing:border-box;border:0;border-top:1px solid var(--line);position:fixed;left:0;right:0;bottom:0;z-index:301;overflow-y:auto;background:var(--surface);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);box-shadow:0 -6px 20px rgba(0,0,0,.25)';
   document.body.append(dock);
   dock.append(rgBtn(RIDE_TX('ride.closeChat', 'إغلاق المحادثة'), 'it', () => { mapPanel.remove(); dock.remove(); }));
-  dock.style.maxHeight = Math.max(220, window.innerHeight - mapPanel.offsetHeight - 8) + 'px';
+  dock.style.display = 'flex';
+  dock.style.flexDirection = 'column';
+  const layDock = () => { dock.style.top = mapPanel.offsetHeight + 'px'; dock.style.bottom = '0px'; };
+  layDock(); setTimeout(layDock, 400); setTimeout(layDock, 1200);
+  window.addEventListener('resize', layDock);
   rtHoldWhileOpen('chat', dock);
   rtChatMap(trip, role, mapPanel, dock);
   rtChatServerInit(trip, role, dock, dock);
@@ -27348,7 +27361,7 @@ function rtDriverHeader(d) {
 async function rtChatServerInit(trip, role, box, ov) {
   void role;
   const log = rgEl('div', '');
-  log.style.cssText = 'max-height:50vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:4px 0';
+  log.style.cssText = 'flex:1 1 auto;min-height:120px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:4px 0';
   box.append(log);
   const hint = rgEl('div', 'ride-note', '');
   const input = document.createElement('textarea');
@@ -27390,13 +27403,14 @@ async function rtChatServerInit(trip, role, box, ov) {
   const sendBtn = rgBtn(t('ride.sendText'), 'go', () => sendText(input.value, sendBtn));
   box.append(input, hint, sendBtn);
   const quick = rgEl('div', 'ride-row');
-  RT_QUICK_KEYS.forEach((k) => quick.append(rgBtn(t('ride.' + k), 'it', () => sendText(t('ride.' + k)))));
+  const QK = role === 'driver' ? ['quick1', 'quick2'] : ['quick3', 'quick4', 'quick5'];
+  QK.forEach((k) => quick.append(rgBtn(t('ride.' + k), 'it', () => sendText(t('ride.' + k)))));
   box.append(quick);
   if (role === 'rider') {
     const { data: info } = await sbClient.rpc('ride_trip_driver_info', { p_trip: trip.serverId });
     if (info) {
       Object.assign(trip.driver, {
-        name: info.name, phone: info.phone, avatar: info.avatar, car_photo: info.car_photo,
+        name: info.name, phone: info.phone, user_id: info.user_id, avatar: info.avatar, car_photo: info.car_photo,
         car_model: info.car_model, car_color: info.car_color, plate: info.plate,
         rating: info.rating, rating_count: info.rating_count,
       });
@@ -27405,10 +27419,10 @@ async function rtChatServerInit(trip, role, box, ov) {
     const anchor = box.querySelector('.ride-chat-map');
     if (anchor) anchor.after(head); else box.prepend(head);
     const callRow = rgEl('div', 'ride-row');
-    if (trip.driver.phone) {
-      callRow.append(rgBtn(RIDE_TX('ride.voiceCall', 'مكالمة صوتية'), 'go', () => { window.location.href = 'tel:' + trip.driver.phone; }));
+    if (trip.driver.user_id) {
+      callRow.append(rgBtn(RIDE_TX('ride.voiceCall', 'مكالمة صوتية'), 'go', () => rpCallUser(trip.driver.user_id, trip.serverId || trip.id, t('ride.callTitle'))));
     } else {
-      callRow.append(rgNotice(RIDE_TX('ride.noDriverPhone', 'لم يضف السائق رقم هاتفه')));
+      callRow.append(rgNotice(RIDE_TX('ride.noDriverPhone', 'المكالمة غير متاحة الآن')));
     }
     head.after(callRow);
   }
