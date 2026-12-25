@@ -31098,7 +31098,10 @@ const sidebar = initSidebar({
 const profile = initSettings({
   onAvatarFile: (file) => { saveMyAvatar(file); },
   onAvatarPick: (pick) => { if (pick && pick.src) saveAvatarSrc(pick.src); },
-  onSave: (key, data) => { if (key === 'admin') saveAdminStyle(data); },
+  onSave: (key, data) => {
+    if (key === 'admin') saveAdminStyle(data);
+    if (key === 'name') savePubNick(data);
+  },
   onPassword: (pwd) => {},
   onSoundChange: (name, value) => setSoundPref(name, value),
 });
@@ -34673,12 +34676,21 @@ function showAnnouncement(a) {
   annText.style.color = a.color || '#ffffff';
   annTicker.hidden = false;
 }
+// حفظ الاسم المستعار للدردشة العامة فقط (فارغ = يعود الاسم الأساسي)
+async function savePubNick(d) {
+  const v = String((d && d.nickname) || '').trim();
+  if (v && (v.length < 2 || v.length > 20)) { try { showToast('الاسم المستعار بين حرفين و20 حرفاً'); } catch (e) {} return; }
+  const { error } = await sbClient.rpc('pub_nick_set', { p_nick: v });
+  if (error) { try { showToast('تعذّر الحفظ · ' + error.message); } catch (e) {} return; }
+  if (pubMyId) pubNickCache.delete(pubMyId);
+  try { showToast(v ? 'تم حفظ الاسم المستعار' : 'تم إلغاء الاسم المستعار'); } catch (e) {}
+}
 async function pubNickOf(uid) {
   if (!uid) return '';
   if (pubNickCache.has(uid)) return pubNickCache.get(uid);
   try {
-    const { data } = await sbClient.from('profiles').select('nick').eq('id', uid).maybeSingle();
-    const n = (data && data.nick) || '';
+    const { data } = await sbClient.from('profiles').select('nick,pub_nick').eq('id', uid).maybeSingle();
+    const n = (data && (data.pub_nick || data.nick)) || '';
     pubNickCache.set(uid, n);
     return n;
   } catch (e) { return ''; }
