@@ -5353,6 +5353,19 @@ img.grp-av { display: block; }
 .dmw-log.dbg-c1, .dmw-log.dbg-c2, .dmw-log.dbg-c3 { color: #f5f5ff; }
 .dmw-log.dbg-c4, .dmw-log.dbg-c5 { color: #1b1030; }
 </style>
+<style>
+.grp-msg { background: rgba(12,48,58,.38); color: #fff; border: 1px solid rgba(255,255,255,.28); backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%); box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.grp-msg.mine { background: rgba(15,107,122,.45); color: #fff; border-color: rgba(255,255,255,.36); }
+.grp-msg .grp-who { color: #bff5f5; }
+.grp-msg.mine .grp-who { color: #e6fbfb; }
+.grp-typing { margin: 0 12px 6px; align-self: flex-start; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(12,48,58,.45); border: 1px solid rgba(255,255,255,.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; font-size: 12px; }
+.grp-typing[hidden] { display: none !important; }
+.grp-dots { display: inline-flex; gap: 3px; align-items: center; }
+.grp-dots i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #fff; animation: grpDot 1.2s infinite ease-in-out; }
+.grp-dots i:nth-child(2) { animation-delay: .15s; }
+.grp-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes grpDot { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+</style>
 </head>
 <body>
 
@@ -29178,7 +29191,9 @@ async function grpOpenChat(g) {
   field.append(txt, voice.mic, sendB);
   row.append(colonB, field);
   composer.append(replyBar, voice.wrap, menu, row, fileIn);
-  wrap.append(head, panel, selBar, log, bgPanel, composer);
+  const typingBar = grpEl('div', 'grp-typing');
+  typingBar.hidden = true;
+  wrap.append(head, panel, selBar, log, bgPanel, typingBar, composer);
   ov.append(avIn);
 
   // ----- الخلفية: الخلفية الشخصية تُحفظ على جهازك فقط ولكل مجموعة على حدة -----
@@ -29729,6 +29744,36 @@ async function grpOpenChat(g) {
       removeMsg(payload.old && payload.old.id);
     });
   }
+  // ----- مؤشر "يكتب الآن": حدث بث على نفس القناة، لا يُحفظ في قاعدة البيانات -----
+  const typingUsers = new Map();
+  const typingDraw = () => {
+    const now = Date.now();
+    for (const [u, t] of typingUsers) if (now - t > 4000) typingUsers.delete(u);
+    const names = [...typingUsers.keys()].map((u) => nameOf(u)).filter((n) => n && n !== '?');
+    typingBar.replaceChildren();
+    if (!names.length) { typingBar.hidden = true; return; }
+    typingBar.hidden = false;
+    const dots = grpEl('span', 'grp-dots');
+    dots.append(grpEl('i'), grpEl('i'), grpEl('i'));
+    typingBar.append(grpEl('span', 'grp-typing-txt', names.join('، ') + (names.length > 1 ? ' يكتبون' : ' يكتب')), dots);
+  };
+  ch.on('broadcast', { event: 'typing' }, ({ payload }) => {
+    if (!payload || !payload.uid || payload.uid === me) return;
+    typingUsers.set(payload.uid, Date.now());
+    typingDraw();
+  });
+  const typingT = setInterval(() => {
+    if (grpCh !== ch || !ov.isConnected) { clearInterval(typingT); return; }
+    typingDraw();
+  }, 1000);
+  let lastTypeSent = 0;
+  txt.addEventListener('input', () => {
+    if (!txt.value.trim()) return;
+    const now = Date.now();
+    if (now - lastTypeSent < 2500) return;
+    lastTypeSent = now;
+    try { ch.send({ type: 'broadcast', event: 'typing', payload: { uid: me } }); } catch (e) { /* تجاهل */ }
+  });
   ch.subscribe(async (s) => {
     if (s === 'SUBSCRIBED') await ch.track({ uid: me });
   });
