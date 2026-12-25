@@ -27732,7 +27732,7 @@ function rpResizeImage(file, size, square) {
 async function rpUploadPhoto(uid, name, blob) {
   const path = uid + '/' + name + '-' + Date.now() + '.webp';
   const { error } = await sbClient.storage.from('ride-photos').upload(path, blob, { contentType: 'image/webp', upsert: false });
-  if (error) throw error;
+  if (error) throw new Error('[' + path + ' | uid=' + uid + '] ' + (error.message || '') + ' | ' + (error.statusCode || error.status || '') + ' ' + (error.error || ''));
   return path;
 }
 // ملف السائق: صورته الشخصية وصورة سيارته وموديلها ولونها
