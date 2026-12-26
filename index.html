@@ -30142,7 +30142,7 @@ function openShop(type) {
   wrap.append(el('p', 'shop-note', t('shop.subs')), el('h4', 'shop-h', t('shop.types')));
   CHANNEL_TYPES.forEach((ch) => {
     const row = el('div', 'shop-type' + (ch.type === type ? ' on' : ''));
-    row.append(el('b', '', t(ch.labelKey)), el('small', '', t('shop.priceLater')));
+    row.append(el('b', '', t(ch.labelKey)), el('small', '', ch.type === 'publishing' ? '25 دولار شهرياً · الدفع يدوي عبر المراسلة' : t('shop.priceLater')));
     wrap.append(row);
   });
   wrap.append(el('h4', 'shop-h', t('shop.howTo')));
@@ -30171,7 +30171,10 @@ function openShop(type) {
     if (!code) { msg.textContent = ''; return; }
     if (!name) { msg.textContent = 'اكتب اسم القناة أولاً'; return; }
     actBtn.disabled = true;
-    const { data, error } = await sbClient.rpc('license_create_channel', { p_code: code, p_name: name });
+    if (type === 'publishing' && !termsAccepted()) { showTerms(() => actBtn.click()); actBtn.disabled = false; return; }
+    const { data, error } = type === 'publishing'
+      ? await sbClient.rpc('pub_channel_create_code', { p_code: code, p_name: name, p_icon: '📣', p_terms: true })
+      : await sbClient.rpc('license_create_channel', { p_code: code, p_name: name });
     actBtn.disabled = false;
     if (error) { msg.textContent = shopErrText(error.message); return; }
     const exp = data && data.expires_at ? new Date(data.expires_at).toLocaleDateString('ar') : '';
