@@ -22498,7 +22498,7 @@ async function warmMembers() {
 
 // صفوف "القنوات التي أعمل بها" لكل قناة أنا عضو فيها
 function instRows() {
-  return myInst.map((r) => {
+  return myInst.filter((r) => !String(r.id).startsWith('pb_')).map((r) => {
     const row = imk('div', 'chan-row', r.name);
     row.addEventListener('click', () => window.ccOpenInst && window.ccOpenInst(r.id));
     return row;
@@ -30150,7 +30150,9 @@ function openShop(type) {
         return;
       }
       appSettings.closeSheet();
-      if (window.ccOpenInst) window.ccOpenInst(data);
+      if (String(data).startsWith('pb_')) {
+        loadMyChannels().then(() => { const c2 = myChannels.find((m) => m.id === data); if (c2) openChanView(c2); });
+      } else if (window.ccOpenInst) window.ccOpenInst(data);
     });
     wrap.append(msg, codeIn, nameIn, act);
     appSettings.openSheet(t('shop.title'), wrap);
