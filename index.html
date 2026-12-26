@@ -32648,7 +32648,7 @@ function pubBuild() {
   // الحاوية الصحيحة هي تذييل شاشة القناة نفسها، لا أول تذييل في الصفحة
   const wrap = document.getElementById('chanPostBtn') && document.getElementById('chanPostBtn').parentElement;
   if (!wrap) return;
-  if (pubBox) { if (pubBox.parentElement !== wrap) wrap.prepend(pubBox); return; }
+  if (pubBox) return;
   pubBox = document.createElement('div');
   pubBox.className = 'pub-compose';
   pubBox.hidden = true;
@@ -32688,7 +32688,8 @@ function pubBuild() {
   });
   document.getElementById('pubChipX').addEventListener('click', () => { pubPending = null; document.getElementById('pubChip').hidden = true; });
   document.getElementById('pubSend').addEventListener('click', pubSend);
-  wrap.prepend(pubBox);
+  pubBox.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(255,255,255,.95);border-top:1px solid rgba(0,0,0,.08);padding:6px 10px calc(env(safe-area-inset-bottom,0px) + 6px);';
+  document.body.append(pubBox);
 }
 async function pubSend() {
   if (!currentChan) return;
@@ -32755,6 +32756,13 @@ function pubPaint() {
   if (pubBox) pubBox.hidden = false;
   loadPubPosts();
 }
+// مراقبة خفيفة: الحقل يظهر ما دامت شاشة قناة النشر مفتوحة، ويختفي عند الخروج
+setInterval(() => {
+  const bar = document.getElementById('chanBar');
+  const open = !!(currentChan && pubIsChan(currentChan) && bar && bar.offsetParent !== null);
+  if (open) { if (!pubBox) pubBuild(); if (pubBox && pubBox.hidden) { pubBox.hidden = false; loadPubPosts(); } }
+  else if (pubBox && !pubBox.hidden) pubBox.hidden = true;
+}, 700);
 function openBarCustomize() {
   const sel = new Set(chanBarLayout);
   const ov = document.createElement('div');
