@@ -32645,9 +32645,10 @@ function pubKindOf(f) {
 }
 function pubMsg(txt) { const m = document.getElementById('pubMsgLine'); if (m) m.textContent = txt || ''; }
 function pubBuild() {
-  if (pubBox) return;
-  const wrap = document.querySelector('.chan-compose-wrap');
+  // الحاوية الصحيحة هي تذييل شاشة القناة نفسها، لا أول تذييل في الصفحة
+  const wrap = document.getElementById('chanPostBtn') && document.getElementById('chanPostBtn').parentElement;
   if (!wrap) return;
+  if (pubBox) { if (pubBox.parentElement !== wrap) wrap.prepend(pubBox); return; }
   pubBox = document.createElement('div');
   pubBox.className = 'pub-compose';
   pubBox.hidden = true;
