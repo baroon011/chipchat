@@ -32646,8 +32646,6 @@ function pubKindOf(f) {
 function pubMsg(txt) { const m = document.getElementById('pubMsgLine'); if (m) m.textContent = txt || ''; }
 function pubBuild() {
   // الحاوية الصحيحة هي تذييل شاشة القناة نفسها، لا أول تذييل في الصفحة
-  const wrap = document.getElementById('chanPostBtn') && document.getElementById('chanPostBtn').parentElement;
-  if (!wrap) return;
   if (pubBox) return;
   pubBox = document.createElement('div');
   pubBox.className = 'pub-compose';
@@ -32688,8 +32686,8 @@ function pubBuild() {
   });
   document.getElementById('pubChipX').addEventListener('click', () => { pubPending = null; document.getElementById('pubChip').hidden = true; });
   document.getElementById('pubSend').addEventListener('click', pubSend);
-  pubBox.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(255,255,255,.95);border-top:1px solid rgba(0,0,0,.08);padding:6px 10px calc(env(safe-area-inset-bottom,0px) + 6px);';
-  document.body.append(pubBox);
+  pubBox.style.cssText = 'flex:0 0 auto;background:var(--surface,#fff);border-top:1px solid rgba(0,0,0,.08);padding:6px 10px calc(env(safe-area-inset-bottom,0px) + 6px);';
+  document.getElementById('chanView').append(pubBox);
 }
 async function pubSend() {
   if (!currentChan) return;
@@ -32758,8 +32756,8 @@ function pubPaint() {
 }
 // مراقبة خفيفة: الحقل يظهر ما دامت شاشة قناة النشر مفتوحة، ويختفي عند الخروج
 setInterval(() => {
-  const bar = document.getElementById('chanBar');
-  const open = !!(currentChan && pubIsChan(currentChan) && bar && bar.offsetParent !== null);
+  const cv = document.getElementById('chanView');
+  const open = !!(currentChan && pubIsChan(currentChan) && cv && !cv.hidden);
   if (open) { if (!pubBox) pubBuild(); if (pubBox && pubBox.hidden) { pubBox.hidden = false; loadPubPosts(); } }
   else if (pubBox && !pubBox.hidden) pubBox.hidden = true;
 }, 700);
