@@ -5396,6 +5396,23 @@ img.grp-av { display: block; }
 .grp-chat[data-bg="none"] { background-color: var(--page); background-image: var(--chat-bg); background-size: cover; background-position: center; }
 .dmw-log.dbg-auto { background-image: var(--chat-bg); background-size: cover; background-position: center; }
 </style>
+<style>
+.pub-compose { padding: 6px 10px 8px; display: grid; gap: 6px; }
+.pub-tools { display: flex; gap: 6px; justify-content: center; }
+.pub-tools button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: color-mix(in srgb, var(--surface, #fff) 92%, transparent); font-size: 18px; cursor: pointer; }
+.pub-row { display: flex; gap: 6px; align-items: center; }
+.pub-row input { flex: 1; min-width: 0; height: 44px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); padding: 0 14px; background: var(--surface, #fff); color: var(--ink, #222); font-size: 15px; }
+.pub-row button { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--purple, #8e2440); color: #fff; font-size: 18px; cursor: pointer; }
+.pub-chip { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; padding: 4px 10px; border-radius: 10px; background: color-mix(in srgb, var(--purple, #8e2440) 12%, transparent); color: var(--ink, #222); }
+.pub-chip button { border: 0; background: transparent; cursor: pointer; font-size: 14px; }
+.pub-msg { color: var(--muted, #8a8a99); min-height: 1em; text-align: center; }
+.pub-post { margin: 8px 12px; padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, var(--surface, #fff) 90%, transparent); color: var(--ink, #222); border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 25%, transparent); display: grid; gap: 8px; }
+.pub-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 15px; line-height: 1.6; }
+.pub-media { width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px; }
+.pub-audio { width: 100%; }
+.pub-file { color: var(--purple, #8e2440); font-weight: 600; }
+.pub-time { color: var(--muted, #8a8a99); font-size: 11px; }
+</style>
 </head>
 <body>
 
@@ -32045,8 +32062,9 @@ async function loadChanAnn() {
   chanViewRole.textContent = t('chan.youAre') + ' ' + t('chan.role.' + role);
   // الدردشة للمالك والمدير والأعضاء. الإعلانات (زر النشر) للمالك والمدير فقط
   const canChat = ['owner', 'manager', 'member'].includes(role) && currentChan.type === 'stars';
-  chanCompose.hidden = !canChat;
-  chanPostBtn.hidden = !d.can_post;
+  chanCompose.hidden = !canChat || pubIsChan(currentChan);
+  chanPostBtn.hidden = !d.can_post || pubIsChan(currentChan);
+  setTimeout(() => pubPaint(), 350);
   if (canChat) chanChat.open(currentChan);
   else chanChat.close();
   if (currentChan.kind === 'commercial') chanOrderStrip();
@@ -32536,7 +32554,7 @@ async function loadChanAnnFeed() {
   // القنوات العامة فقط: قنوات النشر وقنوات النجوم. قنوات المؤسسات والروضة تبقى داخل قناتها
   const publicChans = [...chans.values()].filter((c) => {
     const d = c.data || {};
-    return d.type === 'pub' || d.kind === 'publish' || d.type === 'stars';
+    return d.type === 'pub' || d.type === 'publishing' || d.kind === 'publish' || d.type === 'stars';
   });
   const lists = await Promise.all(publicChans.map(async (c) => {
     const { data } = await sbClient.rpc('chan_ann_list', { p_chan: c.id });
@@ -32611,6 +32629,130 @@ function renderChanBar() {
   // زر إنشاء الإعلان داخل الشريط العلوي (يظهر لمن يملك صلاحية النشر فقط)
   bar.prepend(chanPostBtn);
   paintMyPresenceDots();
+}
+
+// ===== قناة النشر: حقل كتابة بدل زر النشر، مع الوسائط والبث والكاميرا =====
+function pubIsChan(c) { return !!c && (c.type === 'publishing' || c.type === 'pub' || (c.data && c.data.type === 'publishing')); }
+const PUB_AUDIO_RE = /\.(mp3|m4a|wav|ogg|oga|aac|flac|opus|amr|wma|mid|midi)$/i;
+let pubBox = null;
+let pubPending = null;
+function pubKindOf(f) {
+  const m = f.type || '';
+  if (m.startsWith('image/')) return 'image';
+  if (m.startsWith('video/')) return 'video';
+  if (m.startsWith('audio/') || PUB_AUDIO_RE.test(f.name || '')) return 'audio';
+  return 'file';
+}
+function pubMsg(txt) { const m = document.getElementById('pubMsgLine'); if (m) m.textContent = txt || ''; }
+function pubBuild() {
+  if (pubBox) return;
+  const wrap = document.querySelector('.chan-compose-wrap');
+  if (!wrap) return;
+  pubBox = document.createElement('div');
+  pubBox.className = 'pub-compose';
+  pubBox.hidden = true;
+  pubBox.innerHTML = '<div class="pub-tools">'
+    + '<button type="button" data-pt="cam" aria-label="الكاميرا">📷</button>'
+    + '<button type="button" data-pt="media" aria-label="صور وفيديو">🖼️</button>'
+    + '<button type="button" data-pt="audio" aria-label="ملف صوتي">🎵</button>'
+    + '<button type="button" data-pt="file" aria-label="ملف">📎</button>'
+    + '<button type="button" data-pt="live" aria-label="بث مباشر">🔴</button>'
+    + '</div>'
+    + '<div class="pub-chip" id="pubChip" hidden><span id="pubChipTxt"></span><button type="button" id="pubChipX" aria-label="إزالة">✕</button></div>'
+    + '<div class="pub-row"><input id="pubText" type="text" maxlength="5000" autocomplete="off" placeholder="اكتب منشوراً للمتابعين..."><button type="button" id="pubSend" aria-label="نشر">➤</button></div>'
+    + '<small id="pubMsgLine" class="pub-msg"></small>';
+  const mk = (id, accept, extra) => { const i = document.createElement('input'); i.type = 'file'; i.id = id; i.accept = accept; i.hidden = true; if (extra) i.setAttribute('capture', extra); pubBox.append(i); return i; };
+  const fMedia = mk('pubFileMedia', 'image/*,video/*');
+  const fAudio = mk('pubFileAudio', 'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.opus,.amr,.wma');
+  const fAny = mk('pubFileAny', '*/*');
+  const fCam = mk('pubFileCam', 'image/*', 'environment');
+  const pick = (input) => { input.value = ''; input.click(); };
+  const onPick = (input) => input.addEventListener('change', () => {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    if (f.size > 52428800) { pubMsg('الحد الأقصى للملف 50 ميغابايت'); return; }
+    pubPending = f;
+    document.getElementById('pubChipTxt').textContent = f.name;
+    document.getElementById('pubChip').hidden = false;
+    pubMsg('');
+  });
+  [fMedia, fAudio, fAny, fCam].forEach(onPick);
+  pubBox.querySelector('[data-pt="cam"]').addEventListener('click', () => pick(fCam));
+  pubBox.querySelector('[data-pt="media"]').addEventListener('click', () => pick(fMedia));
+  pubBox.querySelector('[data-pt="audio"]').addEventListener('click', () => pick(fAudio));
+  pubBox.querySelector('[data-pt="file"]').addEventListener('click', () => pick(fAny));
+  pubBox.querySelector('[data-pt="live"]').addEventListener('click', () => {
+    const b = document.getElementById('chanLiveBtn');
+    if (b) b.click(); else pubMsg('البث المباشر غير متاح لهذه القناة الآن');
+  });
+  document.getElementById('pubChipX').addEventListener('click', () => { pubPending = null; document.getElementById('pubChip').hidden = true; });
+  document.getElementById('pubSend').addEventListener('click', pubSend);
+  wrap.prepend(pubBox);
+}
+async function pubSend() {
+  if (!currentChan) return;
+  const txt = document.getElementById('pubText');
+  const body = txt.value.trim();
+  if (!body && !pubPending) return;
+  const btn = document.getElementById('pubSend');
+  btn.disabled = true;
+  try {
+    let path = null, kind = null, name = null, mime = null, size = null;
+    if (pubPending) {
+      const f = pubPending;
+      kind = pubKindOf(f); name = f.name; mime = f.type || null; size = f.size;
+      if (kind === 'audio') { pubMsg('جارٍ رفع الملف الصوتي...'); }
+      else pubMsg('جارٍ الرفع...');
+      const { data: { user } } = await sbClient.auth.getUser();
+      const safe = (f.name || 'file').replace(/[^A-Za-z0-9._-]/g, '_').slice(-80) || 'file';
+      path = user.id + '/' + Date.now() + '_' + safe;
+      const up = await sbClient.storage.from('pub-media').upload(path, f, { upsert: false, contentType: f.type || 'application/octet-stream' });
+      if (up.error) throw up.error;
+    }
+    const r = await sbClient.rpc('pub_post_create', { p_channel: currentChan.id, p_body: body, p_media_path: path, p_media_kind: kind, p_media_name: name, p_media_mime: mime, p_media_size: size });
+    if (r.error) throw r.error;
+    txt.value = '';
+    pubPending = null;
+    document.getElementById('pubChip').hidden = true;
+    pubMsg('تم النشر');
+    loadPubPosts();
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    const keys = { verify_required: 'نشر الملفات الصوتية للحسابات الموثّقة فقط', not_allowed: 'ليست لديك صلاحية النشر في هذه القناة', file_too_big: 'الحد الأقصى للملف 50 ميغابايت', empty: 'اكتب نصاً أو أرفق ملفاً' };
+    const k = Object.keys(keys).find((x) => m.includes(x));
+    pubMsg(k ? keys[k] : 'تعذّر النشر: ' + m);
+  } finally { btn.disabled = false; }
+}
+function pubUrl(path) { try { return sbClient.storage.from('pub-media').getPublicUrl(path).data.publicUrl; } catch (e) { return ''; } }
+async function loadPubPosts() {
+  if (!currentChan || !pubIsChan(currentChan)) return;
+  const list = document.getElementById('chanChatList');
+  if (!list) return;
+  const { data, error } = await sbClient.from('pub_posts').select('id,body,media_path,media_kind,media_name,created_at').eq('channel_id', currentChan.id).order('created_at', { ascending: false }).limit(50);
+  if (error) { pubMsg('تعذّر تحميل المنشورات'); return; }
+  list.replaceChildren();
+  (data || []).forEach((p) => {
+    const card = document.createElement('div');
+    card.className = 'pub-post';
+    if (p.body) { const b = document.createElement('p'); b.className = 'pub-body'; b.textContent = p.body; card.append(b); }
+    if (p.media_path) {
+      const u = pubUrl(p.media_path);
+      if (p.media_kind === 'image') { const i = document.createElement('img'); i.src = u; i.loading = 'lazy'; i.className = 'pub-media'; card.append(i); }
+      else if (p.media_kind === 'video') { const v = document.createElement('video'); v.src = u; v.controls = true; v.playsInline = true; v.className = 'pub-media'; card.append(v); }
+      else if (p.media_kind === 'audio') { const a = document.createElement('audio'); a.src = u; a.controls = true; a.className = 'pub-audio'; card.append(a); }
+      else { const l = document.createElement('a'); l.href = u; l.target = '_blank'; l.rel = 'noopener'; l.textContent = '📎 ' + (p.media_name || 'ملف'); l.className = 'pub-file'; card.append(l); }
+    }
+    const tm = document.createElement('small'); tm.className = 'pub-time';
+    tm.textContent = new Date(p.created_at).toLocaleString('ar-EG');
+    card.append(tm);
+    list.append(card);
+  });
+}
+function pubPaint() {
+  if (!pubIsChan(currentChan)) { if (pubBox) pubBox.hidden = true; return; }
+  pubBuild();
+  if (pubBox) pubBox.hidden = false;
+  loadPubPosts();
 }
 function openBarCustomize() {
   const sel = new Set(chanBarLayout);
