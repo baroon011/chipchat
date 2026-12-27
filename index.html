@@ -32692,7 +32692,8 @@ function pubBarPlace() {
   if (v) {
     const r = v.getBoundingClientRect();
     const cr = chanView.getBoundingClientRect();
-    top = r.top - cr.top + r.height / 2 - 19;
+    const k = chanView.offsetHeight ? cr.height / chanView.offsetHeight : 1;
+    top = ((r.top - cr.top) + r.height / 2) / k - 19;
   }
   b.style.top = top + 'px';
   const bar = document.getElementById('chanBar');
@@ -32720,7 +32721,26 @@ function pubBarAlertPaint() {
   });
   b.classList.toggle('dot', has);
 }
-setInterval(() => { try { pubBarAlertPaint(); } catch (e) { /* لا شيء */ } }, 2000);
+// صور قناة النشر وفيديوهاتها: تملأ عرض الشاشة من حافة لحافة، بقياس الموضع الفعلي للحاوية
+function pubFitMedia() {
+  if (!chanView || !chanView.classList.contains('pub-mode')) return;
+  const list = document.getElementById('chanChatList');
+  if (!list) return;
+  const cr = chanView.getBoundingClientRect();
+  const w = chanView.clientWidth;
+  list.querySelectorAll('.ppBox > .ppMedia').forEach((m) => {
+    m.style.position = 'relative';
+    m.style.left = '0px';
+    m.style.width = '';
+    m.style.maxWidth = 'none';
+    m.style.margin = '0';
+    const ml = m.getBoundingClientRect().left;
+    m.style.left = (cr.left - ml) + 'px';
+    m.style.width = w + 'px';
+  });
+}
+window.addEventListener('resize', () => { try { pubFitMedia(); pubBarPlace(); } catch (e) { /* لا شيء */ } });
+setInterval(() => { try { pubBarAlertPaint(); pubBarPlace(); pubFitMedia(); } catch (e) { /* لا شيء */ } }, 1000);
 // زر طلب التوثيق في رأس قناة النشر بجانب الاسم، يظهر لمالك القناة فقط
 function paintPubVerifyHead(c) {
   const anchor = document.getElementById('pubOwnerFollow');
@@ -33208,6 +33228,7 @@ function pubFeedRedraw() {
     const posts = [...feedSide.values()].filter((p) => p.pub && p.channelId === cc.id).sort((x, y) => y.at - x.at);
     list.classList.add('pub-wall');
     feedRenderInto(list, posts);
+    requestAnimationFrame(() => { try { pubFitMedia(); } catch (e) { /* لا شيء */ } });
   } catch (e) { /* قبل اكتمال التشغيل لا توجد قناة مفتوحة */ }
 }
 // مشاركة منشور القناة: رابط القناة، ويفتحه التطبيق عند الضغط عليه
