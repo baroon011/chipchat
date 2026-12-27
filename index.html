@@ -34679,14 +34679,15 @@ async function discSearch(qIn) {
   discSay('…');
   const safe = (p) => Promise.resolve(p).then((r) => r, (e) => ({ error: e, data: null }));
   const esc = q.replace(/[%_\\]/g, (m) => '\\' + m);
-  const [store, stars, people, posts] = await Promise.all([
+  const [store, stars, people, posts, pubs] = await Promise.all([
     safe(sbClient.rpc('store_search', { p_q: q })),
     safe(sbClient.rpc('stars_search', { p_q: q })),
     safe(sbClient.from('profiles').select('id,nick').ilike('nick', '%' + esc + '%').limit(12)),
     safe(sbClient.from('personal_posts').select('id,body').ilike('body', '%' + esc + '%').limit(12)),
+    safe(sbClient.from('chans').select('id,name,data').contains('data', { type: 'publishing' }).ilike('name', '%' + esc + '%').limit(12)),
   ]);
   const arr = (r) => (!r.error && Array.isArray(r.data) ? r.data : []);
-  const failed = [store, stars, people, posts].every((r) => r.error);
+  const failed = [store, stars, people, posts, pubs].every((r) => r.error);
   if (failed) { discSay(t('at.common.failed')); }
   // القنوات: نجوم بالاسم أو الرمز، ومتجر
   const seen = new Set();
@@ -34703,6 +34704,12 @@ async function discSearch(qIn) {
   arr(store).forEach((x) => {
     if (!x || !x.code) return;
     chanRows.push(chanBtn('🛒 ' + (x.name || ''), () => chanJoinByCode(x.code), 'chan-bar-btn'));
+  });
+  // قنوات النشر: تظهر بالاسم، ويفتحها المتابع ليتابعها (لا تُضاف بالرمز)
+  arr(pubs).forEach((x) => {
+    if (!x || seen.has(x.id)) return;
+    seen.add(x.id);
+    chanRows.push(chanBtn('📰 ' + (x.name || ''), () => { discover.close(); openPubFromNotif(x.id); }, 'chan-bar-btn'));
   });
   const peopleRows = arr(people).map((p) => chanBtn('👤 ' + (p.nick || ''), () => openPersonAny({ id: p.id, name: p.nick }, {}), 'chan-bar-btn'));
   const postRows = arr(posts).filter((p) => p && p.body).map((p) => {
@@ -34816,7 +34823,22 @@ async function loadFeaturedDiscover() {
     discFeat.append(featMsg);
   } catch (e) { /* القائمة اختيارية */ }
 }
-discQ.addEventListener('keydown', (e) => { if (e.key === 'Enter') discSearch(); });
+// زر Enter في لوحة الهاتف: يبدأ البحث، ويعمل مع لوحات المفاتيح التي ترسل الحدث بطريقة مختلفة
+discQ.setAttribute('enterkeyhint', 'search');
+let discEnterAt = 0;
+const discEnter = (e) => {
+  if (e.isComposing) return;
+  if (e.key !== 'Enter' && e.keyCode !== 13) return;
+  e.preventDefault();
+  const now = Date.now();
+  if (now - discEnterAt < 400) return;
+  discEnterAt = now;
+  discSearch();
+};
+discQ.addEventListener('keydown', discEnter);
+discQ.addEventListener('keypress', discEnter);
+// نموذج يضم الحقل: إرسال النموذج (مفتاح بحث) يبدأ البحث أيضاً دون إعادة تحميل الصفحة
+discQ.closest('.disc-row')?.addEventListener('submit', (e) => { e.preventDefault(); discSearch(); });
 
 // ===== مشاركة المتجر وإظهاره في البحث (للمالك)، ومتاجري في الصفحة الشخصية =====
 async function openShareStore() {
