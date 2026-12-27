@@ -32778,7 +32778,7 @@ setInterval(() => {
 setInterval(() => {
   const cv = document.getElementById('chanView');
   const open = !!(currentChan && pubIsChan(currentChan) && cv && !cv.hidden);
-  if (open) { if (!pubBox) pubBuild(); if (pubBox && pubBox.hidden) { pubBox.hidden = false; loadPubPosts(); } }
+  if (open) { if (pubBox && !pubBox.isConnected) pubBox = null; if (!pubBox) pubBuild(); if (pubBox && pubBox.hidden) { pubBox.hidden = false; loadPubPosts(); } }
   if (currentChan && document.getElementById('chanView') && !document.getElementById('chanView').hidden) {
     const tag = ' [نشر: ' + (currentChan.type || '-') + ' | ' + (pubBox ? (pubBox.hidden ? 'مخفي' : 'ظاهر') : 'لم يُبن') + ']';
     if (chanViewRole && !chanViewRole.textContent.includes('[نشر')) chanViewRole.textContent += tag;
