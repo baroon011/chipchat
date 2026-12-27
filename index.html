@@ -1818,13 +1818,22 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 .chan-view.pub-mode #chanPlusBtn { display: none !important; }
 .chan-view.pub-mode .chan-me-wrap { position: relative; }
 .chan-view.pub-mode .chan-counts { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 30px); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 2; }
-.pub-mini { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); z-index: 260; padding: 10px 14px; border: 0; border-radius: 999px; background: var(--purple, #8e2440); color: #fff; font-size: 14px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
+.pub-mini { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--surface, #fff); background: var(--purple, #8e2440); color: #fff; display: grid; place-items: center; font-size: 22px; z-index: 260; box-shadow: 0 4px 14px rgba(0,0,0,.2); touch-action: none; user-select: none; cursor: pointer; }
 .chan-pub-owner { margin-top: 2px; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 40%, transparent); background: var(--surface, #fff); color: var(--purple, #8e2440); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
 .pub-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px; scrollbar-width: none; }
 .pub-tabs::-webkit-scrollbar { display: none; }
 .pub-tab { flex: 0 0 auto; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
 .pub-tab.on { background: var(--purple, #8e2440); color: #fff; }
 .pub-tabs.away { display: none; }
+.pub-foot { display: flex; gap: 8px; margin-top: 6px; }
+.pub-act { border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); border-radius: 999px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+.pub-vsheet { display: grid; gap: 4px; padding: 4px 2px; }
+.pub-v-sum { font-weight: 700; margin-bottom: 6px; }
+.pub-v-h { margin: 10px 0 2px; color: var(--purple, #8e2440); font-size: 13px; font-weight: 700; }
+.pub-v-row { display: flex; justify-content: space-between; font-size: 14px; padding: 2px 0; }
+.pub-v-note { font-size: 13px; color: var(--muted, #8a8a99); }
+.pub-bar-track { height: 10px; border-radius: 6px; background: color-mix(in srgb, var(--purple, #8e2440) 12%, transparent); margin: 2px 0 6px; }
+.pub-bar { height: 10px; border-radius: 6px; background: var(--purple, #8e2440); }
 .chan-pub-side { display: none; }
 .chan-view.pub-mode .chan-pub-side { display: flex; gap: 4px; align-items: center; position: absolute; top: calc(env(safe-area-inset-top, 0px) + 4px); left: 8px; z-index: 3; }
 .chan-pub-btn { width: 26px; height: 26px; font-size: 15px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); font-size: 18px; line-height: 1; cursor: pointer; }
@@ -32230,7 +32239,7 @@ async function chanCountFollowers(c) {
 function paintChanCounts() {
   const box = document.getElementById('chanCounts');
   if (!box) return;
-  box.hidden = !chanIsStarsOwnerOrMember();
+  box.hidden = !(chanIsStarsOwnerOrMember() || pubIsChan(currentChan));
   document.getElementById('chanPresN').textContent = String(chanPresIds.length);
   document.getElementById('chanFolN').textContent = String(chanFolCount);
   document.getElementById('chanPresBtn').classList.toggle('chan-cnt-open', chanCanSeeMembers());
@@ -32801,11 +32810,117 @@ async function loadPubPosts() {
       else { const l = document.createElement('a'); l.href = u; l.target = '_blank'; l.rel = 'noopener'; l.textContent = '📎 ' + (p.media_name || 'ملف'); l.className = 'pub-file'; card.append(l); }
     }
     const tm = document.createElement('small'); tm.className = 'pub-time';
-    tm.textContent = new Date(p.created_at).toLocaleString('ar-EG');
+    tm.dataset.at = p.created_at;
+    tm.textContent = pubAgo(p.created_at);
     card.append(tm);
+    pubDecorate(card, p);
     list.append(card);
   });
 }
+// أزرار أسفل المنشور: الإعجاب للجميع، والمشاهدات للمالك فقط
+function pubEl(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function pubDecorate(card, p) {
+  const pid = String(p.id);
+  const owner = !!(currentChan && currentChan.role === 'owner');
+  let liked = false, likesN = 0, viewsN = 0;
+  const foot = pubEl('div', 'pub-foot');
+  const likeBtn = pubEl('button', 'pub-act', '🤍 0');
+  likeBtn.type = 'button';
+  foot.append(likeBtn);
+  let viewBtn = null;
+  const paint = () => {
+    likeBtn.textContent = (liked ? '❤️ ' : '🤍 ') + likesN;
+    if (viewBtn) viewBtn.textContent = '👁 ' + viewsN + ' مشاهدة';
+  };
+  if (owner) {
+    viewBtn = pubEl('button', 'pub-act', '👁 0 مشاهدة');
+    viewBtn.type = 'button';
+    viewBtn.addEventListener('click', () => pubViewsSheet(pid));
+    foot.append(viewBtn);
+  }
+  card.append(foot);
+  likeBtn.addEventListener('click', async () => {
+    const want = !liked;
+    const { data, error } = await sbClient.rpc('pub_like_toggle', { p_post: pid, p_on: want });
+    if (error) { pubMsg('تعذّر تسجيل الإعجاب'); return; }
+    liked = want;
+    likesN = typeof data === 'number' ? data : likesN + (want ? 1 : -1);
+    paint();
+  });
+  // مشاهدة واحدة لكل مستخدم، ولا تُحسب مشاهدات المالك لمنشوره
+  if (!owner) sbClient.rpc('pub_view_track', { p_post: pid }).catch(() => {});
+  sbClient.rpc('pub_post_stats', { p_post: pid }).then(({ data }) => {
+    if (!data) return;
+    liked = !!data.liked; likesN = data.likes || 0; viewsN = data.views || 0;
+    paint();
+  }).catch(() => {});
+}
+// قائمة إحصاءات المنشور للمالك
+async function pubViewsSheet(pid) {
+  const wrap = pubEl('div', 'pub-vsheet', 'جارٍ التحميل...');
+  appSettings.openSheet('إحصاءات المنشور', wrap);
+  const [det, lk] = await Promise.all([
+    sbClient.rpc('pub_view_details', { p_post: pid }),
+    sbClient.rpc('pub_likers', { p_post: pid }),
+  ]);
+  wrap.textContent = '';
+  if (det.error || lk.error) { wrap.append(pubEl('p', 'pub-v-note', 'تعذّر تحميل الإحصاءات')); return; }
+  const d = det.data || {};
+  const likers = Array.isArray(lk.data) ? lk.data : [];
+  wrap.append(pubEl('div', 'pub-v-sum', 'المشاهدات: ' + (d.total || 0) + ' · الإعجابات: ' + likers.length));
+  if (d.hidden) {
+    wrap.append(pubEl('p', 'pub-v-note', 'تظهر تفاصيل الدول والأعمار بعد 5 مشاهدات'));
+  } else {
+    wrap.append(pubEl('div', 'pub-v-h', 'الدول'));
+    (d.countries || []).forEach((x) => {
+      const r = pubEl('div', 'pub-v-row');
+      const nm = x.name === '?' ? 'غير محدد' : (typeof feedRegionName === 'function' ? feedRegionName(x.name) : x.name);
+      r.append(pubEl('span', '', nm), pubEl('b', '', String(x.n)));
+      wrap.append(r);
+    });
+    wrap.append(pubEl('div', 'pub-v-h', 'الفئات العمرية'));
+    const ages = d.ages || [];
+    const max = Math.max(1, ...ages.map((x) => x.n));
+    ages.forEach((x) => {
+      const r = pubEl('div', 'pub-v-row');
+      r.append(pubEl('span', '', x.group === '?' ? 'غير محدد' : x.group), pubEl('b', '', String(x.n)));
+      const track = pubEl('div', 'pub-bar-track');
+      const bar = pubEl('div', 'pub-bar');
+      bar.style.width = Math.round((x.n / max) * 100) + '%';
+      track.append(bar);
+      wrap.append(r, track);
+    });
+  }
+  wrap.append(pubEl('div', 'pub-v-h', 'من أعجب بالمنشور'));
+  if (!likers.length) wrap.append(pubEl('p', 'pub-v-note', 'لا توجد إعجابات بعد'));
+  likers.forEach((u) => {
+    const r = pubEl('div', 'pub-v-row');
+    r.append(pubEl('span', '', u.nick || 'مستخدم'));
+    wrap.append(r);
+  });
+}
+function pubPl(n, arr) {
+  const [one, two, few] = arr;
+  if (n === 1) return 'منذ ' + one;
+  if (n === 2) return 'منذ ' + two;
+  if (n <= 10) return 'منذ ' + n + ' ' + few;
+  return 'منذ ' + n + ' ' + one;
+}
+function pubAgo(iso) {
+  const sec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (sec < 60) return 'الآن';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return pubPl(min, ['دقيقة', 'دقيقتين', 'دقائق']);
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return pubPl(hr, ['ساعة', 'ساعتين', 'ساعات']);
+  const day = Math.floor(hr / 24);
+  if (day < 7) return pubPl(day, ['يوم', 'يومين', 'أيام']);
+  if (day < 30) return pubPl(Math.floor(day / 7), ['أسبوع', 'أسبوعين', 'أسابيع']);
+  if (day < 365) return pubPl(Math.floor(day / 30), ['شهر', 'شهرين', 'أشهر']);
+  return pubPl(Math.floor(day / 365), ['سنة', 'سنتين', 'سنوات']);
+}
+// تحديث الأوقات كل دقيقة دون إعادة تحميل المنشورات
+setInterval(() => document.querySelectorAll('.pub-time[data-at]').forEach((el) => { el.textContent = pubAgo(el.dataset.at); }), 60000);
 let pubMinChan = null;
 function pubMinimize() {
   pubMinChan = currentChan;
@@ -32817,15 +32932,59 @@ function pubMiniPaint() {
   let m = document.getElementById('pubMini');
   if (!pubMinChan) { if (m) m.remove(); return; }
   if (!m) {
-    m = document.createElement('button');
+    m = document.createElement('div');
     m.id = 'pubMini';
-    m.type = 'button';
     m.className = 'pub-mini';
-    m.addEventListener('click', () => { const c = pubMinChan; pubMinChan = null; pubMiniPaint(); openChanView(c); });
+    m.textContent = '📣';
+    m.setAttribute('aria-label', pubMinChan.name || 'قناة النشر');
     document.body.append(m);
+    pubMiniBind(m);
+    pubMiniPlace(m);
   }
-  m.textContent = '📣 ' + (pubMinChan.name || 'قناة النشر') + ' · اضغط للعودة';
 }
+let pubMiniPos = null;
+try { pubMiniPos = JSON.parse(localStorage.getItem('pubMiniPos') || 'null'); } catch (e) { pubMiniPos = null; }
+function pubMiniPlace(m) {
+  const vv = window.visualViewport;
+  const H = vv ? vv.height : window.innerHeight;
+  const W = window.innerWidth;
+  const size = 52;
+  let x = pubMiniPos ? pubMiniPos.x : W - size - 10;
+  let y = pubMiniPos ? pubMiniPos.y : 150;
+  x = Math.max(4, Math.min(x, W - size - 4));
+  y = Math.max(4, Math.min(y, H - size - 8));
+  m.style.left = x + 'px';
+  m.style.top = y + 'px';
+}
+function pubMiniBind(m) {
+  let sx = 0, sy = 0, ox = 0, oy = 0, t0 = 0, moved = false, drag = false;
+  m.addEventListener('pointerdown', (e) => {
+    drag = true; moved = false; sx = e.clientX; sy = e.clientY;
+    ox = m.offsetLeft; oy = m.offsetTop; t0 = Date.now();
+    m.setPointerCapture(e.pointerId);
+  });
+  m.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+    if (!moved) return;
+    m.style.left = (ox + dx) + 'px';
+    m.style.top = (oy + dy) + 'px';
+  });
+  m.addEventListener('pointerup', (e) => {
+    if (!drag) return;
+    drag = false;
+    const dx = e.clientX - sx, dy = e.clientY - sy, dt = Date.now() - t0;
+    // سحب سريع يميناً أو يساراً يغلق الفقاعة
+    if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) && dt < 350) { pubMinChan = null; pubMiniPaint(); return; }
+    // نقرة بسيطة تعيد فتح القناة
+    if (!moved) { const c = pubMinChan; pubMinChan = null; pubMiniPaint(); if (c) openChanView(c); return; }
+    // تحريك: يُحفظ الموضع عند المالك
+    pubMiniPos = { x: m.offsetLeft, y: m.offsetTop };
+    try { localStorage.setItem('pubMiniPos', JSON.stringify(pubMiniPos)); } catch (err) { /* بلا تخزين */ }
+  });
+}
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { const m = document.getElementById('pubMini'); if (m) pubMiniPlace(m); });
 let pubFollowing = false;
 function pubFollowPaint() {
   const b = document.getElementById('pubFollowBtn');
