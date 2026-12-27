@@ -1871,6 +1871,11 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 .chan-view.pub-mode[data-cv-bg] #chanChatList,
 .chan-view.pub-mode[data-cv-bg] .cc-chat,
 .chan-view.pub-mode[data-cv-bg] .inst-body { background: transparent !important; background-image: none !important; }
+/* خلفية داكنة: الكتابة فاتحة لتبقى واضحة، ولون الثيم يبقى كما هو */
+.chan-view.pub-mode[data-cv-dark="1"] { --ink: #f4f4f8; --muted: #d6d6e4; --line: rgba(255, 255, 255, 0.22); }
+.chan-view.pub-mode[data-cv-dark="1"] .ppTx,
+.chan-view.pub-mode[data-cv-dark="1"] .ppHd,
+.chan-view.pub-mode[data-cv-dark="1"] .pub-time { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 .chan-view.pub-mode #chanPlusBtn { display: none !important; }
 .chan-view.pub-mode .chan-me-wrap { position: relative; }
 .chan-view.pub-mode .chan-counts { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 30px); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 2; }
@@ -32626,11 +32631,12 @@ function cvBgCss(th, bg) {
 // تطبيق الثيم والخلفية على شاشة القناة
 function cvPaintStyle(c) {
   if (!chanView) return;
-  if (!pubIsChan(c)) { delete chanView.dataset.cvTheme; delete chanView.dataset.cvBg; chanView.style.background = ''; return; }
+  if (!pubIsChan(c)) { delete chanView.dataset.cvTheme; delete chanView.dataset.cvBg; delete chanView.dataset.cvDark; chanView.style.background = ''; return; }
   const d = c.data || {};
   const th = cvTheme(d);
   chanView.dataset.cvTheme = th;
   chanView.dataset.cvBg = d.bg || 'theme';
+  if (['c1', 'c2', 'c3'].includes(d.bg)) chanView.dataset.cvDark = '1'; else delete chanView.dataset.cvDark;
   chanView.style.background = cvBgCss(th, d.bg);
 }
 // قسم المظهر في إعدادات قناة النشر: الثيم والخلفية، للمالك فقط
