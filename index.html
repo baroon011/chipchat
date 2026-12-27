@@ -1864,6 +1864,13 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 .chan-view #chanChatList.pub-wall .ppBox > *:not(.ppMedia):not(.ppMediaRow) { margin-inline: 14px; }
 .chan-view #chanChatList.pub-wall .ppBox .ppMedia,
 .chan-view #chanChatList.pub-wall .ppBox .ppMediaRow { width: 100%; max-width: 100%; margin-inline: 0; border-radius: 0; }
+/* قناة النشر: لا تظهر الوردة الراقصة فوق الخلفيات، فيظهر الخيار المختار وحده */
+.chan-view.pub-mode .rs-cv { display: none !important; }
+/* كل خلفية تظهر وحدها: منطقة المنشورات شفافة، فلا تظهر خلفية أخرى مع المختارة */
+.chan-view.pub-mode[data-cv-bg] #chanViewBody,
+.chan-view.pub-mode[data-cv-bg] #chanChatList,
+.chan-view.pub-mode[data-cv-bg] .cc-chat,
+.chan-view.pub-mode[data-cv-bg] .inst-body { background: transparent !important; background-image: none !important; }
 .chan-view.pub-mode #chanPlusBtn { display: none !important; }
 .chan-view.pub-mode .chan-me-wrap { position: relative; }
 .chan-view.pub-mode .chan-counts { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 30px); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 2; }
@@ -32619,10 +32626,11 @@ function cvBgCss(th, bg) {
 // تطبيق الثيم والخلفية على شاشة القناة
 function cvPaintStyle(c) {
   if (!chanView) return;
-  if (!pubIsChan(c)) { delete chanView.dataset.cvTheme; chanView.style.background = ''; return; }
+  if (!pubIsChan(c)) { delete chanView.dataset.cvTheme; delete chanView.dataset.cvBg; chanView.style.background = ''; return; }
   const d = c.data || {};
   const th = cvTheme(d);
   chanView.dataset.cvTheme = th;
+  chanView.dataset.cvBg = d.bg || 'theme';
   chanView.style.background = cvBgCss(th, d.bg);
 }
 // قسم المظهر في إعدادات قناة النشر: الثيم والخلفية، للمالك فقط
