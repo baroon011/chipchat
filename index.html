@@ -32671,6 +32671,7 @@ function pubBuild() {
     + '<div class="pub-chip" id="pubChip" hidden><span id="pubChipTxt"></span><button type="button" id="pubChipX" aria-label="إزالة">✕</button></div>'
     + '<div class="pub-row"><input id="pubText" type="text" maxlength="5000" autocomplete="off" placeholder="اكتب منشوراً للمتابعين..."><button type="button" id="pubSend" aria-label="نشر">➤</button></div>'
     + '<small id="pubMsgLine" class="pub-msg"></small>';
+  document.getElementById('chanView').append(pubBox);
   const mk = (id, accept, extra) => { const i = document.createElement('input'); i.type = 'file'; i.id = id; i.accept = accept; i.hidden = true; if (extra) i.setAttribute('capture', extra); pubBox.append(i); return i; };
   const fMedia = mk('pubFileMedia', 'image/*,video/*');
   const fAudio = mk('pubFileAudio', 'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.opus,.amr,.wma');
@@ -32698,7 +32699,6 @@ function pubBuild() {
   document.getElementById('pubChipX').addEventListener('click', () => { pubPending = null; document.getElementById('pubChip').hidden = true; });
   document.getElementById('pubSend').addEventListener('click', pubSend);
   pubBox.style.cssText = 'flex:0 0 auto;background:var(--surface,#fff);border-top:1px solid rgba(0,0,0,.08);padding:6px 10px calc(env(safe-area-inset-bottom,0px) + 6px);';
-  document.getElementById('chanView').append(pubBox);
 }
 async function pubSend() {
   if (!currentChan) return;
