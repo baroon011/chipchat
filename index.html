@@ -10234,8 +10234,32 @@ function feedPostEl(p) {
   // أكثر من وسيط: يُعرض في شريط أفقي قابل للتمرير بالسحب
   const mwrap = (p.media || []).length > 1 ? feedMk('div', 'ppMediaRow') : null;
   for (const m of p.media) {
+    if (m.type === 'audio' || m.type === 'file') {
+      let el;
+      if (m.type === 'audio') {
+        el = feedMk('audio', 'ppAudio');
+        el.src = m.url;
+        el.controls = true;
+        el.setAttribute('controlsList', 'nodownload');
+        el.addEventListener('contextmenu', (e) => e.preventDefault());
+      } else if (p.pub && !(currentChan && currentChan.role === 'owner')) {
+        el = feedMk('span', 'ppFile', '📎 ' + (m.name || 'ملف'));
+      } else {
+        el = feedMk('a', 'ppFile', '📎 ' + (m.name || 'ملف'));
+        el.href = m.url;
+        el.target = '_blank';
+        el.rel = 'noopener';
+      }
+      box.append(el);
+      continue;
+    }
     const node = feedMk(m.type === 'video' ? 'video' : 'img', 'ppMedia');
     node.src = m.url;
+    if (p.pub) {
+      node.draggable = false;
+      node.setAttribute('controlsList', 'nodownload');
+      node.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
     if (m.type === 'video') {
       // الفيديو في الرئيسية لا يُشغَّل داخل البطاقة: لمسه يفتح العرض بملء الشاشة
       node.playsInline = true;
@@ -10283,7 +10307,7 @@ function feedPostEl(p) {
   shareBtn.setAttribute('aria-label', t('feed.share'));
   act.append(likeBtn, cmBtn);
   // إعادة النشر في مكان المشاركة القديم، وتنشر المنشور على صفحة المشترك نفسه، ولا تظهر على منشوراتي
-  if (p.nick !== FEED_ME) {
+  if (p.nick !== FEED_ME && !p.pub) {
     const repBtn = feedBtn('ppRepost', '', { act: 'repost', id: p.id });
     repBtn.append(feedIcon('repost', false));
     repBtn.title = t('feed.repost');
@@ -10361,6 +10385,11 @@ function feedCanDeletePost(p) {
 }
 
 function feedDeletePost(pid) {
+  if (pubIdOf(pid)) {
+    if (!confirm(t('feed.confirmDeletePost'))) return;
+    feedServer.delPost(pid).then(() => { feedSide.delete(String(pid)); pubFeedRedraw(); }).catch(() => pubMsg('تعذّر الحذف'));
+    return;
+  }
   const i = feedPosts.findIndex((p) => p.id === pid);
   if (i < 0 || !feedCanDeletePost(feedPosts[i])) return;
   if (!confirm(t('feed.confirmDeletePost'))) return;
@@ -10383,7 +10412,7 @@ async function feedDeleteComment(pid, cid) {
   if (!confirm(t('feed.confirmDeleteComment'))) return;
   try {
     if (feedServer.delComment) {
-      await feedServer.delComment(cid);
+      await feedServer.delComment(cid, pid);
       post.comments = await feedServer.loadComments(pid);
     } else {
       const ids = new Set([cid, ...post.comments.filter((x) => x.parent === cid).map((x) => x.id)]);
@@ -10420,7 +10449,7 @@ function feedPostMenu(p) {
   if (p.nick === FEED_ME) {
     feedSheetBtn(box, ov, t('feed.edit'), () => feedEditPost(p.id));
     feedSheetBtn(box, ov, t('feed.delete'), () => feedDeletePost(p.id), 'danger');
-    feedSheetBtn(box, ov, t('post.editCats'), () => openPostCats(p));
+    if (!p.pub) feedSheetBtn(box, ov, t('post.editCats'), () => openPostCats(p));
   }
   feedSheetBtn(box, ov, t('feed.share'), () => feedSharePost(p.id));
   feedSheetBtn(box, ov, t('feed.cancel'), null);
@@ -10429,6 +10458,7 @@ function feedPostMenu(p) {
 function feedSharePost(pid) {
   const p = feedFind('post', pid);
   if (!p) return;
+  if (p.pub) return pubShareSheet(p);
   feedShareToFriend(p);
 }
 
@@ -10791,6 +10821,7 @@ let feedExtra = [];
 function feedRender() {
   if (feedList) feedRenderInto(feedList, feedPosts.concat(feedExtra).sort((a, b) => b.at - a.at));
   feedSideRedraw();
+  pubFeedRedraw();
 }
 function feedSetExtra(rows) {
   feedExtra = rows || [];
@@ -32606,6 +32637,72 @@ function pubStyleSection(c) {
   return box;
 }
 
+// طلب توثيق قناة النشر: نفس خطوات توثيق القناة في شاشة المؤسسات (الكود، الجهة، الرابط، ملاحظة)
+function pubVerifyBtn(c) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'inst-btn inst-btn-ghost';
+  b.textContent = t('inst.verifyChan');
+  b.addEventListener('click', () => pubVerifyRequest(c));
+  return b;
+}
+async function pubVerifyRequest(c) {
+  const ov = document.createElement('div');
+  ov.className = 'inst-ov';
+  const card = document.createElement('div');
+  card.className = 'inst-sheet';
+  const note = pubEl('p', 'inst-note', '');
+  card.append(pubEl('b', 'inst-sheet-title', t('inst.verifyTitle')), note);
+  ov.append(card);
+  ov.addEventListener('click', (ev) => { if (ev.target === ov) ov.remove(); });
+  document.body.append(ov);
+  const input = (type, max, ph) => {
+    const i = document.createElement('input');
+    i.type = type;
+    i.maxLength = max;
+    i.placeholder = ph;
+    i.autocomplete = 'off';
+    return i;
+  };
+  const btn = (label, cls) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.textContent = label;
+    return b;
+  };
+  try {
+    const { data: code, error } = await sbClient.rpc('chan_verify_start', { cid: c.id });
+    if (error) throw error;
+    note.textContent = t('inst.verifyCodeHelp');
+    card.append(pubEl('b', '', String(code || '')));
+    const org = input('text', 80, t('inst.verifyOrgPh'));
+    const url = input('url', 300, 'https://');
+    url.inputMode = 'url';
+    const paste = btn(t('inst.verifyPaste'), 'inst-btn inst-btn-ghost');
+    paste.addEventListener('click', async () => {
+      try {
+        const txt = navigator.clipboard && navigator.clipboard.readText ? await navigator.clipboard.readText() : '';
+        if (txt) url.value = txt.trim();
+        else note.textContent = t('inst.verifyPasteFail');
+      } catch (e) { note.textContent = t('inst.verifyPasteFail'); }
+    });
+    const memo = input('text', 300, t('inst.verifyNotePh'));
+    const send = btn(t('inst.verifySend'), 'inst-btn');
+    const close = btn(t('inst.close'), 'inst-btn inst-btn-ghost');
+    close.addEventListener('click', () => ov.remove());
+    send.addEventListener('click', async () => {
+      if (!org.value.trim() || !url.value.trim()) { note.textContent = t('inst.verifyFill'); return; }
+      const { error: e2 } = await sbClient.rpc('chan_verify_submit', { cid: c.id, org: org.value.trim(), url: url.value.trim(), note: memo.value.trim() });
+      if (e2) { note.textContent = e2.message || t('inst.verifyErr'); return; }
+      note.textContent = t('inst.verifySent');
+      send.remove();
+    });
+    card.append(org, url, paste, memo, send, close);
+  } catch (e) {
+    note.textContent = t('inst.verifyErr');
+  }
+}
 function chanSettingsSheet() {
   const c = currentChan;
   if (!c || c.role !== 'owner') return;
@@ -32621,7 +32718,7 @@ function chanSettingsSheet() {
   hint.className = 'chan-set-hint';
   hint.textContent = t('chan.settingsHint');
   wrap.append(btn, hint, ...(window.ccOwnerButtons ? window.ccOwnerButtons() : []));
-  if (pubIsChan(c)) wrap.append(pubStyleSection(c), pubStaffSection(c));
+  if (pubIsChan(c)) wrap.append(pubVerifyBtn(c), pubStyleSection(c), pubStaffSection(c));
   appSettings.openSheet(t('chan.settings'), wrap);
 }
 // ترويسة القناة: الصورة والاسم فقط، واسم المالك لم يعد يظهر هنا
@@ -32956,31 +33053,165 @@ async function pubSend() {
   } finally { btn.disabled = false; }
 }
 function pubUrl(path) { try { return sbClient.storage.from('pub-media').getPublicUrl(path).data.publicUrl; } catch (e) { return ''; } }
+// قنوات النشر: البطاقات هي بطاقات الرئيسية نفسها (شكل وسلوك)، وعملياتها تذهب إلى دوال القنوات
+function pubIdOf(pid) { const p = feedFind('post', pid); return !!(p && p.pub); }
+async function pubNicks(ids) {
+  const m = new Map();
+  if (!ids.length) return m;
+  const { data } = await sbClient.from('profiles').select('id,nick').in('id', ids);
+  (data || []).forEach((r) => m.set(r.id, r.nick || ''));
+  return m;
+}
+async function pubLoadComments(pid) {
+  const { data, error } = await sbClient.from('pub_comments').select('id,reply_to,author_id,body,created_at').eq('post_id', pid).order('created_at', { ascending: true }).limit(300);
+  if (error) throw error;
+  const rows = data || [];
+  const names = await pubNicks([...new Set(rows.map((r) => r.author_id))]);
+  const { data: { user } } = await sbClient.auth.getUser();
+  const meId = user ? user.id : '';
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return rows.map((c) => {
+    const parent = c.reply_to ? byId.get(c.reply_to) : null;
+    return {
+      id: c.id,
+      parent: c.reply_to || null,
+      nick: c.author_id === meId ? FEED_ME : (names.get(c.author_id) || ''),
+      to: parent ? (names.get(parent.author_id) || '') : '',
+      text: c.body || '',
+      at: new Date(c.created_at).getTime() || Date.now(),
+      likes: 0, dislikes: 0, mine: 0,
+    };
+  });
+}
+async function pubStatsLoad(posts) {
+  await Promise.all(posts.map(async (p) => {
+    try {
+      const { data } = await sbClient.rpc('pub_post_stats', { p_post: p.id });
+      if (!data) return;
+      p.likes = data.likes || 0;
+      p.mine = data.liked ? 1 : 0;
+      feedViews.set(p.id, data.views || 0);
+    } catch (e) { /* تبقى الأرقام صفراً */ }
+  }));
+}
+// إعادة رسم منشورات القناة المفتوحة من نموذجها (بعد إعجاب أو تعليق أو تعديل أو حذف)
+// تُستدعى أحياناً أثناء تشغيل التطبيق الأول، قبل تعريف المتغيرات، فتخرج بأمان بدل أن تُوقف التشغيل
+function pubFeedRedraw() {
+  try {
+    const list = document.getElementById('chanChatList');
+    const cc = currentChan;
+    if (!list || !cc || !pubIsChan(cc)) return;
+    const posts = [...feedSide.values()].filter((p) => p.pub && p.channelId === cc.id).sort((x, y) => y.at - x.at);
+    feedRenderInto(list, posts);
+  } catch (e) { /* قبل اكتمال التشغيل لا توجد قناة مفتوحة */ }
+}
+// مشاركة منشور القناة: رابط القناة، ويفتحه التطبيق عند الضغط عليه
+function pubShareSheet(p) {
+  const { ov, box } = feedSheet();
+  const url = location.origin + location.pathname + '#chan=' + encodeURIComponent(p.channelId);
+  box.append(feedMk('p', 'feed-sheet-note', url));
+  feedSheetBtn(box, ov, t('feed.shareExternal'), () => {
+    if (navigator.share) navigator.share({ text: p.text || '', url }).catch(() => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+  });
+  feedSheetBtn(box, ov, t('feed.cancel'), null);
+}
 async function loadPubPosts() {
   if (!currentChan || !pubIsChan(currentChan)) return;
+  const chan = currentChan;
   const list = document.getElementById('chanChatList');
   if (!list) return;
-  const { data, error } = await sbClient.from('pub_posts').select('id,body,media_path,media_kind,media_name,created_at').eq('channel_id', currentChan.id).order('created_at', { ascending: false }).limit(50);
+  const { data, error } = await sbClient.from('pub_posts').select('id,body,author_id,media_path,media_kind,media_name,created_at').eq('channel_id', chan.id).order('created_at', { ascending: false }).limit(50);
   if (error) { pubMsg('تعذّر تحميل المنشورات'); return; }
-  list.replaceChildren();
-  (data || []).forEach((p) => {
-    const card = document.createElement('div');
-    card.className = 'pub-post';
-    if (p.body) { const b = document.createElement('p'); b.className = 'pub-body'; b.textContent = p.body; card.append(b); }
-    if (p.media_path) {
-      const u = pubUrl(p.media_path);
-      if (p.media_kind === 'image') { const i = document.createElement('img'); i.src = u; i.loading = 'lazy'; i.className = 'pub-media'; card.append(i); }
-      else if (p.media_kind === 'video') { const v = document.createElement('video'); v.src = u; v.controls = true; v.playsInline = true; v.className = 'pub-media'; card.append(v); }
-      else if (p.media_kind === 'audio') { const a = document.createElement('audio'); a.src = u; a.controls = true; a.className = 'pub-audio'; card.append(a); }
-      else { const l = document.createElement('a'); l.href = u; l.target = '_blank'; l.rel = 'noopener'; l.textContent = '📎 ' + (p.media_name || 'ملف'); l.className = 'pub-file'; card.append(l); }
-    }
-    const tm = document.createElement('small'); tm.className = 'pub-time';
-    tm.dataset.at = p.created_at;
-    tm.textContent = pubAgo(p.created_at);
-    card.append(tm);
-    pubDecorate(card, p);
-    list.append(card);
+  if (currentChan !== chan) return;
+  const rows = data || [];
+  const { data: { user } } = await sbClient.auth.getUser();
+  const meId = user ? user.id : '';
+  const names = await pubNicks([...new Set(rows.map((r) => r.author_id))]);
+  const counts = new Map();
+  const ids = rows.map((r) => String(r.id));
+  if (ids.length) {
+    const { data: cd } = await sbClient.from('pub_comments').select('post_id').in('post_id', ids);
+    (cd || []).forEach((r) => { const k = String(r.post_id); counts.set(k, (counts.get(k) || 0) + 1); });
+  }
+  const posts = rows.map((r) => {
+    const kind = r.media_kind === 'image' || r.media_kind === 'video' || r.media_kind === 'audio' ? r.media_kind : 'file';
+    const id = String(r.id);
+    return {
+      id, pub: true, channelId: chan.id,
+      nick: r.author_id === meId ? FEED_ME : (names.get(r.author_id) || ''),
+      text: r.body || '', at: new Date(r.created_at).getTime() || Date.now(), bg: '',
+      media: r.media_path ? [{ type: kind, url: pubUrl(r.media_path), name: r.media_name || '' }] : [],
+      likes: 0, dislikes: 0, mine: 0, comments: [], cLoaded: false, cc: counts.get(id) || 0,
+    };
   });
+  await pubStatsLoad(posts);
+  if (currentChan !== chan) return;
+  posts.forEach((p) => feedSide.set(p.id, p));
+  pubFeedRedraw();
+  if (!list.dataset.feedBound) { feedBindClicks(list); list.dataset.feedBound = '1'; }
+}
+// توجيه عمليات الخادم: منشورات القنوات إلى دوال القنوات، والباقي كما هو في الرئيسية
+{
+  const B = { ...feedServer };
+  feedServer.loadComments = (pid) => (pubIdOf(pid) ? pubLoadComments(pid) : B.loadComments(pid));
+  feedServer.addComment = async (pid, text, parent, to) => {
+    if (!pubIdOf(pid)) return B.addComment(pid, text, parent, to);
+    const { error } = await sbClient.rpc('pub_comment_add', { p_post: pid, p_body: text, p_reply_to: parent || null });
+    if (error) throw error;
+  };
+  feedServer.delComment = async (cid, pid) => {
+    if (!pubIdOf(pid)) return B.delComment(cid);
+    const { error } = await sbClient.rpc('pub_comment_del', { p_id: cid });
+    if (error) throw error;
+  };
+  feedServer.delPost = async (pid) => {
+    if (!pubIdOf(pid)) return B.delPost(pid);
+    const { error } = await sbClient.rpc('pub_post_delete', { p_post: pid });
+    if (error) throw error;
+  };
+  feedServer.editPost = async (pid, text) => {
+    if (!pubIdOf(pid)) return B.editPost(pid, text);
+    const { error } = await sbClient.rpc('pub_post_edit', { p_post: pid, p_body: text });
+    if (error) throw error;
+  };
+  // وسائط منشور القناة تبقى كما هي عند التعديل (إضافة الوسائط للقنوات لاحقاً)
+  feedServer.setMedia = (pid, items, prevPaths) => (pubIdOf(pid)
+    ? items.map((it) => ({ k: it.k, p: it.p || null }))
+    : B.setMedia(pid, items, prevPaths));
+  feedServer.like = async (pid) => {
+    if (!pubIdOf(pid)) return B.like(pid);
+    const p = feedFind('post', pid);
+    const { error } = await sbClient.rpc('pub_like_toggle', { p_post: pid, p_on: !(p && p.mine === 1) });
+    if (error) throw error;
+    const { data } = await sbClient.rpc('pub_post_stats', { p_post: pid });
+    return { count: (data && data.likes) || 0, liked: !!(data && data.liked) };
+  };
+  feedServer.viewMark = async (pid) => {
+    if (!pubIdOf(pid)) return B.viewMark(pid);
+    const { error } = await sbClient.rpc('pub_view_track', { p_post: pid });
+    if (error) throw error;
+  };
+  feedServer.viewCounts = async (ids) => {
+    const m = await B.viewCounts(ids.filter((i) => !pubIdOf(i)));
+    for (const id of ids.filter((i) => pubIdOf(i))) {
+      const { data } = await sbClient.rpc('pub_post_stats', { p_post: id });
+      m[id] = (data && data.views) || 0;
+    }
+    return m;
+  };
+  feedServer.details = async (pid) => {
+    if (!pubIdOf(pid)) return B.details(pid);
+    const { data, error } = await sbClient.rpc('pub_view_details', { p_post: pid });
+    if (error) throw error;
+    return data;
+  };
+  feedServer.likers = async (pid) => {
+    if (!pubIdOf(pid)) return B.likers(pid);
+    const { data, error } = await sbClient.rpc('pub_likers', { p_post: pid });
+    if (error) throw error;
+    return Array.isArray(data) ? data : [];
+  };
 }
 // أزرار أسفل المنشور: الإعجاب للجميع، والمشاهدات للمالك فقط
 function pubEl(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
