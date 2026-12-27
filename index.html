@@ -32112,7 +32112,7 @@ async function loadChanAnn() {
     return card;
   });
   const catNodes = currentChan.kind === 'commercial' ? (chanCanEdit ? await buildCatalogNodes() : []) : [];
-  chanViewBody.replaceChildren(...catNodes, ...(nodes.length ? nodes : [chanNote(t('chan.noAnn'))]), chanChatBox);
+  chanViewBody.replaceChildren(...catNodes, ...(nodes.length || pubIsChan(currentChan) ? nodes : [chanNote(t('chan.noAnn'))]), chanChatBox);
 }
 // دردشة القناة: كتابة فقط بين المالك وأعضائه، مع تعليق ورد وهدايا
 const chanChat = initChanChat({
@@ -32662,15 +32662,15 @@ function pubBuild() {
   pubBox.className = 'pub-compose';
   pubBox.hidden = true;
   pubBox.innerHTML = '<div class="pub-tools">'
-    + '<button type="button" data-pt="cam" aria-label="الكاميرا">📷</button>'
-    + '<button type="button" data-pt="media" aria-label="صور وفيديو">🖼️</button>'
-    + '<button type="button" data-pt="audio" aria-label="ملف صوتي">🎵</button>'
-    + '<button type="button" data-pt="file" aria-label="ملف">📎</button>'
-    + '<button type="button" data-pt="live" aria-label="بث مباشر">🔴</button>'
+    + '<button type="button" class="chat-tool" data-pt="cam" aria-label="الكاميرا"><svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>'
+    + '<button type="button" class="chat-tool" data-pt="media" aria-label="صور وفيديو"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg></button>'
+    + '<button type="button" class="chat-tool" data-pt="audio" aria-label="ملف صوتي"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>'
+    + '<button type="button" class="chat-tool" data-pt="file" aria-label="ملف"><svg viewBox="0 0 24 24"><path d="M21 12.5l-8.5 8.5a5 5 0 0 1-7-7L14 5.5a3.5 3.5 0 0 1 5 5L10.5 19a2 2 0 0 1-3-3L15 8.5"/></svg></button>'
+    + '<button type="button" class="chat-tool" data-pt="live" aria-label="بث مباشر"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10"/></svg></button>'
     + '</div>'
     + '<div class="pub-chip" id="pubChip" hidden><span id="pubChipTxt"></span><button type="button" id="pubChipX" aria-label="إزالة">✕</button></div>'
-    + '<div class="pub-row"><input id="pubText" type="text" maxlength="5000" autocomplete="off" placeholder="اكتب منشوراً للمتابعين..."><button type="button" id="pubSend" aria-label="نشر">➤</button></div>'
-    + '<small id="pubMsgLine" class="pub-msg"></small>';
+    + '<div class="pub-row"><input id="pubText" type="text" maxlength="5000" autocomplete="off" placeholder="اكتب منشوراً للمتابعين..."><button type="button" id="pubSend" class="chat-send" aria-label="نشر"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-6z"/></svg></button></div>'
+    + '';
   document.getElementById('chanView').append(pubBox);
   const mk = (id, accept, extra) => { const i = document.createElement('input'); i.type = 'file'; i.id = id; i.accept = accept; i.hidden = true; if (extra) i.setAttribute('capture', extra); pubBox.append(i); return i; };
   const fMedia = mk('pubFileMedia', 'image/*,video/*');
@@ -32698,7 +32698,7 @@ function pubBuild() {
   });
   document.getElementById('pubChipX').addEventListener('click', () => { pubPending = null; document.getElementById('pubChip').hidden = true; });
   document.getElementById('pubSend').addEventListener('click', pubSend);
-  pubBox.style.cssText = 'flex:0 0 auto;background:var(--surface,#fff);border-top:1px solid rgba(0,0,0,.08);padding:6px 10px calc(env(safe-area-inset-bottom,0px) + 6px);';
+  pubBox.style.cssText = 'display:flex;flex-direction:column;gap:6px;flex:0 0 auto;margin:0;border:0;border-top:1px solid var(--line,rgba(0,0,0,.08));background:var(--surface,#fff);padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 8px);';
 }
 async function pubSend() {
   if (!currentChan) return;
@@ -32769,7 +32769,7 @@ function pubPaint() {
 const dbgBar = document.createElement('div');
 dbgBar.id = 'pubDbg';
 dbgBar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#d00;color:#fff;font:13px monospace;padding:4px 6px;direction:ltr;pointer-events:none;';
-document.body.append(dbgBar);
+
 setInterval(() => {
   const cvx = document.getElementById('chanView');
   const r = pubBox ? pubBox.getBoundingClientRect() : null;
