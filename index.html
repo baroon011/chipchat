@@ -22637,6 +22637,7 @@ async function instOpen(chanId) {
     // أعضاء كل قنواتي يُحمّلون مسبقاً، ليُقبل الاجتماع من أي منها
     await Promise.all(myInst.map((r) => loadMembers(r.id).catch(() => {})));
     const pick = myInst.find((r) => r.id === chanId) || myInst[0];
+    if (pick && String(pick.id).startsWith('pb_')) { openPubChan(pick.id); return; }
     await openChannel(pick);
   } catch (err) { fail(err); showSetup(); }
 }
@@ -31559,7 +31560,15 @@ const instView = document.getElementById('instView');
 initCorpGuard({ nick: () => (document.getElementById('pfName')?.textContent || '').trim() });
 window.ccOpenInstitutions = (id) => { closeChansPage(); sheetBackClose(); openInstitutions(id); };
 function sheetBackClose() { const b = document.getElementById('sheetBack'); if (b) b.click(); }
+// قناة النشر (معرّفها pb_) تُفتح دائماً في شاشة القناة الخاصة بالنشر، لا في شاشة المؤسسات
+function openPubChan(id) {
+  loadMyChannels().then(() => {
+    const c = myChannels.find((m) => m.id === id) || { id, name: '', type: 'publishing', role: 'owner', owner: '', code: '' };
+    openChanView(c);
+  });
+}
 function openInstitutions(chanId) {
+  if (String(chanId || '').startsWith('pb_')) { openPubChan(chanId); return; }
   document.getElementById('instOwnerImg').src = document.getElementById('pfAvatarImg').src;
   instView.hidden = false;
   corpGuardAttach(instView);
