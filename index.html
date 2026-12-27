@@ -1840,7 +1840,22 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 .chan-view #chanChatList.pub-wall { gap: 0; background: transparent; border: 0; box-shadow: none; padding: 0; display: flex; flex-direction: column; min-width: 0; }
 .chan-view #chanChatList.pub-wall .ppCard { padding: 14px 4px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .chan-view #chanChatList.pub-wall .ppCard:last-child { border-bottom: 0; }
+/* عرض الشاشة كاملاً: القائمة تمتد على كامل العرض، والصورة والفيديو يملآن عرض الشاشة تلقائياً */
+.chan-view #chanChatList.pub-wall { margin-inline: -14px; }
+.chan-view #chanChatList.pub-wall .ppCard { padding: 14px 0; }
+.chan-view #chanChatList.pub-wall .ppCard > *:not(.ppBox) { margin-inline: 14px; }
+.chan-view #chanChatList.pub-wall .ppBox { padding-inline: 14px; }
+.chan-view #chanChatList.pub-wall .ppBox .ppMedia,
+.chan-view #chanChatList.pub-wall .ppBox .ppMediaRow {
+  width: calc(100% + 28px); max-width: none; margin-inline: -14px; border-radius: 0;
+}
 .chan-view #chanChatList.pub-wall .ppCard img, .chan-view #chanChatList.pub-wall .ppCard video { max-width: 100%; height: auto; }
+#pubBarBtn { position: absolute; left: 8px; top: 150px; z-index: 26; display: none; width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 2px solid var(--pink); background: var(--surface); color: var(--purple); font-size: 18px; align-items: center; justify-content: center; box-shadow: var(--shadow-bar); cursor: pointer; }
+.chan-view.pub-mode #pubBarBtn { display: flex; }
+#pubBarBtn.dot::after { content: ''; position: absolute; top: -2px; inset-inline-end: -2px; width: 11px; height: 11px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 2px var(--surface); animation: pubBlink 1s steps(2, start) infinite; }
+@keyframes pubBlink { to { opacity: .15; } }
+.chan-view.pub-mode #chanBar { display: none; position: absolute; left: 8px; top: 200px; z-index: 25; flex-direction: column; gap: 8px; width: max-content; max-height: 60vh; overflow-y: auto; padding: 8px; border-radius: 22px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--shadow-bar); }
+.chan-view.pub-mode #chanBar.open { display: flex; }
 .chan-view.pub-mode #chanPlusBtn { display: none !important; }
 .chan-view.pub-mode .chan-me-wrap { position: relative; }
 .chan-view.pub-mode .chan-counts { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 30px); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 2; }
@@ -10215,17 +10230,17 @@ function feedPostEl(p) {
   feedNeedViews(p.id);
 
   const hd = feedMk('div', 'ppHd');
-  const av = feedMk('span', 'ppAv', feedName(p.nick).slice(0, 1));
+  const av = feedMk('span', 'ppAv', (p.pubName || feedName(p.nick)).slice(0, 1));
   av.style.setProperty('--c', feedColor(p.nick));
-  if (p.nick === FEED_ME && feedMe.avatar) {
+  if (p.pub ? !!p.pubAvatar : (p.nick === FEED_ME && feedMe.avatar)) {
     av.textContent = '';
     const im = document.createElement('img');
     im.alt = '';
-    im.src = feedMe.avatar;
+    im.src = p.pub ? p.pubAvatar : feedMe.avatar;
     av.append(im);
   }
   // الضغط المطوّل على اسم صاحب المنشور يفتح قائمة الشخص نفسها، ولا يفتح قائمة المنشور
-  const nameEl = feedMk('span', '', `${feedName(p.nick)} • ${timeAgo(p.at)}`);
+  const nameEl = feedMk('span', '', `${p.pubName || feedName(p.nick)} • ${timeAgo(p.at)}`);
   feedNameHold(nameEl, p.nick);
   hd.append(av, nameEl);
   card.append(hd);
@@ -32642,6 +32657,61 @@ function pubStyleSection(c) {
   return box;
 }
 
+// شريط القناة العمودي في قناة النشر: يظهر من زر جانبي بجانب زر التوثيق، ويختفي تلقائياً، ويومض عند إشعار
+let pubBarTimer = 0;
+function pubBarBtn() {
+  let b = document.getElementById('pubBarBtn');
+  if (b) return b;
+  b = document.createElement('button');
+  b.type = 'button';
+  b.id = 'pubBarBtn';
+  b.setAttribute('aria-label', 'شريط القناة');
+  b.textContent = '☰';
+  b.addEventListener('click', () => pubBarToggle());
+  chanView.append(b);
+  const bar = document.getElementById('chanBar');
+  if (bar && !bar.dataset.pubBar) {
+    bar.dataset.pubBar = '1';
+    bar.addEventListener('pointerdown', () => pubBarShow(true));
+  }
+  return b;
+}
+function pubBarPlace() {
+  const b = pubBarBtn();
+  const v = document.getElementById('pubVerifyHead');
+  let top = 150;
+  if (v && !v.hidden) {
+    const r = v.getBoundingClientRect();
+    const cr = chanView.getBoundingClientRect();
+    if (r.height) top = r.top - cr.top + r.height / 2 - 19;
+  }
+  b.style.top = top + 'px';
+  const bar = document.getElementById('chanBar');
+  if (bar) bar.style.top = (top + 46) + 'px';
+}
+function pubBarShow(on) {
+  const bar = document.getElementById('chanBar');
+  if (!bar) return;
+  bar.classList.toggle('open', on);
+  clearTimeout(pubBarTimer);
+  if (on) pubBarTimer = setTimeout(() => bar.classList.remove('open'), 5000);
+}
+function pubBarToggle() {
+  const bar = document.getElementById('chanBar');
+  pubBarPlace();
+  pubBarShow(!(bar && bar.classList.contains('open')));
+}
+// الوميض: إذا وُجد عداد إشعارات ظاهر (إشعارات، رسائل، قنوات) يومض الزر
+function pubBarAlertPaint() {
+  const b = document.getElementById('pubBarBtn');
+  if (!b || !chanView || !chanView.classList.contains('pub-mode')) return;
+  const has = [...document.querySelectorAll('.ibadge, .dm-badge, .grp-badge, .vb-badge, .chan-bar .ibadge, .chan-bar .grp-badge')].some((el) => {
+    const n = (el.textContent || '').trim();
+    return n !== '' && n !== '0' && !el.closest('[hidden]');
+  });
+  b.classList.toggle('dot', has);
+}
+setInterval(() => { try { pubBarAlertPaint(); } catch (e) { /* لا شيء */ } }, 2000);
 // زر طلب التوثيق في رأس قناة النشر بجانب الاسم، يظهر لمالك القناة فقط
 function paintPubVerifyHead(c) {
   const anchor = document.getElementById('pubOwnerFollow');
@@ -32857,6 +32927,8 @@ function openChanView(c) {
   document.getElementById('pubTabs').classList.add('away');
   document.getElementById('pubOwnerFollow').hidden = !pubOn || c.role === 'owner';
   paintPubVerifyHead(c);
+  pubBarPlace();
+  pubBarShow(false);
   if (pubOn) { pubFollowLoad(c.id); pubOwnerLoad(c.owner); }
   paintChanName(c.name);
   paintChanOwner(c);
@@ -33163,6 +33235,7 @@ async function loadPubPosts() {
     return {
       id, pub: true, channelId: chan.id,
       nick: r.author_id === meId ? FEED_ME : (names.get(r.author_id) || ''),
+      pubName: chan.name || '', pubAvatar: chan.data && chan.data.avatar ? chanAvatarUrl(chan.data.avatar) : '',
       text: r.body || '', at: new Date(r.created_at).getTime() || Date.now(), bg: '',
       media: r.media_path ? [{ type: kind, url: pubUrl(r.media_path), name: r.media_name || '' }] : [],
       likes: 0, dislikes: 0, mine: 0, comments: [], cLoaded: false, cc: counts.get(id) || 0,
