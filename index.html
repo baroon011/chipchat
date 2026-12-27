@@ -1817,6 +1817,8 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 .chan-view.pub-mode .chan-pub-follow { display: grid; place-items: center; position: absolute; right: -4px; bottom: -4px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--surface, #fff); background: var(--purple, #8e2440); color: #fff; font-size: 16px; line-height: 1; padding: 0; cursor: pointer; }
 .chan-view.pub-mode #chanPlusBtn { display: none !important; }
 .chan-view.pub-mode .chan-me-wrap { position: relative; }
+.chan-view.pub-mode .chan-counts { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 90px); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 2; }
+.pub-mini { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); z-index: 260; padding: 10px 14px; border: 0; border-radius: 999px; background: var(--purple, #8e2440); color: #fff; font-size: 14px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
 .chan-pub-side { display: none; }
 .chan-view.pub-mode .chan-pub-side { display: flex; gap: 4px; align-items: center; position: absolute; top: calc(env(safe-area-inset-top, 0px) + 4px); left: 8px; z-index: 3; }
 .chan-pub-btn { width: 26px; height: 26px; font-size: 15px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); font-size: 18px; line-height: 1; cursor: pointer; }
@@ -5861,7 +5863,7 @@ img.grp-av { display: block; }
         <div class="chan-ident">
         <div class="chan-pub-side">
           <button class="chan-pub-btn" id="pubMinBtn" type="button" aria-label="تصغير">−</button>
-          <button class="chan-pub-btn" id="pubCloseBtn" type="button" aria-label="إغلاق">×</button>
+
         </div>
         <div class="chan-me-wrap">
           <button class="chan-me" id="chanMeBtn" type="button" data-i18n-aria="topbar.settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></button>
@@ -32546,11 +32548,13 @@ function openChanView(c) {
   if (!termsAccepted()) return showTerms(() => openChanView(c));
   currentChan = c;
   chanView.classList.toggle('pub-mode', pubIsChan(c));
+  pubMinChan = null; pubMiniPaint();
   if (pubIsChan(c)) pubFollowLoad(c.id);
   paintChanName(c.name);
   paintChanOwner(c);
   chanPresenceStart(c);
   chanCountFollowers(c);
+  if (pubIsChan(c)) { document.getElementById('chanCounts').hidden = false; setTimeout(() => { if (pubIsChan(currentChan)) document.getElementById('chanCounts').hidden = false; }, 400); }
   paintChanPlus();
   chanSay('');
   chanView.hidden = false;
@@ -32572,8 +32576,8 @@ function closeChanView() {
   openChansPage();
 }
 document.getElementById('chanBack').addEventListener('click', closeChanView);
-document.getElementById('pubMinBtn').addEventListener('click', closeChanView);
-document.getElementById('pubCloseBtn').addEventListener('click', closeChanView);
+document.getElementById('pubMinBtn').addEventListener('click', pubMinimize);
+
 
 // إعلانات "للجميع" من القنوات التي يملكها المستخدم أو ينضم إليها (المتابعون) تظهر أعلى صفحته الشخصية
 async function loadChanAnnFeed() {
@@ -32785,6 +32789,26 @@ async function loadPubPosts() {
     card.append(tm);
     list.append(card);
   });
+}
+let pubMinChan = null;
+function pubMinimize() {
+  pubMinChan = currentChan;
+  chanView.classList.remove('open');
+  setTimeout(() => { if (!chanView.classList.contains('open')) chanView.hidden = true; }, 300);
+  pubMiniPaint();
+}
+function pubMiniPaint() {
+  let m = document.getElementById('pubMini');
+  if (!pubMinChan) { if (m) m.remove(); return; }
+  if (!m) {
+    m = document.createElement('button');
+    m.id = 'pubMini';
+    m.type = 'button';
+    m.className = 'pub-mini';
+    m.addEventListener('click', () => { const c = pubMinChan; pubMinChan = null; pubMiniPaint(); openChanView(c); });
+    document.body.append(m);
+  }
+  m.textContent = '📣 ' + (pubMinChan.name || 'قناة النشر') + ' · اضغط للعودة';
 }
 let pubFollowing = false;
 function pubFollowPaint() {
