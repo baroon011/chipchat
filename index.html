@@ -32766,6 +32766,15 @@ function pubPaint() {
   loadPubPosts();
 }
 // مراقبة خفيفة: الحقل يظهر ما دامت شاشة قناة النشر مفتوحة، ويختفي عند الخروج
+const dbgBar = document.createElement('div');
+dbgBar.id = 'pubDbg';
+dbgBar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#d00;color:#fff;font:13px monospace;padding:4px 6px;direction:ltr;pointer-events:none;';
+document.body.append(dbgBar);
+setInterval(() => {
+  const cvx = document.getElementById('chanView');
+  const r = pubBox ? pubBox.getBoundingClientRect() : null;
+  dbgBar.textContent = 'type=' + (currentChan ? currentChan.type : '-') + ' pub=' + pubIsChan(currentChan) + ' cv=' + (cvx ? (cvx.hidden ? 'hidden' : 'shown') : 'none') + ' box=' + (pubBox ? (pubBox.isConnected ? 'in' : 'out') + ' hid=' + pubBox.hidden + ' top=' + Math.round(r.top) + ' h=' + Math.round(r.height) : 'none') + ' vh=' + window.innerHeight;
+}, 500);
 setInterval(() => {
   const cv = document.getElementById('chanView');
   const open = !!(currentChan && pubIsChan(currentChan) && cv && !cv.hidden);
