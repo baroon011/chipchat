@@ -1804,14 +1804,25 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 }
 
 .chan-view.pub-mode { height: 100vh; height: 100dvh; }
+.chan-view.pub-mode .chan-head { padding: calc(env(safe-area-inset-top, 0px) + 4px) 12px 2px; gap: 4px; }
+.chan-view.pub-mode .chan-me { width: 46px; height: 46px; border-radius: 14px; font-size: 20px; }
+.chan-view.pub-mode .chan-head-text h2 { font-size: 15px; }
+.chan-view.pub-mode .chan-me-wrap { max-width: none; width: auto; }
+.chan-view.pub-mode .chan-pub-follow { width: 18px; height: 18px; font-size: 12px; }
+/* حقل النشر أنحف */
+.chan-view.pub-mode .pub-compose { padding: 4px 8px calc(env(safe-area-inset-bottom, 0px) + 4px) !important; gap: 4px !important; }
+.chan-view.pub-mode .pub-tools { gap: 4px; }
+.chan-view.pub-mode .pub-tools .chat-tool { width: 32px; height: 32px; padding: 6px; }
+.chan-view.pub-mode .pub-row input { height: 36px; }
+.chan-view.pub-mode .pub-row .chat-send { width: 36px; height: 36px; }
 .chan-view.pub-mode .chan-compose-wrap { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .chan-pub-follow { display: none; }
 .chan-view.pub-mode .chan-pub-follow { display: grid; place-items: center; position: absolute; right: -4px; bottom: -4px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--surface, #fff); background: var(--purple, #8e2440); color: #fff; font-size: 16px; line-height: 1; padding: 0; cursor: pointer; }
 .chan-view.pub-mode #chanPlusBtn { display: none !important; }
 .chan-view.pub-mode .chan-me-wrap { position: relative; }
 .chan-pub-side { display: none; }
-.chan-view.pub-mode .chan-pub-side { display: flex; gap: 6px; align-items: center; }
-.chan-pub-btn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); font-size: 18px; line-height: 1; cursor: pointer; }
+.chan-view.pub-mode .chan-pub-side { display: flex; gap: 4px; align-items: center; position: absolute; top: calc(env(safe-area-inset-top, 0px) + 4px); left: 8px; z-index: 3; }
+.chan-pub-btn { width: 26px; height: 26px; font-size: 15px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); font-size: 18px; line-height: 1; cursor: pointer; }
 
 /* الاسم المكرر داخل الإطار محذوف: الاسم الظاهر هو العنوان الأعلى فقط */
 .chat-head {
