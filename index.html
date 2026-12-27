@@ -1817,8 +1817,14 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 .chan-view.pub-mode .chan-pub-follow { display: grid; place-items: center; position: absolute; right: -4px; bottom: -4px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--surface, #fff); background: var(--purple, #8e2440); color: #fff; font-size: 16px; line-height: 1; padding: 0; cursor: pointer; }
 .chan-view.pub-mode #chanPlusBtn { display: none !important; }
 .chan-view.pub-mode .chan-me-wrap { position: relative; }
-.chan-view.pub-mode .chan-counts { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 90px); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 2; }
+.chan-view.pub-mode .chan-counts { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 30px); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 2; }
 .pub-mini { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); z-index: 260; padding: 10px 14px; border: 0; border-radius: 999px; background: var(--purple, #8e2440); color: #fff; font-size: 14px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
+.chan-pub-owner { margin-top: 2px; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 40%, transparent); background: var(--surface, #fff); color: var(--purple, #8e2440); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.pub-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px; scrollbar-width: none; }
+.pub-tabs::-webkit-scrollbar { display: none; }
+.pub-tab { flex: 0 0 auto; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.pub-tab.on { background: var(--purple, #8e2440); color: #fff; }
+.pub-tabs.away { display: none; }
 .chan-pub-side { display: none; }
 .chan-view.pub-mode .chan-pub-side { display: flex; gap: 4px; align-items: center; position: absolute; top: calc(env(safe-area-inset-top, 0px) + 4px); left: 8px; z-index: 3; }
 .chan-pub-btn { width: 26px; height: 26px; font-size: 15px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); font-size: 18px; line-height: 1; cursor: pointer; }
@@ -5873,6 +5879,7 @@ img.grp-av { display: block; }
         </div>
           <div class="chan-head-text">
             <h2 id="chanViewTitle"></h2>
+            <button class="chan-pub-owner" id="pubOwnerFollow" type="button" hidden></button>
             <small id="chanViewRole" hidden></small>
           </div>
         </div>
@@ -5899,6 +5906,11 @@ img.grp-av { display: block; }
       <div id="ccOrderStrip" class="cc-order-strip"></div>
       <div class="chan-bar" id="chanBar"></div>
       <div class="race-strip" id="raceStrip" hidden></div>
+      <div class="pub-tabs away" id="pubTabs" hidden>
+        <button type="button" class="pub-tab on" data-tab="top">⭐ أفضل 10</button>
+        <button type="button" class="pub-tab" data-tab="music">🎵 الموسيقى</button>
+        <button type="button" class="pub-tab" data-tab="video">🎬 الفيديوهات</button>
+      </div>
       <div class="inst-body" id="chanViewBody"><div class="cc-chat" id="chanChatList"></div></div>
       <footer class="chan-compose-wrap">
         <p class="auth-msg" id="chanMsg" role="status"></p>
@@ -32549,7 +32561,11 @@ function openChanView(c) {
   currentChan = c;
   chanView.classList.toggle('pub-mode', pubIsChan(c));
   pubMinChan = null; pubMiniPaint();
-  if (pubIsChan(c)) pubFollowLoad(c.id);
+  const pubOn = pubIsChan(c);
+  document.getElementById('pubTabs').hidden = !pubOn;
+  document.getElementById('pubTabs').classList.add('away');
+  document.getElementById('pubOwnerFollow').hidden = !pubOn || c.role === 'owner';
+  if (pubOn) { pubFollowLoad(c.id); pubOwnerLoad(c.owner); }
   paintChanName(c.name);
   paintChanOwner(c);
   chanPresenceStart(c);
@@ -32836,6 +32852,47 @@ async function pubFollowToggle() {
   pubFollowPaint();
 }
 document.getElementById('pubFollowBtn').addEventListener('click', pubFollowToggle);
+let pubOwnerId = null;
+let pubOwnerFollowing = false;
+function pubOwnerPaint() {
+  const b = document.getElementById('pubOwnerFollow');
+  if (b) b.textContent = pubOwnerFollowing ? '✓ متابع للمالك' : '+ متابعة المالك';
+}
+async function pubOwnerLoad(ownerId) {
+  pubOwnerId = ownerId || null;
+  pubOwnerFollowing = false;
+  pubOwnerPaint();
+  if (!pubOwnerId) return;
+  try {
+    const { data: st } = await sbClient.rpc('person_state', { p_user: pubOwnerId });
+    if (pubOwnerId === (ownerId || null)) { pubOwnerFollowing = !!(st && st.following); pubOwnerPaint(); }
+  } catch (e) { /* بلا جلسة يبقى الزر متابعة */ }
+}
+async function pubOwnerToggle() {
+  if (!pubOwnerId) return;
+  const want = !pubOwnerFollowing;
+  const { error } = await sbClient.rpc('person_follow_set', { p_user: pubOwnerId, p_on: want });
+  if (error) { pubMsg('تعذّرت متابعة المالك، حاول مرة أخرى'); return; }
+  pubOwnerFollowing = want;
+  pubOwnerPaint();
+}
+document.getElementById('pubOwnerFollow').addEventListener('click', pubOwnerToggle);
+
+// شريط الفئات: يظهر عند التمرير للأعلى ويختفي عند النزول
+let pubLastY = 0;
+const pubTabsEl = document.getElementById('pubTabs');
+document.getElementById('chanViewBody').addEventListener('scroll', () => {
+  const y = document.getElementById('chanViewBody').scrollTop;
+  if (y < pubLastY - 2) pubTabsEl.classList.remove('away');
+  else if (y > pubLastY + 2) pubTabsEl.classList.add('away');
+  pubLastY = y;
+}, { passive: true });
+pubTabsEl.querySelectorAll('.pub-tab').forEach((b) => b.addEventListener('click', () => {
+  pubTabsEl.querySelectorAll('.pub-tab').forEach((x) => x.classList.toggle('on', x === b));
+  pubTab = b.dataset.tab;
+  loadPubPosts();
+}));
+let pubTab = 'top';
 function pubPaint() {
   if (!pubIsChan(currentChan)) { if (pubBox) pubBox.hidden = true; return; }
   pubBuild();
