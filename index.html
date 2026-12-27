@@ -1836,6 +1836,11 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 .pub-sw.on { border-color: var(--purple); }
 .pub-sw i { display: block; width: 100%; height: 44px; border-radius: 10px; border: 1px solid rgba(0, 0, 0, 0.08); }
 
+/* منشورات القناة بعرض حائط الصفحة الشخصية: بلا صناديق، بفاصل رفيع، والوسائط داخل العرض */
+.chan-view #chanChatList.pub-wall { gap: 0; background: transparent; border: 0; box-shadow: none; padding: 0; display: flex; flex-direction: column; min-width: 0; }
+.chan-view #chanChatList.pub-wall .ppCard { padding: 14px 4px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.chan-view #chanChatList.pub-wall .ppCard:last-child { border-bottom: 0; }
+.chan-view #chanChatList.pub-wall .ppCard img, .chan-view #chanChatList.pub-wall .ppCard video { max-width: 100%; height: auto; }
 .chan-view.pub-mode #chanPlusBtn { display: none !important; }
 .chan-view.pub-mode .chan-me-wrap { position: relative; }
 .chan-view.pub-mode .chan-counts { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 30px); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 2; }
@@ -32637,6 +32642,22 @@ function pubStyleSection(c) {
   return box;
 }
 
+// زر طلب التوثيق في رأس قناة النشر بجانب الاسم، يظهر لمالك القناة فقط
+function paintPubVerifyHead(c) {
+  const anchor = document.getElementById('pubOwnerFollow');
+  if (!anchor) return;
+  let b = document.getElementById('pubVerifyHead');
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'pubVerifyHead';
+    b.className = 'chan-pub-owner';
+    b.textContent = 'طلب التوثيق';
+    b.addEventListener('click', () => { if (currentChan && pubIsChan(currentChan)) pubVerifyRequest(currentChan); });
+    anchor.after(b);
+  }
+  b.hidden = !(c && pubIsChan(c) && c.role === 'owner');
+}
 // طلب توثيق قناة النشر: نفس خطوات توثيق القناة في شاشة المؤسسات (الكود، الجهة، الرابط، ملاحظة)
 function pubVerifyBtn(c) {
   const b = document.createElement('button');
@@ -32835,6 +32856,7 @@ function openChanView(c) {
   document.getElementById('pubTabs').hidden = !pubOn;
   document.getElementById('pubTabs').classList.add('away');
   document.getElementById('pubOwnerFollow').hidden = !pubOn || c.role === 'owner';
+  paintPubVerifyHead(c);
   if (pubOn) { pubFollowLoad(c.id); pubOwnerLoad(c.owner); }
   paintChanName(c.name);
   paintChanOwner(c);
@@ -33102,6 +33124,7 @@ function pubFeedRedraw() {
     const cc = currentChan;
     if (!list || !cc || !pubIsChan(cc)) return;
     const posts = [...feedSide.values()].filter((p) => p.pub && p.channelId === cc.id).sort((x, y) => y.at - x.at);
+    list.classList.add('pub-wall');
     feedRenderInto(list, posts);
   } catch (e) { /* قبل اكتمال التشغيل لا توجد قناة مفتوحة */ }
 }
