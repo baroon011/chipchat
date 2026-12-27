@@ -1803,6 +1803,16 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
   flex-direction: column;
 }
 
+.chan-view.pub-mode { height: 100vh; height: 100dvh; }
+.chan-view.pub-mode .chan-compose-wrap { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.chan-pub-follow { display: none; }
+.chan-view.pub-mode .chan-pub-follow { display: grid; place-items: center; position: absolute; right: -4px; bottom: -4px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--surface, #fff); background: var(--purple, #8e2440); color: #fff; font-size: 16px; line-height: 1; padding: 0; cursor: pointer; }
+.chan-view.pub-mode #chanPlusBtn { display: none !important; }
+.chan-view.pub-mode .chan-me-wrap { position: relative; }
+.chan-pub-side { display: none; }
+.chan-view.pub-mode .chan-pub-side { display: flex; gap: 6px; align-items: center; }
+.chan-pub-btn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); font-size: 18px; line-height: 1; cursor: pointer; }
+
 /* الاسم المكرر داخل الإطار محذوف: الاسم الظاهر هو العنوان الأعلى فقط */
 .chat-head {
   padding: 0 16px;
@@ -5841,9 +5851,14 @@ img.grp-av { display: block; }
     <section class="st-view inst-view chan-view" id="chanView" hidden>
       <header class="inst-head chan-head">
         <div class="chan-ident">
+        <div class="chan-pub-side">
+          <button class="chan-pub-btn" id="pubMinBtn" type="button" aria-label="تصغير">−</button>
+          <button class="chan-pub-btn" id="pubCloseBtn" type="button" aria-label="إغلاق">×</button>
+        </div>
         <div class="chan-me-wrap">
           <button class="chan-me" id="chanMeBtn" type="button" data-i18n-aria="topbar.settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></button>
           <button class="chan-plus" id="chanPlusBtn" type="button" hidden>+</button>
+          <button class="chan-pub-follow" id="pubFollowBtn" type="button">+</button>
           <small id="chanOwnerLine" class="chan-owner" hidden></small>
         </div>
           <div class="chan-head-text">
@@ -32522,6 +32537,8 @@ function chanPickAvatar(c, done) {
 function openChanView(c) {
   if (!termsAccepted()) return showTerms(() => openChanView(c));
   currentChan = c;
+  chanView.classList.toggle('pub-mode', pubIsChan(c));
+  if (pubIsChan(c)) pubFollowLoad(c.id);
   paintChanName(c.name);
   paintChanOwner(c);
   chanPresenceStart(c);
@@ -32547,6 +32564,8 @@ function closeChanView() {
   openChansPage();
 }
 document.getElementById('chanBack').addEventListener('click', closeChanView);
+document.getElementById('pubMinBtn').addEventListener('click', closeChanView);
+document.getElementById('pubCloseBtn').addEventListener('click', closeChanView);
 
 // إعلانات "للجميع" من القنوات التي يملكها المستخدم أو ينضم إليها (المتابعون) تظهر أعلى صفحته الشخصية
 async function loadChanAnnFeed() {
@@ -32669,7 +32688,7 @@ function pubBuild() {
     + '<button type="button" class="chat-tool" data-pt="live" aria-label="بث مباشر"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10"/></svg></button>'
     + '</div>'
     + '<div class="pub-chip" id="pubChip" hidden><span id="pubChipTxt"></span><button type="button" id="pubChipX" aria-label="إزالة">✕</button></div>'
-    + '<div class="pub-row"><input id="pubText" type="text" maxlength="5000" autocomplete="off" placeholder="اكتب منشوراً للمتابعين..."><button type="button" id="pubSend" class="chat-send" aria-label="نشر"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-6z"/></svg></button></div>'
+    + '<div class="pub-row"><button type="button" id="pubSend" class="chat-send" aria-label="نشر"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-6z"/></svg></button><input id="pubText" type="text" maxlength="5000" autocomplete="off" placeholder="اكتب منشوراً للمتابعين..."></div>'
     + '';
   document.getElementById('chanView').append(pubBox);
   const mk = (id, accept, extra) => { const i = document.createElement('input'); i.type = 'file'; i.id = id; i.accept = accept; i.hidden = true; if (extra) i.setAttribute('capture', extra); pubBox.append(i); return i; };
@@ -32759,6 +32778,32 @@ async function loadPubPosts() {
     list.append(card);
   });
 }
+let pubFollowing = false;
+function pubFollowPaint() {
+  const b = document.getElementById('pubFollowBtn');
+  if (!b) return;
+  b.textContent = pubFollowing ? '✓' : '+';
+  b.setAttribute('aria-label', pubFollowing ? 'إلغاء المتابعة' : 'متابعة');
+}
+async function pubFollowLoad(id) {
+  pubFollowing = false;
+  pubFollowPaint();
+  try {
+    const { data: { user } } = await sbClient.auth.getUser();
+    if (!user) return;
+    const { data } = await sbClient.from('pub_follows').select('channel_id').eq('channel_id', id).eq('user_id', user.id).maybeSingle();
+    if (currentChan && currentChan.id === id) { pubFollowing = !!data; pubFollowPaint(); }
+  } catch (e) { /* بلا جلسة: يبقى الزر متابعة */ }
+}
+async function pubFollowToggle() {
+  if (!currentChan) return;
+  const want = !pubFollowing;
+  const { error } = await sbClient.rpc('pub_follow_set', { p_channel: currentChan.id, p_on: want });
+  if (error) { pubMsg('تعذّرت المتابعة، حاول مرة أخرى'); return; }
+  pubFollowing = want;
+  pubFollowPaint();
+}
+document.getElementById('pubFollowBtn').addEventListener('click', pubFollowToggle);
 function pubPaint() {
   if (!pubIsChan(currentChan)) { if (pubBox) pubBox.hidden = true; return; }
   pubBuild();
