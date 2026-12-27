@@ -36686,7 +36686,28 @@ async function updateNotifBadge() {
   badge.hidden = !n;
   badge.textContent = n > 99 ? '99+' : String(n);
 }
+// إشعارات قنوات النشر: اسم القناة وصورتها، وفتح القناة عند الضغط
+async function pubChanInfo(rows) {
+  const m = new Map();
+  const ids = [...new Set(rows.filter((n) => n.kind === 'pub_post' && n.chan_id).map((n) => n.chan_id))];
+  if (!ids.length) return m;
+  try {
+    const { data } = await sbClient.from('chans').select('id,name,data').in('id', ids);
+    (data || []).forEach((c) => m.set(c.id, { name: c.name || '', avatar: c.data && c.data.avatar ? chanAvatarUrl(c.data.avatar) : '' }));
+  } catch (e) { /* يبقى الإشعار بلا اسم */ }
+  return m;
+}
+// فتح قناة نشر من الإشعار بدور المتابع (لا المالك)، وإن كانت قناتي فتُفتح بدوري
+async function openPubFromNotif(id) {
+  await loadMyChannels();
+  const mine = myChannels.find((m) => m.id === id);
+  if (mine) { openChanView(mine); return; }
+  const { data } = await sbClient.from('chans').select('id,name,icon,owner,data,code').eq('id', id).maybeSingle();
+  if (!data) { alert('القناة غير متاحة'); return; }
+  openChanView({ ...data, type: 'publishing', role: 'visitor' });
+}
 function notifLabel(kind) {
+  if (kind === 'pub_post') return 'نشر منشوراً جديداً';
   const key = 'notif.' + kind;
   const v = t(key);
   return v === key ? t('notif.generic') : v;
@@ -36751,6 +36772,7 @@ async function openNotifications() {
   const rows = ((!r.error && r.data) || []).slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   if (!rows.length) wrap.append(pickNote(t('notif.none')));
   const pics = await avatarsByNick(rows.map((n) => n.actor_nick));
+  const pubChan = await pubChanInfo(rows);
   for (const n of rows) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -36761,6 +36783,10 @@ async function openNotifications() {
       // تذكير الحجز: لا مرسِل له، ونصه يُكتب هنا حسب لغة المستخدم (الخادم يرسل الوقت|الرمز فقط)
       const [time, code] = String(n.body || '').split('|');
       txt.textContent = t('barber.remind').replace('{time}', time || '').replace('{code}', code || '');
+    } else if (n.kind === 'pub_post') {
+      const cn = pubChan.get(n.chan_id) || { name: '', avatar: '' };
+      b.append(avatarChip(cn.name || '?', cn.avatar));
+      txt.textContent = (cn.name || '') + ' ' + notifLabel('pub_post') + (n.body ? ': ' + n.body : '');
     } else {
       const nick = n.actor_nick || '?';
       const body = n.body ? ': ' + n.body : '';
@@ -36774,6 +36800,7 @@ async function openNotifications() {
       b.append(when);
     }
     b.addEventListener('click', () => {
+      if (n.kind === 'pub_post' && n.chan_id) { appSettings.closeSheet(); setTimeout(() => openPubFromNotif(n.chan_id), 320); return; }
       if (n.kind === 'fr_req' || n.kind === 'fr_acc') { appSettings.close(); openFriendsSheet(); return; }
       // تعليق أو تفاعل على أغنيتك: يُفتح تصفح الأغاني
       if (n.kind === 'music_comment' || n.kind === 'music_react') { appSettings.closeSheet(); setTimeout(() => mfOpenFeed(), 320); return; }
