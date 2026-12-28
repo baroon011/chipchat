@@ -19287,6 +19287,24 @@ function caLayout() {
   tiles.forEach((t) => { t.style.width = size + 'px'; t.style.height = size + 'px'; });
 }
 
+// تشخيص الفيديو: عدد الإطارات المرسلة (للمالك) والمستقبلة (للمشاهد)، وحالة مسار الكاميرا
+function caStatTimer(pc, n) {
+  if (pc._statT) return;
+  pc._statT = setInterval(async () => {
+    try {
+      if (!caCall || caCall.pcs[n] !== pc) { clearInterval(pc._statT); return; }
+      const lt = caCall.local && caCall.local.getVideoTracks()[0];
+      const lt2 = lt ? 'cam:' + lt.readyState + (lt.muted ? ' muted' : '') + (lt.enabled ? '' : ' off') : 'cam:none';
+      const st = await pc.getStats();
+      let out = '', inn = '';
+      st.forEach((r) => {
+        if (r.type === 'outbound-rtp' && r.kind === 'video') out = 'sentFrames=' + (r.framesSent || 0);
+        if (r.type === 'inbound-rtp' && r.kind === 'video') inn = 'decodedFrames=' + (r.framesDecoded || 0) + ' bytes=' + (r.bytesReceived || 0);
+      });
+      caDbg('v ' + String(n).slice(0, 4) + ' ' + lt2 + ' ' + out + ' ' + inn);
+    } catch (e) { caDbg('stat err ' + (e && e.message)); }
+  }, 3000);
+}
 function caTile(id, stream, mine) {
   if (!caCall) return;
   const grid = document.getElementById('caGrid');
@@ -19302,6 +19320,7 @@ function caTile(id, stream, mine) {
     caCall.tiles[id] = tile;
   }
   const v = tile.firstChild;
+  if (v.srcObject === stream) v.srcObject = null;
   v.srcObject = stream;
   v.muted = !!mine;
   // المرآة للكاميرا الأمامية فقط، والخلفية تُعرض كما هي حتى لا تبدو مشوهة
@@ -19360,6 +19379,7 @@ function caPc(n) {
   caCall.pcs[n] = pc;
   caDbg('pc ' + String(n).slice(0, 6) + ' new, my tracks=' + caCall.local.getTracks().length);
   caCall.local.getTracks().forEach((tr) => pc.addTrack(tr, caCall.local));
+  caStatTimer(pc, n);
   if (!caCall.local.getTracks().length) {
     pc.addTransceiver('audio', { direction: 'recvonly' });
     pc.addTransceiver('video', { direction: 'recvonly' });
