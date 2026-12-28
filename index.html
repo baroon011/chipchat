@@ -5516,9 +5516,9 @@ img.grp-av { display: block; }
 </style>
 <style>
 /* قناة النجوم: العدادات على اليسار، وزر التصغير فوق زر البث على اليمين، والشريط تحت العدادات */
-.chan-view.stars-mode .chan-counts { position: absolute; left: 12px; right: auto; top: calc(env(safe-area-inset-top, 0px) + 56px); margin: 0; height: auto; gap: 6px; align-items: flex-start; z-index: 3; }
-.chan-view.stars-mode #chanLiveBtn { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 56px); margin: 0; z-index: 3; }
-.chan-view.stars-mode .cv-min-btn { inset-inline-start: auto !important; inset-inline-end: 12px !important; top: calc(env(safe-area-inset-top, 0px) + 8px) !important; z-index: 4; }
+.chan-view.stars-mode .chan-counts { position: absolute; left: 12px; right: auto; top: calc(env(safe-area-inset-top, 0px) + 40px); margin: 0; height: auto; gap: 6px; align-items: flex-start; z-index: 3; }
+.chan-view.stars-mode #chanLiveBtn { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 40px); margin: 0; z-index: 3; }
+.chan-view.stars-mode .cv-min-btn { inset-inline-start: auto !important; inset-inline-end: 12px !important; top: calc(env(safe-area-inset-top, 0px) + 0px) !important; z-index: 4; }
 .chan-view.stars-mode #pubBarBtn { left: 12px; }
 </style>
 </head>
@@ -19161,7 +19161,21 @@ const CA_ICE = { iceServers: [
   { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
 ] };
 // تشخيص الاتصال أُوقف: لا تظهر أي رسالة على الشاشة
-function caDbg() {}
+// سجل تشخيص مرئي: يظهر أسفل الشاشة أثناء المكالمة/البث (يُعرض آخر 14 سطراً)
+function caDbg(m) {
+  try {
+    let el = document.getElementById('caDbgBox');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'caDbgBox';
+      el.style.cssText = 'position:fixed;left:6px;right:6px;bottom:6px;z-index:2000;pointer-events:none;background:rgba(0,0,0,.7);color:#7CFC00;font:11px/1.4 monospace;padding:6px;border-radius:8px;white-space:pre-wrap;direction:ltr;text-align:left;max-height:38vh;overflow:hidden';
+      document.body.append(el);
+    }
+    const line = new Date().toLocaleTimeString() + ' ' + String(m);
+    el.textContent = (el.textContent ? el.textContent + '\n' : '') + line;
+    el.textContent = el.textContent.split('\n').slice(-14).join('\n');
+  } catch (e) { /* لا شيء */ }
+}
 // قنوات الإشارات الخاصة (تتطلب سياسات Realtime على الخادم). مُعطّل حتى تُطبَّق السياسات، فلا يتغير السلوك الحالي.
 const CA_PRIVATE = false;
 const CA_RING_MS = 45000;
@@ -32838,7 +32852,7 @@ function pubBarPlace() {
       const r = cc.getBoundingClientRect();
       const cr = chanView.getBoundingClientRect();
       const k = chanView.offsetHeight ? cr.height / chanView.offsetHeight : 1;
-      top = (r.bottom - cr.top) / k + 10;
+      top = (r.bottom - cr.top) / k - 6;
     }
   }
   b.style.top = top + 'px';
