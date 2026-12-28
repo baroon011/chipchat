@@ -1886,6 +1886,9 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 .pub-tab { flex: 0 0 auto; border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
 .pub-tab.on { background: var(--purple, #8e2440); color: #fff; }
 .pub-tabs.away { display: none; }
+/* أربعة تبويبات تتسع كلها في الشاشة دون أن يخرج أحدها خارج الإطار */
+.pub-tabs { justify-content: space-between; gap: 4px; overflow-x: hidden; }
+.pub-tabs .pub-tab { flex: 1 1 0; min-width: 0; padding: 5px 4px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .pub-foot { display: flex; gap: 8px; margin-top: 6px; }
 .pub-act { border: 1px solid color-mix(in srgb, var(--purple, #8e2440) 35%, transparent); background: var(--surface, #fff); color: var(--ink, #222); border-radius: 999px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
 .pub-vsheet { display: grid; gap: 4px; padding: 4px 2px; }
