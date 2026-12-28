@@ -5521,6 +5521,14 @@ img.grp-av { display: block; }
 .chan-view.stars-mode .cv-min-btn { inset-inline-start: auto !important; inset-inline-end: 12px !important; top: calc(env(safe-area-inset-top, 0px) + 0px) !important; z-index: 4; }
 .chan-view.stars-mode #pubBarBtn { left: 12px; }
 </style>
+<style>
+/* ترويسة قناة النجوم: القائمة أعلى اليسار، وتصغير القناة أعلى اليمين، والعدادات تحته، وزر البث تحت الاسم */
+.chan-view.stars-mode .cv-min-btn { display: none !important; }
+.chan-view.stars-mode .chan-pub-side { display: flex !important; position: absolute !important; top: calc(env(safe-area-inset-top, 0px) + 6px) !important; right: 12px !important; left: auto !important; z-index: 4; gap: 4px; }
+.chan-view.stars-mode #pubBarBtn { left: 12px !important; }
+.chan-view.stars-mode .chan-counts { position: absolute !important; left: auto !important; right: 12px !important; top: calc(env(safe-area-inset-top, 0px) + 52px) !important; align-items: flex-end !important; z-index: 3; }
+.chan-view.stars-mode #chanLiveBtn { position: absolute !important; right: auto !important; left: 50% !important; transform: translateX(-50%); z-index: 3; white-space: nowrap; }
+</style>
 </head>
 <body>
 
@@ -30691,7 +30699,17 @@ function renderChans() {
   }));
   const total = plainChans.length + barberRows.length + instRows.length + commRows.length;
   chanEmpty.hidden = total > 0;
-  if (ownView) document.getElementById('pfNCh').textContent = String(total);
+  paintChanCount();
+}
+// عدد القنوات على زر (قنواتي) يشمل كل ما يملكه المستخدم ويتابعه، بغض النظر عن التبويب المفتوح
+function paintChanCount() {
+  const el = document.getElementById('pfNCh');
+  if (!el) return;
+  const commIds = new Set(commercialChans.map((c) => c.channel_id));
+  const mine = myChannels.filter((c) => !commIds.has(c.id) && !/^i[0-9a-f]{32}$/.test(c.id)).length;
+  const bb = window.ccBBChanRows ? window.ccBBChanRows().length : 0;
+  const inst = window.ccInstRows ? window.ccInstRows().length : 0;
+  el.textContent = String(mine + bb + inst + commercialChans.length);
 }
 window.ccRenderChans = () => renderChans();
 // إجراءات عامة من أزرار قناة المؤسسات (البريد والإشعارات والأصدقاء وماي كود)
@@ -32893,12 +32911,14 @@ function pubBarPlace() {
     top = ((r.top - cr.top) + r.height / 2) / k - 19;
   }
   if (chanView.classList.contains('stars-mode')) {
-    const cc = document.getElementById('chanCounts');
-    if (cc && !cc.hidden) {
-      const r = cc.getBoundingClientRect();
+    top = 6;
+    const t = document.querySelector('#chanView .chan-head-text');
+    const lb = document.getElementById('chanLiveBtn');
+    if (t && lb) {
+      const r = t.getBoundingClientRect();
       const cr = chanView.getBoundingClientRect();
       const k = chanView.offsetHeight ? cr.height / chanView.offsetHeight : 1;
-      top = (r.bottom - cr.top) / k - 6;
+      lb.style.top = ((r.bottom - cr.top) / k + 6) + 'px';
     }
   }
   b.style.top = top + 'px';
