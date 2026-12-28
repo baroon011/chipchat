@@ -19316,6 +19316,13 @@ function caStatTimer(pc, n) {
       });
       const tv = pc.getTransceivers().map((t) => (t.receiver && t.receiver.track ? t.receiver.track.kind : '?') + ':' + (t.currentDirection || t.direction)).join(',');
       caDbg('v ' + String(n).slice(0, 4) + ' ' + lt2 + ' ' + out + ' ' + inn + ' [' + tv + ']');
+      if (caBc && lt && lt.readyState === 'live' && out === 'sentFrames=0') {
+        pc._zero = (pc._zero || 0) + 1;
+        if (pc._zero === 2) {
+          const tr = pc.getTransceivers().find((t) => t.sender && t.sender.track && t.sender.track.kind === 'video');
+          if (tr) { tr.sender.replaceTrack(lt).then(() => caDbg('إعادة ربط الفيديو')).catch((e) => caDbg('ربط الفيديو فشل: ' + (e && e.message))); }
+        }
+      } else if (out !== 'sentFrames=0') { pc._zero = 0; }
     } catch (e) { caDbg('stat err ' + (e && e.message)); }
   }, 3000);
 }
