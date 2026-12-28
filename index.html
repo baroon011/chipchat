@@ -4465,8 +4465,8 @@ img.grp-av { display: block; }
 .bc-fx, .bc-rail, .bc-chat, .bc-input { display: none; }
 .bc-mode { --bc-bottom: 16px; }
 .bc-mode.bc-owner { --bc-bottom: 92px; }
-.bc-mode .ca-grid { position: absolute; inset: 0; gap: 0; }
-.bc-mode .ca-tile { position: absolute; inset: 0; border-radius: 0; }
+.bc-mode .ca-grid { position: absolute; inset: 0; gap: 2px; display: flex; flex-direction: column; }
+.bc-mode .ca-tile { position: relative; flex: 1 1 0; min-height: 0; width: 100%; border-radius: 0; }
 .bc-mode .ca-tile video { object-fit: cover; }
 .bc-mode .ca-top { position: relative; z-index: 6; background: transparent; }
 .bc-mode:not(.bc-owner) .ca-ctl, .bc-mode:not(.bc-owner) .ca-flip { display: none; }
@@ -19319,7 +19319,9 @@ function caStatTimer(pc, n) {
       if (caBc && lt && lt.readyState === 'live' && out === 'sentFrames=0') {
         pc._zero = (pc._zero || 0) + 1;
         if (pc._zero === 2) {
-          const tr = pc.getTransceivers().find((t) => t.sender && t.sender.track && t.sender.track.kind === 'video');
+          const relayIds = new Set();
+          Object.values(caBc.relay || {}).forEach((byG) => Object.values(byG).forEach((rec) => rec.ids.forEach((id) => relayIds.add(id))));
+          const tr = pc.getTransceivers().find((t) => t.sender && t.sender.track && t.sender.track.kind === 'video' && !relayIds.has(t.sender.track.id));
           if (tr) { tr.sender.replaceTrack(lt).then(() => caDbg('إعادة ربط الفيديو')).catch((e) => caDbg('ربط الفيديو فشل: ' + (e && e.message))); }
         }
       } else if (out !== 'sentFrames=0') { pc._zero = 0; }
