@@ -6521,12 +6521,14 @@ img.grp-av { display: block; }
       </header>
       <div class="st-body">
         <div class="sb-search">
-          <input type="search" id="dscSearch" data-i18n-placeholder="sidebar.search">
+          <input type="search" id="dscSearch" data-i18n-placeholder="sidebar.search" enterkeyhint="search" autocomplete="off">
+          <button class="chan-send" id="dscGo" type="button" data-i18n="chan.search"></button>
           <button class="sb-scan" id="dscScan" type="button" data-i18n-aria="sidebar.scanBarcode">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M4 17v2h3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
           </button>
         </div>
         
+        <div class="disc-box"><div id="dscRes"></div><p class="auth-msg" id="dscMsg" role="status"></p></div>
         <div class="sb-panel" id="dscChannels">
           <button class="sb-item" type="button" id="dscBarber"><span data-i18n="bb.entry"></span></button>
           <button class="sb-item" type="button" id="dscNursery"><span data-i18n="nr.entry"></span></button>
@@ -34671,12 +34673,13 @@ function discHead(txt) {
   h.textContent = txt;
   return h;
 }
-async function discSearch(qIn) {
-  const q = String(typeof qIn === 'string' ? qIn : discQ.value).trim().replace(/\s+/g, ' ');
+async function discSearch(qIn, out) {
+  const OUT = out || { q: discQ, res: discRes, say: discSay };
+  const q = String(typeof qIn === 'string' ? qIn : OUT.q.value).trim().replace(/\s+/g, ' ');
   if (!q) return;
-  discQ.value = q;
-  discRes.replaceChildren();
-  discSay('…');
+  OUT.q.value = q;
+  OUT.res.replaceChildren();
+  OUT.say('…');
   const safe = (p) => Promise.resolve(p).then((r) => r, (e) => ({ error: e, data: null }));
   const esc = q.replace(/[%_\\]/g, (m) => '\\' + m);
   const [store, stars, people, posts, pubs] = await Promise.all([
@@ -34688,7 +34691,7 @@ async function discSearch(qIn) {
   ]);
   const arr = (r) => (!r.error && Array.isArray(r.data) ? r.data : []);
   const failed = [store, stars, people, posts, pubs].every((r) => r.error);
-  if (failed) { discSay(t('at.common.failed')); }
+  if (failed) { OUT.say(t('at.common.failed')); }
   // القنوات: نجوم بالاسم أو الرمز، ومتجر
   const seen = new Set();
   const chanRows = [];
@@ -34720,7 +34723,7 @@ async function discSearch(qIn) {
   });
   const total = chanRows.length + peopleRows.length + postRows.length;
   if (!failed && total === 0) {
-    discSay('');
+    OUT.say('');
     const none = document.createElement('p');
     none.className = 'disc-none';
     none.textContent = t('disc.none').replace('{q}', q);
@@ -34733,16 +34736,16 @@ async function discSearch(qIn) {
     const tipLbl = document.createElement('p');
     tipLbl.className = 'disc-sec';
     tipLbl.textContent = t('disc.try');
-    tipWrap.append(tipLbl, ...[...new Set(tips)].map((s) => chanBtn(s, () => discSearch(s), 'chan-bar-btn')));
-    discRes.replaceChildren(none, tipWrap);
+    tipWrap.append(tipLbl, ...[...new Set(tips)].map((s) => chanBtn(s, () => discSearch(s, OUT), 'chan-bar-btn')));
+    OUT.res.replaceChildren(none, tipWrap);
     return;
   }
-  discSay('');
+  OUT.say('');
   const groups = [];
   if (chanRows.length) groups.push(discHead(t('disc.chans')), ...chanRows);
   if (peopleRows.length) groups.push(discHead(t('disc.people')), ...peopleRows);
   if (postRows.length) groups.push(discHead(t('disc.posts')), ...postRows);
-  discRes.replaceChildren(...groups);
+  OUT.res.replaceChildren(...groups);
 }
 // فتح قناة نجوم من البحث: زيارة أولاً، والمتابعة من داخلها
 async function openStarFromSearch(id) {
@@ -34753,6 +34756,29 @@ async function openStarFromSearch(id) {
   openChanFromPreview(p);
 }
 document.getElementById('discGo').addEventListener('click', discSearch);
+// البحث العام في صفحة اكتشف: الزر وEnter، والنتائج تظهر أعلى القنوات المميزة
+const dscQ = document.getElementById('dscSearch');
+const dscGo = document.getElementById('dscGo');
+const dscResEl = document.getElementById('dscRes');
+const dscMsgEl = document.getElementById('dscMsg');
+const dscRun = () => {
+  const q = String(dscQ.value || '').trim();
+  if (!q) { dscMsgEl.textContent = ''; return; }
+  discSearch(q, { q: dscQ, res: dscResEl, say: (m) => { dscMsgEl.textContent = m || ''; } });
+};
+dscGo.addEventListener('click', dscRun);
+let dscEnterAt = 0;
+const dscEnter = (e) => {
+  if (e.isComposing) return;
+  if (e.key !== 'Enter' && e.keyCode !== 13) return;
+  e.preventDefault();
+  const now = Date.now();
+  if (now - dscEnterAt < 400) return;
+  dscEnterAt = now;
+  dscRun();
+};
+dscQ.addEventListener('keydown', dscEnter);
+dscQ.addEventListener('keypress', dscEnter);
 
 // القنوات المميزة في صفحة البحث: من الخادم (chan_promoted و stars_promoted) كما في التطبيق القديم
 const discFeat = document.createElement('div');
