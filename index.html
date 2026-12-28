@@ -19522,7 +19522,7 @@ function caAddPerson() {
   if (!list.length) { window.alert(t(meet ? 'call.noMembersToAdd' : 'call.noFriendsToAdd')); return; }
   // قائمة الاختيار داخل شاشة المكالمة نفسها (شاشة المكالمة أعلى من النوافذ الأخرى)
   const ov = document.createElement('div');
-  ov.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding:16px;box-sizing:border-box';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding:16px;box-sizing:border-box';
   const card = document.createElement('div');
   card.style.cssText = 'width:100%;max-width:420px;max-height:70vh;overflow:auto;background:#1b1030;color:#fff;border-radius:18px;padding:14px;box-sizing:border-box;direction:rtl';
   const h = document.createElement('b');
@@ -34723,7 +34723,9 @@ async function discSearch(qIn, out) {
     seen.add(x.id);
     const ico = { stars: '⭐', barber: '✂️', pub: '📰', publishing: '📰', commercial: '🛒' }[x.type] || '•';
     const label = ico + ' ' + (x.name || '') + (x.live ? ' 🔴' : '') + (x.featured ? ' ⭐' : '') + (x.owner_nick ? ' — ' + x.owner_nick : '');
-    if (x.type === 'stars') chanRows.push(chanBtn(label, () => openStarFromSearch(x.id), 'chan-bar-btn'));
+    // قنوات النشر تأتي من stars_search أيضاً: تُفتح مباشرة، لا تُنضم بالرمز (كان الرمز فارغاً فلا يحدث شيء)
+    if (x.type === 'publishing' || x.type === 'pub') chanRows.push(chanBtn(label, () => openPubFromSearch(x.id, OUT), 'chan-bar-btn'));
+    else if (x.type === 'stars') chanRows.push(chanBtn(label, () => openStarFromSearch(x.id), 'chan-bar-btn'));
     else if (x.mine) chanRows.push(chanBtn(label, () => { discover.close(); const c = myChannels.find((m) => m.id === x.id); if (c) openChanView(c); }, 'chan-bar-btn'));
     else chanRows.push(chanBtn(label, () => chanJoinByCode(x.code), 'chan-bar-btn'));
   });
