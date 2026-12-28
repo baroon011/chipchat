@@ -36750,9 +36750,20 @@ async function openPubFromNotif(id) {
   await loadMyChannels();
   const mine = myChannels.find((m) => m.id === id);
   if (mine) { openChanView(mine); return; }
-  const { data } = await sbClient.from('chans').select('id,name,icon,owner,data,code').eq('id', id).maybeSingle();
-  if (!data) { alert('القناة غير متاحة'); return; }
-  openChanView({ ...data, type: 'publishing', role: 'visitor' });
+  // غير المشتركين لا يرون صف القناة مباشرة، فتُقرأ عبر دالة pub_preview (قنوات النشر فقط، دون الرمز)
+  let row = null;
+  try {
+    const { data } = await sbClient.from('chans').select('id,name,icon,owner,data').eq('id', id).maybeSingle();
+    row = data || null;
+  } catch (e) { row = null; }
+  if (!row) {
+    try {
+      const r = await sbClient.rpc('pub_preview', { p_id: id });
+      row = Array.isArray(r.data) ? (r.data[0] || null) : (r.data || null);
+    } catch (e) { row = null; }
+  }
+  if (!row) { alert('القناة غير متاحة'); return; }
+  openChanView({ ...row, type: 'publishing', role: 'visitor' });
 }
 function notifLabel(kind) {
   if (kind === 'pub_post') return 'نشر منشوراً جديداً';
