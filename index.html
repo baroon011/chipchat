@@ -1851,11 +1851,11 @@ body.cg-hid .inst-view { filter: blur(22px) !important; }
 }
 .chan-view #chanChatList.pub-wall .ppCard img, .chan-view #chanChatList.pub-wall .ppCard video { max-width: 100%; height: auto; }
 #pubBarBtn { position: absolute; left: 8px; top: 150px; z-index: 26; display: none; width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 2px solid var(--pink); background: var(--surface); color: var(--purple); font-size: 18px; align-items: center; justify-content: center; box-shadow: var(--shadow-bar); cursor: pointer; }
-.chan-view.pub-mode #pubBarBtn { display: flex; }
+.chan-view.pub-mode #pubBarBtn, .chan-view.stars-mode #pubBarBtn { display: flex; }
 #pubBarBtn.dot::after { content: ''; position: absolute; top: -2px; inset-inline-end: -2px; width: 11px; height: 11px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 2px var(--surface); animation: pubBlink 1s steps(2, start) infinite; }
 @keyframes pubBlink { to { opacity: .15; } }
-.chan-view.pub-mode #chanBar { display: none; position: absolute; left: 8px; top: 200px; z-index: 25; flex-direction: column; gap: 8px; width: max-content; max-height: 60vh; overflow-y: auto; padding: 8px; border-radius: 22px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--shadow-bar); }
-.chan-view.pub-mode #chanBar.open { display: flex; }
+.chan-view.pub-mode #chanBar, .chan-view.stars-mode #chanBar { display: none; position: absolute; left: 8px; top: 200px; z-index: 25; flex-direction: column; gap: 8px; width: max-content; max-height: 60vh; overflow-y: auto; padding: 8px; border-radius: 22px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--shadow-bar); }
+.chan-view.pub-mode #chanBar.open, .chan-view.stars-mode #chanBar.open { display: flex; }
 /* منشورات القناة: عرض الشاشة كاملاً بلا هوامش جانبية، والصورة تملأ العرض من الجهتين */
 .chan-view.pub-mode .inst-body { padding-inline: 0; }
 .chan-view #chanChatList.pub-wall { margin-inline: 0; }
@@ -5513,6 +5513,13 @@ img.grp-av { display: block; }
 .pub-audio { width: 100%; }
 .pub-file { color: var(--purple, #8e2440); font-weight: 600; }
 .pub-time { color: var(--muted, #8a8a99); font-size: 11px; }
+</style>
+<style>
+/* قناة النجوم: العدادات على اليسار، وزر التصغير فوق زر البث على اليمين، والشريط تحت العدادات */
+.chan-view.stars-mode .chan-counts { position: absolute; left: 12px; right: auto; top: calc(env(safe-area-inset-top, 0px) + 56px); margin: 0; height: auto; gap: 6px; align-items: flex-start; z-index: 3; }
+.chan-view.stars-mode #chanLiveBtn { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 56px); margin: 0; z-index: 3; }
+.chan-view.stars-mode .cv-min-btn { inset-inline-start: auto !important; inset-inline-end: 12px !important; top: calc(env(safe-area-inset-top, 0px) + 8px) !important; z-index: 4; }
+.chan-view.stars-mode #pubBarBtn { left: 12px; }
 </style>
 </head>
 <body>
@@ -19349,7 +19356,15 @@ function caPc(n) {
   };
   pc.ontrack = (e) => {
     caDbg('track ' + e.track.kind + ' from ' + String(n).slice(0, 6) + ' streams=' + e.streams.length);
-    caTile(n, e.streams[0], false);
+    const st = e.streams[0];
+    let key = n;
+    if (!caBc) {
+      // المشاهد: أول تيار هو صاحب البث، وأي تيار آخر هو ضيف منسوخ
+      if (!pc._ownerSid) pc._ownerSid = st ? st.id : '';
+      if (st && st.id && st.id !== pc._ownerSid) key = String(n) + '_' + st.id;
+    }
+    caTile(key, st, false);
+    if (caBc && caBc.spk.has(n)) caRelayFrom(n);
   };
   pc.onconnectionstatechange = () => {
     caDbg('conn=' + pc.connectionState);
@@ -19359,10 +19374,92 @@ function caPc(n) {
   return pc;
 }
 
+// ===== عرض الضيف مع المالك للمشاهدين: تُنسخ مسارات الضيف إلى اتصال كل مشاهد =====
+function caRenego(v) {
+  if (!caBc || !caCall) return;
+  caBc.rt = caBc.rt || {};
+  if (caBc.rt[v]) return;
+  caBc.rt[v] = setTimeout(() => {
+    delete caBc.rt[v];
+    const pc = caCall && caCall.pcs[v];
+    if (!pc) return;
+    if (pc.signalingState !== 'stable') { caRenego(v); return; }
+    const room = caCall.room;
+    pc.createOffer()
+      .then((o) => pc.setLocalDescription(o))
+      .then(() => caSend(room, v, 'offer', pc.localDescription.toJSON()))
+      .catch((e) => caDbg('renego error: ' + (e && e.message)));
+  }, 250);
+}
+function caRelayAdd(v, g, tracks) {
+  const pc = caCall && caCall.pcs[v];
+  if (!pc || !caBc) return false;
+  caBc.relay = caBc.relay || {};
+  caBc.relay[v] = caBc.relay[v] || {};
+  let rec = caBc.relay[v][g];
+  if (!rec) {
+    const st = new MediaStream();
+    rec = { stream: st, sid: st.id, ids: new Set() };
+    caBc.relay[v][g] = rec;
+  }
+  let added = false;
+  tracks.forEach((t) => {
+    if (rec.ids.has(t.id)) return;
+    rec.ids.add(t.id);
+    rec.stream.addTrack(t);
+    pc.addTrack(t, rec.stream);
+    added = true;
+  });
+  return added;
+}
+function caRelayFrom(g) {
+  if (!caBc || !caCall || !caBc.spk.has(g)) return;
+  const gp = caCall.pcs[g];
+  if (!gp) return;
+  const tracks = gp.getReceivers().map((r) => r.track).filter((t) => t && t.readyState === 'live');
+  if (!tracks.length) return;
+  Object.keys(caCall.pcs).forEach((v) => {
+    if (v === g) return;
+    if (caRelayAdd(v, g, tracks)) caRenego(v);
+  });
+}
+function caRelayTo(v) {
+  if (!caBc || !caCall) return;
+  caBc.spk.forEach((g) => {
+    if (g === v) return;
+    const gp = caCall.pcs[g];
+    if (!gp) return;
+    const tracks = gp.getReceivers().map((r) => r.track).filter((t) => t && t.readyState === 'live');
+    if (tracks.length) caRelayAdd(v, g, tracks);
+  });
+}
+function caRelayDrop(g) {
+  if (!caBc || !caCall || !caBc.relay) return;
+  Object.keys(caBc.relay).forEach((v) => {
+    const rec = caBc.relay[v][g];
+    if (!rec) return;
+    const pc = caCall.pcs[v];
+    if (pc) pc.getSenders().forEach((snd) => { if (snd.track && rec.ids.has(snd.track.id)) { try { pc.removeTrack(snd); } catch (e) { /* مغلق */ } } });
+    delete caBc.relay[v][g];
+    caSend(caCall.room, v, 'gdrop', { sid: rec.sid });
+    caRenego(v);
+  });
+}
+function caTileDropSid(n, sid) {
+  if (!caCall || !sid) return;
+  const key = String(n) + '_' + sid;
+  const tile = caCall.tiles[key];
+  if (tile) tile.remove();
+  delete caCall.tiles[key];
+  const grid = document.getElementById('caGrid');
+  if (grid) grid.dataset.n = String(Object.keys(caCall.tiles).length);
+  caLayout();
+}
 function caOffer(n) {
   if (!caCall || caCall.pcs[n]) return;
   const room = caCall.room;
   const pc = caPc(n);
+  caRelayTo(n);
   pc.createOffer()
     .then((o) => pc.setLocalDescription(o))
     .then(() => { caDbg('send offer to ' + String(n).slice(0, 6)); return caSend(room, n, 'offer', pc.localDescription.toJSON()); })
@@ -19405,6 +19502,8 @@ function caOnIce(n, c) {
 
 function caDrop(n) {
   if (!caCall || !caCall.pcs[n]) return;
+  caRelayDrop(n);
+  if (caBc && caBc.relay) delete caBc.relay[n];
   caCall.pcs[n].close();
   delete caCall.pcs[n];
   const tile = caCall.tiles[n];
@@ -19818,6 +19917,7 @@ function caOnMsg(m) {
   else if (k === 'answer') caOnAnswer(m.from, m.data);
   else if (k === 'ice') caOnIce(m.from, m.data);
   else if (k === 'leave') caDrop(m.from);
+  else if (k === 'gdrop') caTileDropSid(m.from, m.data && m.data.sid);
 }
 
 // إنهاء المكالمة محلياً دون إرسال شيء (يستدعيه المشاهد عند انتهاء البث أو عند الانضمام بالمايك)
@@ -19928,7 +20028,7 @@ function caBcOnMsg(k, m) {
     if (m.data && m.data.video) caBc.vid.add(m.from);
     if (m.data && m.data.speak) {
       caBc.mic.add(m.from);
-      if (wasPending) { caBc.spk.add(m.from); bcrNote(caNameOf(m.from) + ' ' + 'انضم إلى البث'); }
+      if (wasPending) { caBc.spk.add(m.from); caRelayFrom(m.from); bcrNote(caNameOf(m.from) + ' ' + 'انضم إلى البث'); }
       caSend(caBc.room, m.from, 'mute', { on: !caBc.spk.has(m.from) });
     } else if (caBc.muted) {
       caSend(caBc.room, m.from, 'mute', { on: true });
@@ -20028,6 +20128,7 @@ function caStageAdd(uid) {
   if (caBc.mic.has(uid)) {
     // متصل بمايكه أصلاً: يُفتح له مباشرة
     caBc.spk.add(uid);
+    caRelayFrom(uid);
     caSend(caBc.room, uid, 'mute', { on: false });
     caBcNotify();
   } else {
@@ -20052,6 +20153,7 @@ function caKick(uid) {
 function caStageRemove(uid) {
   if (!caBc || !caCall) return;
   caBc.spk.delete(uid);
+  caRelayDrop(uid);
   caSend(caBc.room, uid, 'mute', { on: true });
   caBcNotify();
 }
@@ -32730,6 +32832,15 @@ function pubBarPlace() {
     const k = chanView.offsetHeight ? cr.height / chanView.offsetHeight : 1;
     top = ((r.top - cr.top) + r.height / 2) / k - 19;
   }
+  if (chanView.classList.contains('stars-mode')) {
+    const cc = document.getElementById('chanCounts');
+    if (cc && !cc.hidden) {
+      const r = cc.getBoundingClientRect();
+      const cr = chanView.getBoundingClientRect();
+      const k = chanView.offsetHeight ? cr.height / chanView.offsetHeight : 1;
+      top = (r.bottom - cr.top) / k + 10;
+    }
+  }
   b.style.top = top + 'px';
   const bar = document.getElementById('chanBar');
   if (bar) bar.style.top = (top + 46) + 'px';
@@ -32749,10 +32860,10 @@ function pubBarToggle() {
 // الوميض: إذا وُجد عداد إشعارات ظاهر (إشعارات، رسائل، قنوات) يومض الزر
 function pubBarAlertPaint() {
   const b = document.getElementById('pubBarBtn');
-  if (!b || !chanView || !chanView.classList.contains('pub-mode')) return;
+  if (!b || !chanView || !(chanView.classList.contains('pub-mode') || chanView.classList.contains('stars-mode'))) return;
   const has = [...document.querySelectorAll('.ibadge, .dm-badge, .grp-badge, .vb-badge, .chan-bar .ibadge, .chan-bar .grp-badge')].some((el) => {
     const n = (el.textContent || '').trim();
-    return n !== '' && n !== '0' && !el.closest('[hidden]');
+    return n !== '' && n !== '0' && el.getClientRects().length > 0 && !el.closest('[hidden]');
   });
   b.classList.toggle('dot', has);
 }
@@ -32984,6 +33095,7 @@ function openChanView(c) {
   if (!termsAccepted()) return showTerms(() => openChanView(c));
   currentChan = c;
   chanView.classList.toggle('pub-mode', pubIsChan(c));
+  chanView.classList.toggle('stars-mode', !!c && c.type === 'stars');
   cvPaintStyle(c);
   pubMinChan = null; pubMiniPaint();
   const pubOn = pubIsChan(c);
@@ -33119,7 +33231,7 @@ function renderChanBar() {
 }
 
 // ===== قناة النشر: حقل كتابة بدل زر النشر، مع الوسائط والبث والكاميرا =====
-function pubIsChan(c) { return !!c && (c.type === 'publishing' || c.type === 'pub' || (c.data && c.data.type === 'publishing')); }
+function pubIsChan(c) { return !!c && c.type !== 'stars' && (c.type === 'publishing' || c.type === 'pub' || (c.data && c.data.type === 'publishing')); }
 const PUB_AUDIO_RE = /\.(mp3|m4a|wav|ogg|oga|aac|flac|opus|amr|wma|mid|midi)$/i;
 let pubBox = null;
 let pubPending = null;
