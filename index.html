@@ -33397,33 +33397,62 @@ function pplDraw(t) {
   g.clearRect(0, 0, w, h);
   const a = pplState.audio;
   const playing = !!a && !a.paused;
-  const N = 56;
-  const vals = [];
+  // شدة الإيقاع: من الترددات المنخفضة حين يتوفر التحليل، وإلا إيقاع هادئ
+  let level;
   if (pplState.an && playing) {
     pplState.an.getByteFrequencyData(pplState.data);
-    for (let i = 0; i < N; i++) vals.push(pplState.data[Math.floor(i * pplState.data.length / N / 1.6)] / 255);
+    const n = Math.min(8, pplState.data.length);
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += pplState.data[i];
+    level = sum / (n * 255);
   } else {
-    for (let i = 0; i < N; i++) vals.push(playing ? ((Math.sin(t / 260 + i * 0.45) + 1) / 2) * 0.6 + 0.05 : 0.04);
+    level = playing ? 0.3 + 0.25 * Math.sin(t / 260) : 0.06;
   }
-  const cx = w / 2, cy = h * 0.42, base = Math.min(w, h) * 0.16;
+  const lv = Math.min(1, level * 1.4);
+  const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.2;
   const col = getComputedStyle(pp).getPropertyValue('--ppl-btn').trim() || '#7fd8ff';
-  g.strokeStyle = col;
-  g.fillStyle = col;
-  g.lineCap = 'round';
-  g.globalAlpha = 0.5;
-  g.lineWidth = Math.max(2, (Math.PI * 2 * base) / N * 0.55);
-  for (let i = 0; i < N; i++) {
-    const ang = (i / N) * Math.PI * 2 - Math.PI / 2;
-    const len = base * 0.4 + vals[i] * base * 1.6;
+  // دوائر متدرجة نابضة
+  for (let k = 3; k >= 0; k--) {
+    const rr = R * (0.7 + k * 0.42) * (1 + lv * (0.12 + k * 0.05));
+    const grad = g.createRadialGradient(cx, cy, rr * 0.6, cx, cy, rr);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, col);
+    g.globalAlpha = 0.10 + (3 - k) * 0.07 + lv * 0.12;
+    g.fillStyle = grad;
     g.beginPath();
-    g.moveTo(cx + Math.cos(ang) * base, cy + Math.sin(ang) * base);
-    g.lineTo(cx + Math.cos(ang) * (base + len), cy + Math.sin(ang) * (base + len));
-    g.stroke();
+    g.arc(cx, cy, rr, 0, Math.PI * 2);
+    g.fill();
   }
-  g.globalAlpha = 0.35;
+  // نواة مركزية متوهجة
+  const cr = R * (0.55 + lv * 0.25);
+  const core = g.createRadialGradient(cx, cy, 0, cx, cy, cr);
+  core.addColorStop(0, 'rgba(255,255,255,0.9)');
+  core.addColorStop(0.5, col);
+  core.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalAlpha = 0.9;
+  g.fillStyle = core;
   g.beginPath();
-  g.arc(cx, cy, base * 0.9, 0, Math.PI * 2);
+  g.arc(cx, cy, cr, 0, Math.PI * 2);
   g.fill();
+  // حلقات تتسع مع كل نبضة
+  if (!pplState.rings) pplState.rings = [];
+  if (playing && lv > (pplState.lastLv || 0) + 0.12 && t - (pplState.lastRing || 0) > 380) {
+    pplState.rings.push({ r: R * 0.6, a: 0.9 });
+    pplState.lastRing = t;
+  }
+  pplState.lastLv = lv;
+  for (let i = pplState.rings.length - 1; i >= 0; i--) {
+    const rg = pplState.rings[i];
+    rg.r += 3.4;
+    rg.a *= 0.955;
+    g.beginPath();
+    g.arc(cx, cy, rg.r, 0, Math.PI * 2);
+    g.strokeStyle = col;
+    g.globalAlpha = rg.a;
+    g.lineWidth = 2;
+    g.stroke();
+    if (rg.a < 0.02) pplState.rings.splice(i, 1);
+  }
   g.globalAlpha = 1;
 }
 // ربط الصوت بالتحليل: يتم فقط بعد تحميل المقطع بنجاح مع CORS، حتى لا يصمت الصوت
@@ -33450,7 +33479,7 @@ function pplBuild() {
   css.textContent = '#pubPlayer{position:fixed;inset:0;z-index:1200;background:var(--ppl-bg,#06192b);color:var(--ppl-fg,#fff);overflow:hidden;box-sizing:border-box}' +
   '#pubPlayer[hidden],#pplSettings[hidden],#pplThemes[hidden]{display:none!important}' +
   '#pubPlayer .ppl-viz{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}' +
-  '#pubPlayer .ppl-body{position:relative;z-index:1;height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:12px 14px calc(env(safe-area-inset-bottom,0px) + 12px);box-sizing:border-box}' +
+  '#pubPlayer .ppl-body{position:relative;z-index:1;height:100%;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:12px 14px calc(env(safe-area-inset-bottom,0px) + 12px);box-sizing:border-box}' +
   '#pubPlayer .ppl-head{display:flex;align-items:center;gap:6px}' +
   '#pubPlayer .ppl-sp{flex:1}' +
   '#pubPlayer .ppl-ib{width:36px;height:36px;border-radius:50%;border:2px solid var(--ppl-btn);background:rgba(0,0,0,.2);color:var(--ppl-btn);font-size:16px;cursor:pointer}' +
@@ -33483,7 +33512,11 @@ function pplBuild() {
   '#pubPlayer .ppl-head .ppl-ib,#pubPlayer .ppl-ctl,#pubPlayer #pplSeek,#pubPlayer #pplTime{transition:opacity .5s}' +
   '#pubPlayer.ppl-idle .ppl-head .ppl-ib,#pubPlayer.ppl-idle .ppl-ctl,#pubPlayer.ppl-idle #pplSeek,#pubPlayer.ppl-idle #pplTime{opacity:0;pointer-events:none}' +
   '#pubPlayer.ppl-mini{top:auto;bottom:0;height:auto}' +
-  '#pubPlayer.ppl-mini #pplList,#pubPlayer.ppl-mini #pplSeek,#pubPlayer.ppl-mini #pplTime,#pubPlayer.ppl-mini #pplSettings,#pubPlayer.ppl-mini #pplMsg,#pubPlayer.ppl-mini #pplViz{display:none}';
+  '#pubPlayer.ppl-mini #pplList,#pubPlayer.ppl-mini #pplSeek,#pubPlayer.ppl-mini #pplTime,#pubPlayer.ppl-mini #pplSettings,#pubPlayer.ppl-mini #pplMsg,#pubPlayer.ppl-mini #pplViz{display:none}'
+  + '#pubPlayer .ppl-body > *{flex:none}'
+  + '#pubPlayer .ppl-head{order:0}'
+  + '#pubPlayer #pplList{order:1;flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}'
+  + '#pubPlayer .ppl-body > :not(.ppl-head):not(#pplList){order:2}';
   document.head.append(css);
   const pp = document.createElement('div');
   pp.id = 'pubPlayer';
