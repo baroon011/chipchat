@@ -34712,7 +34712,7 @@ async function discSearch(qIn, out) {
   arr(pubs).forEach((x) => {
     if (!x || seen.has(x.id)) return;
     seen.add(x.id);
-    chanRows.push(chanBtn('📰 ' + (x.name || ''), () => { discover.close(); openPubFromNotif(x.id); }, 'chan-bar-btn'));
+    chanRows.push(chanBtn('📰 ' + (x.name || ''), () => { discover.close(); openPubFromNotif(x.id).catch((e) => alert('تعذر فتح القناة: ' + (e && e.message ? e.message : e))); }, 'chan-bar-btn'));
   });
   const peopleRows = arr(people).map((p) => chanBtn('👤 ' + (p.nick || ''), () => openPersonAny({ id: p.id, name: p.nick }, {}), 'chan-bar-btn'));
   const postRows = arr(posts).filter((p) => p && p.body).map((p) => {
@@ -36747,7 +36747,7 @@ async function pubChanInfo(rows) {
 }
 // فتح قناة نشر من الإشعار بدور المتابع (لا المالك)، وإن كانت قناتي فتُفتح بدوري
 async function openPubFromNotif(id) {
-  await loadMyChannels();
+  try { await loadMyChannels(); } catch (e) { /* القائمة تُقرأ لاحقاً، ولا تمنع الفتح */ }
   const mine = myChannels.find((m) => m.id === id);
   if (mine) { openChanView(mine); return; }
   // غير المشتركين لا يرون صف القناة مباشرة، فتُقرأ عبر دالة pub_preview (قنوات النشر فقط، دون الرمز)
