@@ -34684,7 +34684,7 @@ async function discSearch(qIn) {
     safe(sbClient.rpc('stars_search', { p_q: q })),
     safe(sbClient.from('profiles').select('id,nick').ilike('nick', '%' + esc + '%').limit(12)),
     safe(sbClient.from('personal_posts').select('id,body').ilike('body', '%' + esc + '%').limit(12)),
-    safe(sbClient.from('chans').select('id,name,data').contains('data', { type: 'publishing' }).ilike('name', '%' + esc + '%').limit(12)),
+    safe(sbClient.rpc('pub_search', { p_q: q })),
   ]);
   const arr = (r) => (!r.error && Array.isArray(r.data) ? r.data : []);
   const failed = [store, stars, people, posts, pubs].every((r) => r.error);
