@@ -33328,7 +33328,19 @@ function pubKindOf(f) {
   if (m.startsWith('audio/') || PUB_AUDIO_RE.test(f.name || '')) return 'audio';
   return 'file';
 }
-function pubMsg(txt) { const m = document.getElementById('pubMsgLine'); if (m) m.textContent = txt || ''; }
+function pubMsg(txt) {
+  // سطر الرسائل يُنشأ عند الحاجة فوق الشريحة (لم يكن موجوداً في الصفحة، فكانت الرسائل تضيع)
+  let m = document.getElementById('pubMsgLine');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'pubMsgLine';
+    m.style.cssText = 'font-size:12px;padding:0 6px;min-height:14px;color:var(--ink,#222);';
+    const c = document.getElementById('pubChip');
+    if (c && c.parentNode) c.parentNode.insertBefore(m, c);
+    else if (pubBox) pubBox.prepend(m);
+  }
+  m.textContent = txt || '';
+}
 
 // ===== مشغل قناة النشر =====
 const PPL_THEMES = [
