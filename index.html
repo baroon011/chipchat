@@ -19314,7 +19314,8 @@ function caStatTimer(pc, n) {
         if (r.type === 'outbound-rtp' && r.kind === 'video') out = 'sentFrames=' + (r.framesSent || 0);
         if (r.type === 'inbound-rtp' && r.kind === 'video') inn = 'decodedFrames=' + (r.framesDecoded || 0) + ' bytes=' + (r.bytesReceived || 0);
       });
-      caDbg('v ' + String(n).slice(0, 4) + ' ' + lt2 + ' ' + out + ' ' + inn);
+      const tv = pc.getTransceivers().map((t) => (t.receiver && t.receiver.track ? t.receiver.track.kind : '?') + ':' + (t.currentDirection || t.direction)).join(',');
+      caDbg('v ' + String(n).slice(0, 4) + ' ' + lt2 + ' ' + out + ' ' + inn + ' [' + tv + ']');
     } catch (e) { caDbg('stat err ' + (e && e.message)); }
   }, 3000);
 }
@@ -19392,6 +19393,9 @@ function caPc(n) {
   caCall.pcs[n] = pc;
   caDbg('pc ' + String(n).slice(0, 6) + ' new, my tracks=' + caCall.local.getTracks().length);
   caCall.local.getTracks().forEach((tr) => pc.addTrack(tr, caCall.local));
+  if (!caBc && !caCall.local.getVideoTracks().length) {
+    try { pc.addTransceiver('video', { direction: 'recvonly' }); } catch (e) { /* بلا دعم */ }
+  }
   caStatTimer(pc, n);
   if (!caCall.local.getTracks().length) {
     pc.addTransceiver('audio', { direction: 'recvonly' });
