@@ -19174,7 +19174,9 @@ const CA_ICE = { iceServers: [
 ] };
 // تشخيص الاتصال أُوقف: لا تظهر أي رسالة على الشاشة
 // سجل تشخيص مرئي: يظهر أسفل الشاشة أثناء المكالمة/البث (يُعرض آخر 14 سطراً)
+const CA_DBG_OFF = true; // سجل التشخيص على الشاشة مُوقف
 function caDbg(m) {
+  if (CA_DBG_OFF) return;
   try {
     let el = document.getElementById('caDbgBox');
     if (!el) {
@@ -33328,21 +33330,30 @@ function pubKindOf(f) {
 }
 function pubMsg(txt) { const m = document.getElementById('pubMsgLine'); if (m) m.textContent = txt || ''; }
 
-// ===== مشغل قناة النشر: المقاطع الصوتية، التحديد والتشغيل بالتوالي، التقييم، المفضلة، الثيمات =====
+// ===== مشغل قناة النشر =====
 const PPL_THEMES = [
-  { id: 'default', name: 'الافتراضي', price: 0, bg: 'linear-gradient(160deg,#2b1020,#0f0a14)', btn: '#ff9ef5', fg: '#fff' },
-  { id: 'ocean', name: 'المحيط', price: 0, bg: 'linear-gradient(160deg,#0b3b5c,#06192b)', btn: '#7fd8ff', fg: '#fff' },
-  { id: 'mint', name: 'النعناع', price: 0, bg: 'linear-gradient(160deg,#0f4d3e,#062520)', btn: '#9ff0cf', fg: '#fff' },
+  { id: 'ocean', name: 'الأزرق', price: 0, bg: 'linear-gradient(160deg,#0b3b5c,#06192b)', btn: '#7fd8ff', fg: '#fff' },
+  { id: 'pink', name: 'الوردي', price: 20, bg: 'linear-gradient(160deg,#2b1020,#0f0a14)', btn: '#ff9ef5', fg: '#fff' },
+  { id: 'mint', name: 'النعناع', price: 20, bg: 'linear-gradient(160deg,#0f4d3e,#062520)', btn: '#9ff0cf', fg: '#fff' },
   { id: 'rose', name: 'الوردة الراقصة', price: 50, bg: 'radial-gradient(circle at 30% 20%,#ff6fb5,#6b0f3a 70%)', btn: '#ffd1e8', fg: '#fff' },
   { id: 'dust', name: 'الغبار', price: 30, bg: 'linear-gradient(160deg,#8c8478,#2e2a26)', btn: '#f3e6c8', fg: '#fff' },
 ];
-const pplState = { tracks: [], sel: new Set(), fav: new Set(), rate: new Map(), favOnly: false, queue: [], qi: -1, me: '', audio: null, built: false };
-function pplGetTheme() { try { return localStorage.getItem('pubPlayerTheme') || 'default'; } catch (e) { return 'default'; } }
-function pplSetTheme(id) { try { localStorage.setItem('pubPlayerTheme', id); } catch (e) { /* لا شيء */ } pplApplyTheme(); }
+const pplState = { tracks: [], sel: new Set(), fav: new Set(), rate: new Map(), favOnly: false, queue: [], qi: -1, me: '', audio: null, built: false, ctx: null, an: null, data: null, loaded: false, curUrl: '', retried: '', idleT: 0 };
+// الثيم المفعّل: الأزرق افتراضياً، والمدفوع لا يُفعَّل قبل ربط الشراء
+function pplTheme() {
+  let id = 'ocean';
+  try { id = localStorage.getItem('pubPlayerTheme') || 'ocean'; } catch (e) { /* لا شيء */ }
+  const th = PPL_THEMES.find((x) => x.id === id);
+  return th && !th.price ? th : PPL_THEMES[0];
+}
+function pplSetTheme(id) {
+  try { localStorage.setItem('pubPlayerTheme', id); } catch (e) { /* لا شيء */ }
+  pplApplyTheme();
+}
 function pplApplyTheme() {
   const pp = document.getElementById('pubPlayer');
   if (!pp) return;
-  const th = PPL_THEMES.find((x) => x.id === pplGetTheme()) || PPL_THEMES[0];
+  const th = pplTheme();
   pp.style.setProperty('--ppl-bg', th.bg);
   pp.style.setProperty('--ppl-btn', th.btn);
   pp.style.setProperty('--ppl-fg', th.fg);
@@ -33351,74 +33362,163 @@ function pplApplyTheme() {
 function pplMsgSet(t) { const m = document.getElementById('pplMsg'); if (m) m.textContent = t || ''; }
 function pplFmt(sec) { if (!isFinite(sec) || sec < 0) sec = 0; const m = Math.floor(sec / 60); const s = Math.floor(sec % 60); return m + ':' + (s < 10 ? '0' : '') + s; }
 function pplVisible() { return pplState.tracks.filter((t) => !pplState.favOnly || pplState.fav.has(t.id)); }
-function pplNameOf(id) { const t = pplState.tracks.find((x) => x.id === id); return t ? t.title : ''; }
+// إظهار الأزرار عند اللمس، وإخفاؤها بعد ثلاث ثوانٍ من عدم اللمس أثناء التشغيل
+function pplWake() {
+  const pp = document.getElementById('pubPlayer');
+  if (!pp) return;
+  pp.classList.remove('ppl-idle');
+  clearTimeout(pplState.idleT);
+  if (pplState.audio && !pplState.audio.paused) pplState.idleT = setTimeout(() => pp.classList.add('ppl-idle'), 3000);
+}
+// الرسم المتفاعل مع الموسيقى: تحليل الترددات حين يتوفر، وإلا حركة هادئة
+function pplDraw(t) {
+  requestAnimationFrame(pplDraw);
+  const pp = document.getElementById('pubPlayer');
+  const cv = document.getElementById('pplViz');
+  if (!pp || !cv || pp.hidden) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const a = pplState.audio;
+  const playing = !!a && !a.paused;
+  const N = 56;
+  const vals = [];
+  if (pplState.an && playing) {
+    pplState.an.getByteFrequencyData(pplState.data);
+    for (let i = 0; i < N; i++) vals.push(pplState.data[Math.floor(i * pplState.data.length / N / 1.6)] / 255);
+  } else {
+    for (let i = 0; i < N; i++) vals.push(playing ? ((Math.sin(t / 260 + i * 0.45) + 1) / 2) * 0.6 + 0.05 : 0.04);
+  }
+  const cx = w / 2, cy = h * 0.42, base = Math.min(w, h) * 0.16;
+  const col = getComputedStyle(pp).getPropertyValue('--ppl-btn').trim() || '#7fd8ff';
+  g.strokeStyle = col;
+  g.fillStyle = col;
+  g.lineCap = 'round';
+  g.globalAlpha = 0.5;
+  g.lineWidth = Math.max(2, (Math.PI * 2 * base) / N * 0.55);
+  for (let i = 0; i < N; i++) {
+    const ang = (i / N) * Math.PI * 2 - Math.PI / 2;
+    const len = base * 0.4 + vals[i] * base * 1.6;
+    g.beginPath();
+    g.moveTo(cx + Math.cos(ang) * base, cy + Math.sin(ang) * base);
+    g.lineTo(cx + Math.cos(ang) * (base + len), cy + Math.sin(ang) * (base + len));
+    g.stroke();
+  }
+  g.globalAlpha = 0.35;
+  g.beginPath();
+  g.arc(cx, cy, base * 0.9, 0, Math.PI * 2);
+  g.fill();
+  g.globalAlpha = 1;
+}
+// ربط الصوت بالتحليل: يتم فقط بعد تحميل المقطع بنجاح مع CORS، حتى لا يصمت الصوت
+function pplGraph() {
+  if (pplState.an || !pplState.loaded) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try {
+    const ctx = pplState.ctx || new AC();
+    pplState.ctx = ctx;
+    const src = ctx.createMediaElementSource(pplState.audio);
+    const an = ctx.createAnalyser();
+    an.fftSize = 128;
+    src.connect(an);
+    an.connect(ctx.destination);
+    pplState.an = an;
+    pplState.data = new Uint8Array(an.frequencyBinCount);
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  } catch (e) { pplState.an = null; }
+}
 function pplBuild() {
   if (pplState.built) return;
   const css = document.createElement('style');
-  css.textContent = '#pubPlayer{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;gap:10px;padding:12px 14px calc(env(safe-area-inset-bottom,0px) + 12px);background:var(--ppl-bg,#111);color:var(--ppl-fg,#fff);overflow-y:auto;box-sizing:border-box}'
-    + '#pubPlayer[hidden]{display:none}'
-    + '#pubPlayer .ppl-head{display:flex;align-items:center;gap:6px}'
-    + '#pubPlayer .ppl-sp{flex:1}'
-    + '#pubPlayer .ppl-ib{width:36px;height:36px;border-radius:50%;border:2px solid var(--ppl-btn);background:transparent;color:var(--ppl-btn);font-size:16px;cursor:pointer}'
-    + '#pubPlayer .ppl-name{font-weight:700;font-size:16px;text-align:center;min-height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
-    + '#pubPlayer .ppl-ctl{display:flex;align-items:center;justify-content:center;gap:14px}'
-    + '#pubPlayer .ppl-btn{width:48px;height:48px;border-radius:50%;border:0;background:var(--ppl-btn);color:#1a1020;font-size:18px;cursor:pointer}'
-    + '#pubPlayer .ppl-play{width:60px;height:60px;font-size:22px}'
-    + '#pubPlayer input[type=range]{width:100%;accent-color:var(--ppl-btn)}'
-    + '#pubPlayer .ppl-tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}'
-    + '#pubPlayer .ppl-chip{border:1px solid var(--ppl-btn);background:transparent;color:var(--ppl-fg);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}'
-    + '#pubPlayer .ppl-chip.on{background:var(--ppl-btn);color:#1a1020}'
-    + '#pubPlayer .ppl-msg{margin:0;font-size:12px;text-align:center;opacity:.85;min-height:14px}'
-    + '#pubPlayer .ppl-list{display:flex;flex-direction:column;gap:6px}'
-    + '#pubPlayer .ppl-row{display:flex;align-items:center;gap:8px;padding:8px;border-radius:12px;background:rgba(255,255,255,.08)}'
-    + '#pubPlayer .ppl-row.now{outline:2px solid var(--ppl-btn)}'
-    + '#pubPlayer .ppl-row .ppl-t{flex:1;min-width:0;cursor:pointer}'
-    + '#pubPlayer .ppl-row .ppl-tt{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
-    + '#pubPlayer .ppl-row .ppl-st{display:flex;align-items:center;gap:1px;margin-top:3px}'
-    + '#pubPlayer .ppl-star{border:0;background:none;color:rgba(255,255,255,.35);font-size:15px;padding:0 1px;cursor:pointer}'
-    + '#pubPlayer .ppl-star.on{color:#ffd54a}'
-    + '#pubPlayer .ppl-avg{font-size:11px;opacity:.8;margin-inline-start:4px}'
-    + '#pubPlayer .ppl-cb,#pubPlayer .ppl-fv{border:0;background:none;color:var(--ppl-fg);font-size:18px;cursor:pointer;padding:2px}'
-    + '#pubPlayer .ppl-fv.on{color:#ff5c8a}'
-    + '#pubPlayer .ppl-themes{display:grid;grid-template-columns:1fr 1fr;gap:8px}'
-    + '#pubPlayer .ppl-th{border:1px solid var(--ppl-btn);border-radius:12px;padding:12px 8px;background:rgba(255,255,255,.06);color:var(--ppl-fg);font-size:13px;cursor:pointer}'
-    + '#pubPlayer .ppl-th.on{background:var(--ppl-btn);color:#1a1020}'
-    + '#pubPlayer.ppl-mini{top:auto;inset-inline:0;bottom:0;max-height:96px;flex-direction:column;overflow:hidden}'
-    + '#pubPlayer.ppl-mini .ppl-tools,#pubPlayer.ppl-mini .ppl-list,#pubPlayer.ppl-mini .ppl-themes,#pubPlayer.ppl-mini .ppl-msg,#pubPlayer.ppl-mini input[type=range]{display:none}'
-    + '#pubPlayer .ppl-hd-ttl{font-weight:700}';
+  css.textContent = '#pubPlayer{position:fixed;inset:0;z-index:1200;background:var(--ppl-bg,#06192b);color:var(--ppl-fg,#fff);overflow:hidden;box-sizing:border-box}' +
+  '#pubPlayer[hidden],#pplSettings[hidden],#pplThemes[hidden]{display:none!important}' +
+  '#pubPlayer .ppl-viz{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}' +
+  '#pubPlayer .ppl-body{position:relative;z-index:1;height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:12px 14px calc(env(safe-area-inset-bottom,0px) + 12px);box-sizing:border-box}' +
+  '#pubPlayer .ppl-head{display:flex;align-items:center;gap:6px}' +
+  '#pubPlayer .ppl-sp{flex:1}' +
+  '#pubPlayer .ppl-ib{width:36px;height:36px;border-radius:50%;border:2px solid var(--ppl-btn);background:rgba(0,0,0,.2);color:var(--ppl-btn);font-size:16px;cursor:pointer}' +
+  '#pubPlayer .ppl-name{font-weight:700;font-size:17px;text-align:center;min-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:6px}' +
+  '#pubPlayer .ppl-ctl{display:flex;align-items:center;justify-content:center;gap:14px}' +
+  '#pubPlayer .ppl-btn{width:52px;height:52px;border-radius:50%;border:0;background:var(--ppl-btn);color:#1a1020;font-size:18px;cursor:pointer}' +
+  '#pubPlayer .ppl-play{width:64px;height:64px;font-size:22px}' +
+  '#pubPlayer input[type=range]{width:100%;accent-color:var(--ppl-btn)}' +
+  '#pubPlayer .ppl-chip{border:1px solid var(--ppl-btn);background:rgba(0,0,0,.2);color:var(--ppl-fg);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}' +
+  '#pubPlayer .ppl-chip.on{background:var(--ppl-btn);color:#1a1020}' +
+  '#pubPlayer .ppl-settings{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:14px;background:rgba(0,0,0,.35)}' +
+  '#pubPlayer .ppl-tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}' +
+  '#pubPlayer .ppl-sub{margin:0;font-size:12px;opacity:.8;text-align:center}' +
+  '#pubPlayer .ppl-msg{margin:0;font-size:12px;text-align:center;opacity:.85;min-height:14px}' +
+  '#pubPlayer .ppl-list{display:flex;flex-direction:column;gap:6px}' +
+  '#pubPlayer .ppl-row{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:12px;background:transparent;border-bottom:1px solid rgba(255,255,255,.08)}' +
+  '#pubPlayer .ppl-row.now{background:rgba(255,255,255,.08)}' +
+  '#pubPlayer .ppl-row .ppl-t{flex:1;min-width:0;cursor:pointer}' +
+  '#pubPlayer .ppl-row .ppl-tt{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+  '#pubPlayer .ppl-row .ppl-st{display:flex;align-items:center;gap:1px;margin-top:3px}' +
+  '#pubPlayer .ppl-star,#pubPlayer .ppl-cb,#pubPlayer .ppl-fv{opacity:.42;border:0;background:none;color:var(--ppl-fg);cursor:pointer}' +
+  '#pubPlayer .ppl-star{color:rgba(255,255,255,.5);font-size:15px;padding:0 1px}' +
+  '#pubPlayer .ppl-star.on{color:#ffd54a;opacity:.8}' +
+  '#pubPlayer .ppl-cb,#pubPlayer .ppl-fv{font-size:17px;padding:2px}' +
+  '#pubPlayer .ppl-fv.on{color:#ff5c8a;opacity:.8}' +
+  '#pubPlayer .ppl-avg{font-size:11px;opacity:.7;margin-inline-start:4px}' +
+  '#pubPlayer .ppl-themes{display:grid;grid-template-columns:1fr 1fr;gap:8px}' +
+  '#pubPlayer .ppl-th{border:1px solid var(--ppl-btn);border-radius:12px;padding:10px 6px;background:rgba(0,0,0,.2);color:var(--ppl-fg);font-size:13px;cursor:pointer}' +
+  '#pubPlayer .ppl-th.on{background:var(--ppl-btn);color:#1a1020}' +
+  '#pubPlayer .ppl-head .ppl-ib,#pubPlayer .ppl-ctl,#pubPlayer #pplSeek,#pubPlayer #pplTime{transition:opacity .5s}' +
+  '#pubPlayer.ppl-idle .ppl-head .ppl-ib,#pubPlayer.ppl-idle .ppl-ctl,#pubPlayer.ppl-idle #pplSeek,#pubPlayer.ppl-idle #pplTime{opacity:0;pointer-events:none}' +
+  '#pubPlayer.ppl-mini{top:auto;bottom:0;height:auto}' +
+  '#pubPlayer.ppl-mini #pplList,#pubPlayer.ppl-mini #pplSeek,#pubPlayer.ppl-mini #pplTime,#pubPlayer.ppl-mini #pplSettings,#pubPlayer.ppl-mini #pplMsg,#pubPlayer.ppl-mini #pplViz{display:none}';
   document.head.append(css);
   const pp = document.createElement('div');
   pp.id = 'pubPlayer';
   pp.hidden = true;
-  pp.innerHTML = '<div class="ppl-head"><b class="ppl-hd-ttl">🎵 مشغل القناة</b><span class="ppl-sp"></span>'
-    + '<button type="button" id="pplThemeBtn" class="ppl-ib" aria-label="الثيمات">🎨</button>'
+  pp.innerHTML = '<canvas id="pplViz" class="ppl-viz"></canvas><div class="ppl-body">'
+    + '<div class="ppl-head"><b>🎵 مشغل القناة</b><span class="ppl-sp"></span>'
+    + '<button type="button" id="pplSetBtn" class="ppl-ib" aria-label="إعدادات المشغل">⚙</button>'
     + '<button type="button" id="pplMinBtn" class="ppl-ib" aria-label="تصغير">−</button>'
     + '<button type="button" id="pplCloseBtn" class="ppl-ib" aria-label="إغلاق">✕</button></div>'
     + '<div id="pplNow" class="ppl-name">لم يبدأ التشغيل</div>'
-    + '<input id="pplSeek" type="range" min="0" max="1000" value="0">'
-    + '<div class="ppl-ctl"><span id="pplTime" style="font-size:12px">0:00</span></div>'
     + '<div class="ppl-ctl"><button type="button" id="pplPrev" class="ppl-btn" aria-label="السابق">⏮</button>'
     + '<button type="button" id="pplPlay" class="ppl-btn ppl-play" aria-label="تشغيل">▶</button>'
     + '<button type="button" id="pplNext" class="ppl-btn" aria-label="التالي">⏭</button></div>'
+    + '<input id="pplSeek" type="range" min="0" max="1000" value="0">'
+    + '<div class="ppl-ctl"><span id="pplTime" style="font-size:12px">0:00</span></div>'
+    + '<div id="pplSettings" class="ppl-settings" hidden>'
     + '<div class="ppl-tools"><button type="button" id="pplFavOnly" class="ppl-chip">♡ المفضلة فقط</button>'
     + '<button type="button" id="pplPlaySel" class="ppl-chip">▶ شغّل المحدد بالتوالي</button>'
     + '<button type="button" id="pplClearSel" class="ppl-chip">إلغاء التحديد</button></div>'
+    + '<p class="ppl-sub">الثيمات</p><div id="pplThemes" class="ppl-themes"></div></div>'
     + '<p id="pplMsg" class="ppl-msg"></p>'
-    + '<div id="pplList" class="ppl-list"></div>'
-    + '<div id="pplThemes" class="ppl-themes" hidden></div>';
+    + '<div id="pplList" class="ppl-list"></div></div>';
   document.body.append(pp);
   const a = new Audio();
   a.preload = 'metadata';
+  a.crossOrigin = 'anonymous';
   pplState.audio = a;
   a.addEventListener('ended', () => pplNext(true));
+  a.addEventListener('loadeddata', () => { pplState.loaded = true; pplGraph(); });
   a.addEventListener('timeupdate', () => {
     const d = a.duration || 0;
     document.getElementById('pplSeek').value = d ? String(Math.round((a.currentTime / d) * 1000)) : '0';
     document.getElementById('pplTime').textContent = pplFmt(a.currentTime) + ' / ' + pplFmt(d);
   });
-  a.addEventListener('play', () => { document.getElementById('pplPlay').textContent = '⏸'; pplPaintList(); });
-  a.addEventListener('pause', () => { document.getElementById('pplPlay').textContent = '▶'; });
-  a.addEventListener('error', () => pplMsgSet('تعذّر تشغيل هذا المقطع'));
+  a.addEventListener('play', () => { document.getElementById('pplPlay').textContent = '⏸'; pplPaintList(); pplWake(); });
+  a.addEventListener('pause', () => { document.getElementById('pplPlay').textContent = '▶'; pplWake(); });
+  a.addEventListener('error', () => {
+    // إن فشل التحميل بسبب CORS نعيده بلا ربط تحليل، فيبقى الصوت يعمل
+    if (a.crossOrigin && pplState.retried !== pplState.curUrl && pplState.curUrl) {
+      pplState.retried = pplState.curUrl;
+      a.removeAttribute('crossorigin');
+      a.src = pplState.curUrl;
+      a.play().catch(() => {});
+      return;
+    }
+    pplMsgSet('تعذّر تشغيل هذا المقطع');
+  });
   document.getElementById('pplSeek').addEventListener('input', (e) => {
     const d = a.duration || 0;
     if (d) a.currentTime = (Number(e.target.value) / 1000) * d;
@@ -33432,9 +33532,8 @@ function pplBuild() {
     if (a.currentTime > 3) { a.currentTime = 0; return; }
     if (pplState.qi > 0) pplPlayQ(pplState.qi - 1);
   });
-  document.getElementById('pplFavOnly').addEventListener('click', (e) => {
+  document.getElementById('pplFavOnly').addEventListener('click', () => {
     pplState.favOnly = !pplState.favOnly;
-    e.currentTarget.classList.toggle('on', pplState.favOnly);
     pplPaintList();
   });
   document.getElementById('pplPlaySel').addEventListener('click', () => {
@@ -33448,20 +33547,24 @@ function pplBuild() {
     document.getElementById('pplMinBtn').textContent = pp.classList.contains('ppl-mini') ? '▴' : '−';
   });
   document.getElementById('pplCloseBtn').addEventListener('click', () => { pp.hidden = true; });
-  document.getElementById('pplThemeBtn').addEventListener('click', () => {
-    const box = document.getElementById('pplThemes');
+  document.getElementById('pplSetBtn').addEventListener('click', () => {
+    const box = document.getElementById('pplSettings');
     box.hidden = !box.hidden;
+    pplWake();
   });
+  pp.addEventListener('pointerdown', pplWake);
   pplState.built = true;
   pplApplyTheme();
+  requestAnimationFrame(pplDraw);
 }
 function pplRenderThemes() {
   const box = document.getElementById('pplThemes');
   if (!box) return;
+  const cur = pplTheme().id;
   box.replaceChildren(...PPL_THEMES.map((th) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'ppl-th' + (th.id === pplGetTheme() ? ' on' : '');
+    b.className = 'ppl-th' + (th.id === cur ? ' on' : '');
     b.textContent = th.name + (th.price ? ' · 🔒 ' + th.price + ' 🪙' : '');
     b.addEventListener('click', () => {
       if (th.price) { pplMsgSet('الثيمات المدفوعة تُفعَّل بعد ربط الشراء بالعملات في الخادم'); return; }
@@ -33476,9 +33579,14 @@ function pplPlayQ(i) {
   if (!t) return;
   pplState.qi = i;
   const a = pplState.audio;
+  pplState.curUrl = t.url;
+  pplState.retried = '';
+  pplState.loaded = false;
+  if (!a.crossOrigin) a.crossOrigin = 'anonymous';
   a.src = t.url;
   document.getElementById('pplNow').textContent = t.title;
   pplMsgSet('');
+  if (pplState.ctx && pplState.ctx.state === 'suspended') pplState.ctx.resume().catch(() => {});
   a.play().catch(() => pplMsgSet('اضغط تشغيل للبدء'));
   pplPaintList();
 }
@@ -33491,6 +33599,8 @@ function pplNext(auto) {
   if (auto) { document.getElementById('pplPlay').textContent = '▶'; pplMsgSet('انتهى التشغيل'); }
 }
 function pplPaintList() {
+  const fo = document.getElementById('pplFavOnly');
+  if (fo) { fo.classList.toggle('on', pplState.favOnly); fo.textContent = pplState.favOnly ? '♥ المفضلة فقط' : '♡ المفضلة فقط'; }
   const list = document.getElementById('pplList');
   if (!list) return;
   const vis = pplVisible();
@@ -33606,7 +33716,9 @@ function pplOpen() {
   pplBuild();
   const pp = document.getElementById('pubPlayer');
   pp.hidden = false;
+  pplApplyTheme();
   pplPaintList();
+  pplWake();
   pplLoad();
 }
 function pplAddBtn() {
@@ -33617,7 +33729,6 @@ function pplAddBtn() {
   tab.dataset.pplBound = '1';
   tab.addEventListener('click', () => {
     pplOpen();
-    // المشغل نافذة مستقلة، فيعود تبويب القائمة إلى أفضل المنشورات
     pubTabsEl.querySelectorAll('.pub-tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === 'top'));
     pubTab = 'top';
   });
