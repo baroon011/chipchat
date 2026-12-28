@@ -19217,7 +19217,20 @@ function caChanFor(name) {
   if (!caCh[name]) {
     const ch = sbClient.channel(name, { config: { broadcast: { self: false }, private: CA_PRIVATE } });
     ch.on('broadcast', { event: 'sig' }, (e) => caOnMsg(e.payload));
-    ch.subscribe((st) => caDbg('channel ' + name.slice(0, 12) + ': ' + st));
+    ch.subscribe((st) => {
+      caDbg('channel ' + name.slice(0, 12) + ': ' + st);
+      // القناة التي تنقطع لا تعود وحدها: نعيد إنشاءها بعد لحظات (مرة واحدة لكل انقطاع)
+      if (caCh[name] !== ch) return;
+      if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') {
+        setTimeout(() => {
+          if (caCh[name] !== ch) return;
+          caCh[name] = null;
+          try { sbClient.removeChannel(ch); } catch (e) { /* مغلقة أصلاً */ }
+          caDbg('channel ' + name.slice(0, 12) + ': إعادة الاتصال');
+          caChanFor(name);
+        }, 2000);
+      }
+    });
     caCh[name] = ch;
   }
   return caCh[name];
