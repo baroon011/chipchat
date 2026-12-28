@@ -34712,7 +34712,7 @@ async function discSearch(qIn, out) {
   arr(pubs).forEach((x) => {
     if (!x || seen.has(x.id)) return;
     seen.add(x.id);
-    chanRows.push(chanBtn('📰 ' + (x.name || ''), () => { discover.close(); openPubFromNotif(x.id).catch((e) => alert('تعذر فتح القناة: ' + (e && e.message ? e.message : e))); }, 'chan-bar-btn'));
+    chanRows.push(chanBtn('📰 ' + (x.name || ''), () => openPubFromSearch(x.id, OUT), 'chan-bar-btn'));
   });
   const peopleRows = arr(people).map((p) => chanBtn('👤 ' + (p.nick || ''), () => openPersonAny({ id: p.id, name: p.nick }, {}), 'chan-bar-btn'));
   const postRows = arr(posts).filter((p) => p && p.body).map((p) => {
@@ -36764,6 +36764,30 @@ async function openPubFromNotif(id) {
   }
   if (!row) { alert('القناة غير متاحة'); return; }
   openChanView({ ...row, type: 'publishing', role: 'visitor' });
+}
+// فتح قناة نشر من نتائج البحث، مع سطر حالة يوضح أين يتوقف الفتح (للتشخيص)
+async function openPubFromSearch(id, out) {
+  const say = (m) => { try { out.say(m); } catch (e) { /* لا شيء */ } };
+  const msg = (e) => (e && e.message ? e.message : String(e));
+  say('تم الضغط على القناة…');
+  try {
+    try { await loadMyChannels(); } catch (e) { say('تحميل قنواتي: ' + msg(e)); }
+    say('جارٍ جلب القناة…');
+    let row = null;
+    const { data, error } = await sbClient.from('chans').select('id,name,icon,owner,data').eq('id', id).maybeSingle();
+    if (error) say('خطأ القراءة المباشرة: ' + msg(error));
+    row = data || null;
+    if (!row) {
+      const r = await sbClient.rpc('pub_preview', { p_id: id });
+      if (r.error) { say('خطأ pub_preview: ' + msg(r.error)); return; }
+      row = Array.isArray(r.data) ? (r.data[0] || null) : (r.data || null);
+    }
+    if (!row) { say('لم تُرجع القاعدة بيانات لهذه القناة'); return; }
+    say('تم جلب القناة، جارٍ الفتح…');
+    openChanView({ ...row, type: 'publishing', role: 'visitor' });
+    discover.close();
+    say('');
+  } catch (e) { say('خطأ في الفتح: ' + msg(e)); }
 }
 function notifLabel(kind) {
   if (kind === 'pub_post') return 'نشر منشوراً جديداً';
