@@ -33797,7 +33797,8 @@ function pubBuild() {
   pubBox.style.cssText = 'display:flex;flex-direction:column;gap:6px;flex:0 0 auto;margin:0;border:0;border-top:1px solid var(--line,rgba(0,0,0,.08));background:var(--surface,#fff);padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 8px);';
 }
 async function pubSend() {
-  if (!currentChan) return;
+  pubMsg('تم الضغط على إرسال');
+  if (!currentChan) { pubMsg('لا توجد قناة مفتوحة'); return; }
   const txt = document.getElementById('pubText');
   const body = txt.value.trim();
   if (!body && !pubPending) { pubMsg('اكتب نصاً أو اختر ملفاً أولاً'); return; }
