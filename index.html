@@ -33552,7 +33552,12 @@ function pplBuild() {
     box.hidden = !box.hidden;
     pplWake();
   });
-  pp.addEventListener('pointerdown', pplWake);
+  pp.addEventListener('pointerdown', (e) => {
+    pplWake();
+    // لمسة خارج قائمة الإعدادات تغلقها
+    const box = document.getElementById('pplSettings');
+    if (box && !box.hidden && !box.contains(e.target) && !(e.target.closest && e.target.closest('#pplSetBtn'))) box.hidden = true;
+  });
   pplState.built = true;
   pplApplyTheme();
   requestAnimationFrame(pplDraw);
@@ -33783,7 +33788,7 @@ async function pubSend() {
   if (!currentChan) return;
   const txt = document.getElementById('pubText');
   const body = txt.value.trim();
-  if (!body && !pubPending) return;
+  if (!body && !pubPending) { pubMsg('اكتب نصاً أو اختر ملفاً أولاً'); return; }
   const btn = document.getElementById('pubSend');
   btn.disabled = true;
   try {
