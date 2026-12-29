@@ -34068,11 +34068,8 @@ function pplRoseImage(done) {
 }
 function pplRecFrame(r, t) {
   const g = r.g, W = r.W, H = r.H, VW = 489, VH = Math.round(H * VW / W);
-  const grd = g.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H / 2, H * 0.7);
-  grd.addColorStop(0, r.tint);
-  grd.addColorStop(1, '#02050a');
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.fillStyle = grd;
+  g.fillStyle = pplRecBg(g, W, H, r.bg);
   g.fillRect(0, 0, W, H);
   g.save();
   g.scale(W / VW, H / VH);
@@ -34116,6 +34113,21 @@ async function pplRecShare(file) {
   }
   pplRecSave(file);
 }
+function pplRecBg(g, W, H, spec) {
+  if (spec.radial) {
+    const cx = W * 0.5, cy = H * 0.42;
+    const far = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
+    const grd = g.createRadialGradient(cx, cy, 0, cx, cy, far);
+    grd.addColorStop(0, spec.c1);
+    grd.addColorStop(0.68, spec.c2);
+    grd.addColorStop(1, spec.c2);
+    return grd;
+  }
+  const grd = g.createLinearGradient(0, 0, W * 0.35, H);
+  grd.addColorStop(0, spec.c1);
+  grd.addColorStop(1, spec.c2);
+  return grd;
+}
 function pplHexA(hex, a) {
   const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
   if (!m) return 'rgba(40,60,110,' + a + ')';
@@ -34152,7 +34164,9 @@ function pplRecStart() {
   } catch (e) { fail('تعذّر بدء التصوير على هذا الجهاز'); return; }
   const chunks = [];
   const r = { cv, g: cv.getContext('2d'), W, H, rec, chunks, overlay, bar, prevScene, tint: 'rgba(40,60,110,0.6)', main: sc.main, rose: recScene === 'rose', roseImg: null, raf: 0, stopped: false };
-  r.tint = pplHexA(sc.main, 0.38);
+  const th = pplTheme();
+  const cols = th.bg.match(/#[0-9a-f]{6}/gi) || ['#06192b', '#02050a'];
+  r.bg = { radial: /radial/.test(th.bg), c1: cols[0], c2: cols[1] || cols[0] };
   rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
   rec.onerror = () => pplRecStop();
   rec.onstop = () => {
