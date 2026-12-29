@@ -34139,34 +34139,107 @@ function pplLoadScript(src) {
   });
 }
 // إعادة كتابة الفيديو بترويسة كاملة (المدة الصحيحة) دون إعادة ترميز؛ عند الفشل يُعاد الملف الأصلي
-async function pplRemux(file) {
-  if (!window.FFmpegWASM || !window.FFmpegUtil) {
-    await pplLoadScript('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js');
-    await pplLoadScript('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/index.js');
-  }
-  if (!pplFF) {
-    const ff0 = new window.FFmpegWASM.FFmpeg();
-    const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/';
-    // عامل المكتبة يُحمَّل كنص ثم يُشغَّل من رابط محلي، لأن المتصفح يمنع العامل من نطاق آخر
-    const wTxt = await (await fetch('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js')).text();
-    const classWorkerURL = URL.createObjectURL(new Blob([wTxt], { type: 'text/javascript' }));
-    await ff0.load({
-      classWorkerURL,
-      coreURL: await window.FFmpegUtil.toBlobURL(base + 'ffmpeg-core.js', 'text/javascript'),
-      wasmURL: await window.FFmpegUtil.toBlobURL(base + 'ffmpeg-core.wasm', 'application/wasm'),
+function pplFixMp4Duration(buf) {
+  const dv = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+  const ascii = (o) => String.fromCharCode(u8[o], u8[o + 1], u8[o + 2], u8[o + 3]);
+  const boxes = (start, end) => {
+    const out = [];
+    let o = start;
+    while (o + 8 <= end) {
+      let size = dv.getUint32(o);
+      const type = ascii(o + 4);
+      let hdr = 8;
+      if (size === 1) { size = Number(dv.getBigUint64(o + 8)); hdr = 16; }
+      else if (size === 0) size = end - o;
+      if (size < 8 || o + size > end) break;
+      out.push({ type, body: o + hdr, end: o + size });
+      o += size;
+    }
+    return out;
+  };
+  const find = (list, type) => list.filter((b) => b.type === type);
+  const setDur = (o, ver, val) => {
+    if (ver === 1) dv.setBigUint64(o, BigInt(Math.round(val)));
+    else if (val < 4294967296) dv.setUint32(o, Math.round(val));
+  };
+  const top = boxes(0, buf.byteLength);
+  const moov = find(top, 'moov')[0];
+  if (!moov) return buf;
+  const mvBoxes = boxes(moov.body, moov.end);
+  const mvhd = find(mvBoxes, 'mvhd')[0];
+  if (!mvhd) return buf;
+  const mvVer = u8[mvhd.body];
+  const movieTs = mvVer === 1 ? dv.getUint32(mvhd.body + 20) : dv.getUint32(mvhd.body + 12);
+  // المسارات: معرّف المسار ومقياس زمنه ومكان مدته
+  const tracks = {};
+  find(mvBoxes, 'trak').forEach((trak) => {
+    const tb = boxes(trak.body, trak.end);
+    const tk = find(tb, 'tkhd')[0];
+    const md = find(tb, 'mdia')[0];
+    if (!tk || !md) return;
+    const mb = boxes(md.body, md.end);
+    const mdhd = find(mb, 'mdhd')[0];
+    if (!mdhd) return;
+    const tkVer = u8[tk.body];
+    const id = dv.getUint32(tk.body + (tkVer === 1 ? 20 : 12));
+    const mdVer = u8[mdhd.body];
+    const ts = mdVer === 1 ? dv.getUint32(mdhd.body + 20) : dv.getUint32(mdhd.body + 12);
+    tracks[id] = { ts, tkhd: tk, tkVer, mdhd, mdVer, total: 0 };
+  });
+  // القيم الافتراضية للمدة من mvex/trex
+  const defDur = {};
+  const mvex = find(mvBoxes, 'mvex')[0];
+  if (mvex) find(boxes(mvex.body, mvex.end), 'trex').forEach((t) => {
+    defDur[dv.getUint32(t.body + 4)] = dv.getUint32(t.body + 12);
+  });
+  // مجموع مدد المقاطع من كل الأجزاء (moof)
+  top.filter((b) => b.type === 'moof').forEach((moof) => {
+    boxes(moof.body, moof.end).filter((b) => b.type === 'traf').forEach((traf) => {
+      const tb = boxes(traf.body, traf.end);
+      const tfhd = find(tb, 'tfhd')[0];
+      if (!tfhd) return;
+      const flags = dv.getUint32(tfhd.body) & 0xffffff;
+      const id = dv.getUint32(tfhd.body + 4);
+      let o = tfhd.body + 8;
+      if (flags & 0x1) o += 8;
+      if (flags & 0x2) o += 4;
+      let dd = defDur[id] || 0;
+      if (flags & 0x8) { dd = dv.getUint32(o); o += 4; }
+      find(tb, 'trun').forEach((trun) => {
+        const tf = dv.getUint32(trun.body) & 0xffffff;
+        const count = dv.getUint32(trun.body + 4);
+        let p = trun.body + 8;
+        if (tf & 0x1) p += 4;
+        if (tf & 0x4) p += 4;
+        let sum = 0;
+        for (let i = 0; i < count; i++) {
+          if (tf & 0x100) { sum += dv.getUint32(p); p += 4; } else sum += dd;
+          if (tf & 0x200) p += 4;
+          if (tf & 0x400) p += 4;
+          if (tf & 0x800) p += 4;
+        }
+        if (tracks[id]) tracks[id].total += sum;
+      });
     });
-    pplFF = ff0;
-  }
-  const ff = pplFF;
-  const ext = file.name.split('.').pop();
-  const inName = 'in.' + ext, outName = 'out.' + ext;
-  await ff.writeFile(inName, new Uint8Array(await file.arrayBuffer()));
-  const code = await ff.exec(['-i', inName, '-c', 'copy', outName]);
-  if (code !== 0) throw new Error('remux failed');
-  const data = await ff.readFile(outName);
-  await ff.deleteFile(inName);
-  await ff.deleteFile(outName);
-  return new File([data.buffer], file.name, { type: file.type });
+  });
+  // كتابة المدد الصحيحة في المسارات والترويسة
+  let movieTotal = 0;
+  Object.keys(tracks).forEach((id) => {
+    const t = tracks[id];
+    if (!t.total) return;
+    const scaled = (t.total * movieTs) / t.ts;
+    if (scaled > movieTotal) movieTotal = scaled;
+    setDur(t.mdhd.body + (t.mdVer === 1 ? 24 : 16), t.mdVer, t.total);
+    setDur(t.tkhd.body + (t.tkVer === 1 ? 28 : 20), t.tkVer, scaled);
+  });
+  if (movieTotal) setDur(mvhd.body + (mvVer === 1 ? 24 : 16), mvVer, movieTotal);
+  return buf;
+}
+async function pplRemux(file) {
+  if (!/\.mp4$/i.test(file.name)) return file;
+  const out = pplFixMp4Duration(await file.arrayBuffer());
+  return new File([out], file.name, { type: file.type });
 }
 function pplHexA(hex, a) {
   const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
