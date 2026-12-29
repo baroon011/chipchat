@@ -34220,7 +34220,7 @@ function pplRecStart() {
     bar.innerHTML = '';
     bar.textContent = 'جاري تجهيز الفيديو...';
     let pplNote = '';
-    pplRemux(file).catch((e) => { pplNote = ' (تعذّر إصلاح المدة: ' + ((e && e.message) || 'خطأ') + ')'; return file; }).then((f) => {
+    pplRemux(file).catch((e) => { pplNote = ' (تعذّر إصلاح المدة: ' + ((e && (e.message || e.type || e.reason)) || String(e) || 'خطأ') + ' | ' + (e && e.constructor ? e.constructor.name : typeof e) + ')'; console.error('remux', e); return file; }).then((f) => {
       bar.innerHTML = '';
       bar.append('تم تجهيز الفيديو' + pplNote + ' ', pplRecBtn('↗ مشاركة', () => pplRecShare(f)), pplRecBtn('⬇ حفظ', () => pplRecSave(f)), pplRecBtn('إغلاق', () => overlay.remove()));
     });
