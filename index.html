@@ -34353,7 +34353,13 @@ function pplAddBtn() {
   if (!tab || tab.dataset.pplBound) return;
   tab.dataset.pplBound = '1';
   tab.addEventListener('click', () => {
-    pplOpen();
+    try { pplOpen(); } catch (e) {
+      const d = document.createElement('div');
+      d.textContent = 'خطأ المشغل: ' + ((e && e.message) || e);
+      d.style.cssText = 'position:fixed;left:8px;right:8px;top:70px;z-index:99999;background:#7a1238;color:#fff;font:13px sans-serif;padding:8px 10px;border-radius:10px;direction:rtl;word-break:break-word';
+      document.body.append(d);
+      setTimeout(() => d.remove(), 15000);
+    }
     pubTabsEl.querySelectorAll('.pub-tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === 'top'));
     pubTab = 'top';
   });
