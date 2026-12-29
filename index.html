@@ -34559,7 +34559,12 @@ async function loadPubPosts() {
     if (error) throw error;
   };
   feedServer.editPost = async (pid, text) => {
-    if (!pubIdOf(pid)) return B.editPost(pid, text);
+    // المنشور قد لا يُعرف كمنشور قناة في الواجهة، فنجرّب جدول المنشورات الشخصية أولاً ونتحقق من أن تحديثاً حدث فعلاً
+    if (!pubIdOf(pid)) {
+      const { data, error } = await sbClient.from('personal_posts').update({ body: text }).eq('id', pid).select('id');
+      if (error) throw error;
+      if (data && data.length) return;
+    }
     const { error } = await sbClient.rpc('pub_post_edit', { p_post: pid, p_body: text });
     if (error) throw error;
   };
