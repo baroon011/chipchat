@@ -33446,61 +33446,75 @@ function pplDrawScene(g, w, h, t, playing) {
   pplState.bassS = (pplState.bassS || 0) + (bass - (pplState.bassS || 0)) * 0.35;
   pplState.volS = (pplState.volS || 0) + (vol - (pplState.volS || 0)) * 0.2;
   const b = pplState.bassS, v = pplState.volS;
-  const cx = w / 2;
-  const dh = Math.min(h * 0.5, w * 1.1);
-  const dw = dh * (302 / 489);
-  const floorY = h * 0.8;
-  const R = Math.min(w, h) * 0.3;
-  const cy = floorY - dh * 0.5;
-  // دائرة وخطوط تتموج مع الترددات
+  // المسرح بنفس تناسب التصميم الأصلي (860 وحدة): الدائرة والراقص داخلها
+  const S = Math.min(w * 0.88, 430);
+  const k = S / 860;
+  const cx = w / 2, cy = h * 0.5;
+  const stageBottom = cy + S / 2;
+  const R = 330 * k;
+  // الدائرة المتوهجة
+  g.save();
   g.strokeStyle = sc.main;
-  g.lineWidth = 2.5;
+  g.lineWidth = Math.max(1.5, 3 * k);
   g.globalAlpha = 0.85;
+  g.shadowColor = sc.main;
+  g.shadowBlur = 10;
   g.beginPath();
   g.arc(cx, cy, R, 0, Math.PI * 2);
   g.stroke();
+  g.restore();
+  // خطوط الترددات حول الدائرة
+  g.save();
+  g.strokeStyle = sc.main;
+  g.lineWidth = Math.max(1.5, 3 * k);
+  g.lineCap = 'round';
   for (let i = 0; i < 120; i++) {
-    const a = (i / 120) * Math.PI * 2;
+    const ang = (i / 120) * Math.PI * 2;
     const val = freq ? freq[Math.floor((i / 120) * freq.length * 0.7)] / 255 : 0.15 + 0.1 * Math.sin(t / 600 + i);
-    const len = 10 + val * Math.min(w, h) * 0.08;
+    const len = (14 + val * 85) * k;
     g.globalAlpha = 0.35 + val * 0.65;
     g.beginPath();
-    g.moveTo(cx + Math.cos(a) * (R + 10), cy + Math.sin(a) * (R + 10));
-    g.lineTo(cx + Math.cos(a) * (R + 10 + len), cy + Math.sin(a) * (R + 10 + len));
+    g.moveTo(cx + Math.cos(ang) * (R + 14 * k), cy + Math.sin(ang) * (R + 14 * k));
+    g.lineTo(cx + Math.cos(ang) * (R + 14 * k + len), cy + Math.sin(ang) * (R + 14 * k + len));
     g.stroke();
   }
-  // الشخصية الراقصة: تنبض من قدميها
-  const sc2 = 1 + b * 0.07 + v * 0.025;
-  const tint = pplDancerTint(sc.main);
-  if (tint) {
-    g.save();
-    g.translate(cx, floorY);
-    g.scale(sc2, sc2);
-    g.shadowColor = sc.main;
-    g.shadowBlur = 18;
-    g.globalAlpha = 1;
-    g.drawImage(tint, -dw / 2, -dh, dw, dh);
-    g.restore();
-  }
-  // حلقة الأرض تتسع مع الإيقاع
-  const rx = dw * 0.5 * (1 + b * 0.45), ry = dh * 0.05 * (1 + b * 0.2);
-  g.save();
-  g.globalAlpha = 0.35 + b * 0.65;
-  g.strokeStyle = sc.main;
-  g.lineWidth = 2;
-  g.beginPath();
-  g.ellipse(cx, floorY, rx, ry, 0, 0, Math.PI * 2);
-  g.stroke();
   g.restore();
-  // ظل تحت الشخصية
+  // ظل تحت الراقص
   g.save();
   g.globalAlpha = 0.6;
   g.fillStyle = 'rgba(0,0,0,0.65)';
   g.beginPath();
-  g.ellipse(cx, floorY + ry * 0.2, dw * 0.45 * (1 + b * 0.25), dh * 0.02, 0, 0, Math.PI * 2);
+  g.ellipse(cx, stageBottom - 0.14 * S, 0.24 * S * (1 + b * 0.25), 0.025 * S, 0, 0, Math.PI * 2);
   g.fill();
   g.restore();
-  // فقاعات صاعدة
+  // حلقة الأرض تتسع مع البيس العالي
+  g.save();
+  g.globalAlpha = 0.35 + b * 0.65;
+  g.strokeStyle = sc.main;
+  g.lineWidth = Math.max(1.5, 2 * k);
+  g.shadowColor = sc.main;
+  g.shadowBlur = 8;
+  g.beginPath();
+  g.ellipse(cx, stageBottom - 0.105 * S, 0.28 * S * (1 + b * 0.45), 0.035 * S * (1 + b * 0.2), 0, 0, Math.PI * 2);
+  g.stroke();
+  g.restore();
+  // الراقص: صورته السوداء بتوهج بلون الثيم، تنبض من قدميه مع البيس
+  if (pplDancerImg.complete && pplDancerImg.naturalWidth) {
+    const dH = 0.68 * S;
+    const dW = dH * (302 / 489);
+    const baseY = stageBottom - 0.13 * S;
+    const sc2 = 1 + b * 0.07 + v * 0.025;
+    g.save();
+    g.translate(cx, baseY);
+    g.scale(sc2, sc2);
+    g.shadowColor = sc.main;
+    g.shadowBlur = 10 + b * 26;
+    g.drawImage(pplDancerImg, -dW / 2, -dH, dW, dH);
+    g.shadowBlur = 4 + b * 10;
+    g.drawImage(pplDancerImg, -dW / 2, -dH, dW, dH);
+    g.restore();
+  }
+  // فقاعات صاعدة على الخلفية
   g.strokeStyle = sc.light;
   g.lineWidth = 1.2;
   PPL_BUBBLES.forEach((p) => {
