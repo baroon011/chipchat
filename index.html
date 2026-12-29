@@ -34045,8 +34045,21 @@ function pplRecBtn(label, fn) {
   b.addEventListener('click', fn);
   return b;
 }
-function pplAddRecBtn() {
-  if (document.getElementById('pplRecBtn')) return;
+let pplRecAllowed = false;
+// التسجيل لمالك القناة والمشرفين عليها فقط (صلاحية النشر نفسها في الخادم)
+async function pplAddRecBtn() {
+  const old = document.getElementById('pplRecBtn');
+  let ok = false;
+  try {
+    const ch = currentChan;
+    if (ch && pubIsChan(ch)) {
+      const r = await sbClient.rpc('pub_can_publish', { p_channel: ch.id });
+      ok = !r.error && r.data === true;
+    }
+  } catch (e) { ok = false; }
+  pplRecAllowed = ok;
+  if (!ok) { if (old) old.remove(); return; }
+  if (old) return;
   const sb = document.getElementById('pplSetBtn');
   if (!sb) return;
   const b = document.createElement('button');
@@ -34270,7 +34283,7 @@ function pplHexA(hex, a) {
   return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
 }
 function pplRecStart() {
-  if (pplRecObj) return;
+  if (!pplRecAllowed || pplRecObj) return;
   const a = pplState.audio;
   if (!a || !a.src || !pplState.an || !pplState.dest) { pplMsgSet('شغّل الأغنية أولاً ثم اضغط تصوير'); return; }
   if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) { pplMsgSet('التصوير غير مدعوم في هذا المتصفح'); return; }
