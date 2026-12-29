@@ -34128,6 +34128,42 @@ function pplRecBg(g, W, H, spec) {
   grd.addColorStop(1, spec.c2);
   return grd;
 }
+let pplFF = null;
+function pplLoadScript(src) {
+  return new Promise((ok, no) => {
+    const sc = document.createElement('script');
+    sc.src = src;
+    sc.onload = () => ok();
+    sc.onerror = () => no(new Error('load ' + src));
+    document.head.append(sc);
+  });
+}
+// إعادة كتابة الفيديو بترويسة كاملة (المدة الصحيحة) دون إعادة ترميز؛ عند الفشل يُعاد الملف الأصلي
+async function pplRemux(file) {
+  if (!window.FFmpegWASM || !window.FFmpegUtil) {
+    await pplLoadScript('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js');
+    await pplLoadScript('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/index.js');
+  }
+  if (!pplFF) {
+    const ff0 = new window.FFmpegWASM.FFmpeg();
+    const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/';
+    await ff0.load({
+      coreURL: await window.FFmpegUtil.toBlobURL(base + 'ffmpeg-core.js', 'text/javascript'),
+      wasmURL: await window.FFmpegUtil.toBlobURL(base + 'ffmpeg-core.wasm', 'application/wasm'),
+    });
+    pplFF = ff0;
+  }
+  const ff = pplFF;
+  const ext = file.name.split('.').pop();
+  const inName = 'in.' + ext, outName = 'out.' + ext;
+  await ff.writeFile(inName, new Uint8Array(await file.arrayBuffer()));
+  const code = await ff.exec(['-i', inName, '-c', 'copy', outName]);
+  if (code !== 0) throw new Error('remux failed');
+  const data = await ff.readFile(outName);
+  await ff.deleteFile(inName);
+  await ff.deleteFile(outName);
+  return new File([data.buffer], file.name, { type: file.type });
+}
 function pplHexA(hex, a) {
   const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
   if (!m) return 'rgba(40,60,110,' + a + ')';
@@ -34178,7 +34214,11 @@ function pplRecStart() {
     const file = new File([new Blob(chunks, { type })], 'chipchat-reel-' + Date.now() + '.' + ext, { type });
     cv.remove();
     bar.innerHTML = '';
-    bar.append('تم تجهيز الفيديو ', pplRecBtn('↗ مشاركة', () => pplRecShare(file)), pplRecBtn('⬇ حفظ', () => pplRecSave(file)), pplRecBtn('إغلاق', () => overlay.remove()));
+    bar.textContent = 'جاري تجهيز الفيديو...';
+    pplRemux(file).catch(() => file).then((f) => {
+      bar.innerHTML = '';
+      bar.append('تم تجهيز الفيديو ', pplRecBtn('↗ مشاركة', () => pplRecShare(f)), pplRecBtn('⬇ حفظ', () => pplRecSave(f)), pplRecBtn('إغلاق', () => overlay.remove()));
+    });
   };
   bar.append(pplRecBtn('⏹ إيقاف', () => pplRecStop()));
   pplRecObj = r;
