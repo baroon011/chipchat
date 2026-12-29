@@ -33355,6 +33355,7 @@ function pplPushRootVars(th) {
 }
 let pplMiniCur = null;
 function pplMiniAudio(url) {
+  if (!pplState.ownedLoaded) { pplState.ownedLoaded = true; pplLoadOwned(); }
   pplPushRootVars(pplTheme());
   const wrap = document.createElement('div');
   wrap.className = 'ppMini';
@@ -33523,13 +33524,13 @@ const PPL_THEMES = [
   { id: 'dancer-burgundy', name: 'الراقص الخمري', price: 40, scene: 'burgundy', bg: 'radial-gradient(circle at 50% 42%,#2a0610,#0e0e12 68%)', btn: '#ff8ca0', fg: '#fff' },
   { id: 'dancer-purple', name: 'الراقص البنفسجي', price: 40, scene: 'purple', bg: 'radial-gradient(circle at 50% 42%,#1e0a3a,#0e0e12 68%)', btn: '#d2b4ff', fg: '#fff' },
 ];
-const pplState = { tracks: [], sel: new Set(), fav: new Set(), rate: new Map(), favOnly: false, queue: [], qi: -1, me: '', audio: null, built: false, ctx: null, an: null, data: null, loaded: false, curUrl: '', retried: '', idleT: 0 };
+const pplState = { owned: new Set(), ownedLoaded: false, tracks: [], sel: new Set(), fav: new Set(), rate: new Map(), favOnly: false, queue: [], qi: -1, me: '', audio: null, built: false, ctx: null, an: null, data: null, loaded: false, curUrl: '', retried: '', idleT: 0 };
 // الثيم المفعّل: الأزرق افتراضياً، والمدفوع لا يُفعَّل قبل ربط الشراء
 function pplTheme() {
   let id = 'ocean';
   try { id = localStorage.getItem('pubPlayerTheme') || 'ocean'; } catch (e) { /* لا شيء */ }
   const th = PPL_THEMES.find((x) => x.id === id);
-  return th && !th.price ? th : PPL_THEMES[0];
+  return th && (!th.price || pplState.owned.has(th.id)) ? th : PPL_THEMES[0];
 }
 function pplSetTheme(id) {
   try { localStorage.setItem('pubPlayerTheme', id); } catch (e) { /* لا شيء */ }
@@ -33775,6 +33776,37 @@ function pplBuild() {
   pplApplyTheme();
   requestAnimationFrame(pplDraw);
 }
+// الثيمات المملوكة من الخادم، ثم إعادة تطبيق الثيم المختار
+async function pplLoadOwned() {
+  try {
+    const { data: { user } } = await sbClient.auth.getUser();
+    if (!user) return;
+    const r = await sbClient.from('pub_theme_owned').select('theme_id').eq('user_id', user.id);
+    if (r.error) return;
+    pplState.owned = new Set((r.data || []).map((x) => String(x.theme_id)));
+    pplApplyTheme();
+  } catch (e) { /* بلا اتصال: تبقى الثيمات المقفلة كما هي */ }
+}
+// الشراء على خطوتين: ضغطة للتأكيد وضغطة ثانية خلال 5 ثوانٍ
+let pplBuyArm = '', pplBuyAt = 0;
+async function pplBuy(th) {
+  if (pplBuyArm !== th.id || Date.now() - pplBuyAt > 5000) {
+    pplBuyArm = th.id;
+    pplBuyAt = Date.now();
+    pplMsgSet('اضغط مرة أخرى خلال 5 ثوانٍ للشراء بـ ' + th.price + ' 🪙');
+    return;
+  }
+  pplBuyArm = '';
+  const r = await sbClient.rpc('pub_theme_buy', { p_theme: th.id });
+  if (r.error) {
+    const m = String(r.error.message || '');
+    pplMsgSet(m.includes('insufficient') ? 'رصيد العملات غير كافٍ' : m.includes('already_owned') ? 'هذا الثيم مملوك لك' : 'تعذّر الشراء: ' + m);
+    return;
+  }
+  pplState.owned.add(th.id);
+  pplSetTheme(th.id);
+  pplMsgSet('تم الشراء وتفعيل الثيم');
+}
 function pplRenderThemes() {
   const box = document.getElementById('pplThemes');
   if (!box) return;
@@ -33783,9 +33815,10 @@ function pplRenderThemes() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'ppl-th' + (th.id === cur ? ' on' : '');
-    b.textContent = th.name + (th.price ? ' · 🔒 ' + th.price + ' 🪙' : '');
+    const owned = !th.price || pplState.owned.has(th.id);
+    b.textContent = th.name + (owned ? (th.price ? ' ✓' : '') : ' · 🔒 ' + th.price + ' 🪙');
     b.addEventListener('click', () => {
-      if (th.price) { pplMsgSet('الثيمات المدفوعة تُفعَّل بعد ربط الشراء بالعملات في الخادم'); return; }
+      if (!owned) { pplBuy(th); return; }
       pplSetTheme(th.id);
     });
     return b;
@@ -33938,6 +33971,7 @@ function pplOpen() {
   pplPaintList();
   pplWake();
   pplLoad();
+  pplLoadOwned();
 }
 function pplAddBtn() {
   const old = document.getElementById('pubPlayBtn');
