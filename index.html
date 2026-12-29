@@ -33341,9 +33341,9 @@ function pubMsg(txt) {
 // ===== مشغل قناة النشر =====
 // ===== مشغل صغير داخل المنشورات يتلون بثيم المشغل =====
 const pplMiniCss = document.createElement('style');
-pplMiniCss.textContent = '.ppMini{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:6px 10px;border-radius:999px;background:var(--ppl-bg,#0b3b5c);border:1px solid rgba(255,255,255,.16);box-shadow:0 4px 14px rgba(0,0,0,.18)}'
+pplMiniCss.textContent = '.ppMini{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);max-width:calc(100% - 24px);margin:0 12px;min-width:0;box-sizing:border-box;padding:6px 10px;border-radius:999px;background:var(--ppl-bg,#0b3b5c);border:1px solid rgba(255,255,255,.16);box-shadow:0 4px 14px rgba(0,0,0,.18)}'
   + '.ppMiniBtn{width:36px;height:36px;flex:none;border-radius:50%;border:0;background:var(--ppl-btn,#7fd8ff);color:#1a1020;font-size:14px;cursor:pointer;padding:0}'
-  + '.ppMiniSeek{flex:1;min-width:0;accent-color:var(--ppl-btn,#7fd8ff)}'
+  + '.ppMiniSeek{flex:1 1 auto;width:0;min-width:0;accent-color:var(--ppl-btn,#7fd8ff)}'
   + '.ppMiniTime{flex:none;font-size:11px;color:var(--ppl-fg,#fff);font-variant-numeric:tabular-nums;opacity:.9}';
 document.head.append(pplMiniCss);
 // ألوان الثيم على الجذر ليراها كل مشغل صغير حتى قبل فتح المشغل الكبير
