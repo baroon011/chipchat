@@ -33397,62 +33397,33 @@ function pplDraw(t) {
   g.clearRect(0, 0, w, h);
   const a = pplState.audio;
   const playing = !!a && !a.paused;
-  // شدة الإيقاع: من الترددات المنخفضة حين يتوفر التحليل، وإلا إيقاع هادئ
-  let level;
+  const N = 56;
+  const vals = [];
   if (pplState.an && playing) {
     pplState.an.getByteFrequencyData(pplState.data);
-    const n = Math.min(8, pplState.data.length);
-    let sum = 0;
-    for (let i = 0; i < n; i++) sum += pplState.data[i];
-    level = sum / (n * 255);
+    for (let i = 0; i < N; i++) vals.push(pplState.data[Math.floor(i * pplState.data.length / N / 1.6)] / 255);
   } else {
-    level = playing ? 0.3 + 0.25 * Math.sin(t / 260) : 0.06;
+    for (let i = 0; i < N; i++) vals.push(playing ? ((Math.sin(t / 260 + i * 0.45) + 1) / 2) * 0.6 + 0.05 : 0.04);
   }
-  const lv = Math.min(1, level * 1.4);
-  const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.2;
+  const cx = w / 2, cy = h / 2, base = Math.min(w, h) * 0.16;
   const col = getComputedStyle(pp).getPropertyValue('--ppl-btn').trim() || '#7fd8ff';
-  // دوائر متدرجة نابضة
-  for (let k = 3; k >= 0; k--) {
-    const rr = R * (0.7 + k * 0.42) * (1 + lv * (0.12 + k * 0.05));
-    const grad = g.createRadialGradient(cx, cy, rr * 0.6, cx, cy, rr);
-    grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, col);
-    g.globalAlpha = 0.10 + (3 - k) * 0.07 + lv * 0.12;
-    g.fillStyle = grad;
+  g.strokeStyle = col;
+  g.fillStyle = col;
+  g.lineCap = 'round';
+  g.globalAlpha = 0.36;
+  g.lineWidth = Math.max(2, (Math.PI * 2 * base) / N * 0.55);
+  for (let i = 0; i < N; i++) {
+    const ang = (i / N) * Math.PI * 2 - Math.PI / 2;
+    const len = base * 0.4 + vals[i] * base * 1.6;
     g.beginPath();
-    g.arc(cx, cy, rr, 0, Math.PI * 2);
-    g.fill();
-  }
-  // نواة مركزية متوهجة
-  const cr = R * (0.55 + lv * 0.25);
-  const core = g.createRadialGradient(cx, cy, 0, cx, cy, cr);
-  core.addColorStop(0, 'rgba(255,255,255,0.9)');
-  core.addColorStop(0.5, col);
-  core.addColorStop(1, 'rgba(0,0,0,0)');
-  g.globalAlpha = 0.9;
-  g.fillStyle = core;
-  g.beginPath();
-  g.arc(cx, cy, cr, 0, Math.PI * 2);
-  g.fill();
-  // حلقات تتسع مع كل نبضة
-  if (!pplState.rings) pplState.rings = [];
-  if (playing && lv > (pplState.lastLv || 0) + 0.12 && t - (pplState.lastRing || 0) > 380) {
-    pplState.rings.push({ r: R * 0.6, a: 0.9 });
-    pplState.lastRing = t;
-  }
-  pplState.lastLv = lv;
-  for (let i = pplState.rings.length - 1; i >= 0; i--) {
-    const rg = pplState.rings[i];
-    rg.r += 3.4;
-    rg.a *= 0.955;
-    g.beginPath();
-    g.arc(cx, cy, rg.r, 0, Math.PI * 2);
-    g.strokeStyle = col;
-    g.globalAlpha = rg.a;
-    g.lineWidth = 2;
+    g.moveTo(cx + Math.cos(ang) * base, cy + Math.sin(ang) * base);
+    g.lineTo(cx + Math.cos(ang) * (base + len), cy + Math.sin(ang) * (base + len));
     g.stroke();
-    if (rg.a < 0.02) pplState.rings.splice(i, 1);
   }
+  g.globalAlpha = 0.2;
+  g.beginPath();
+  g.arc(cx, cy, base * 0.9, 0, Math.PI * 2);
+  g.fill();
   g.globalAlpha = 1;
 }
 // ربط الصوت بالتحليل: يتم فقط بعد تحميل المقطع بنجاح مع CORS، حتى لا يصمت الصوت
