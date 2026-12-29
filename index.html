@@ -33648,6 +33648,8 @@ function pplGraph() {
     an.fftSize = 128;
     src.connect(an);
     an.connect(ctx.destination);
+    pplState.dest = ctx.createMediaStreamDestination();
+    an.connect(pplState.dest);
     pplState.an = an;
     pplState.data = new Uint8Array(an.frequencyBinCount);
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -33761,7 +33763,7 @@ function pplBuild() {
   a.preload = 'metadata';
   a.crossOrigin = 'anonymous';
   pplState.audio = a;
-  a.addEventListener('ended', () => pplNext(true));
+  a.addEventListener('ended', () => { if (pplRecObj) { pplRecStop(); return; } pplNext(true); });
   a.addEventListener('loadeddata', () => { pplState.loaded = true; pplGraph(); });
   a.addEventListener('timeupdate', () => {
     const d = a.duration || 0;
@@ -34011,8 +34013,165 @@ async function pplFav(id) {
   }
   pplPaintList();
 }
+
+let pplRecObj = null;
+function pplRecBtn(label, fn) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.style.cssText = 'height:44px;padding:0 18px;border-radius:999px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.16);color:#fff;font-size:15px;font-weight:700;cursor:pointer';
+  b.addEventListener('click', fn);
+  return b;
+}
+function pplAddRecBtn() {
+  if (document.getElementById('pplRecBtn')) return;
+  const sb = document.getElementById('pplSetBtn');
+  if (!sb) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.id = 'pplRecBtn';
+  b.className = sb.className;
+  b.setAttribute('aria-label', 'تصوير الأغنية');
+  b.textContent = '⏺';
+  b.addEventListener('click', () => pplRecStart());
+  sb.parentNode.insertBefore(b, sb);
+}
+function pplRoseImage(done) {
+  const src = pplState.roseEl && pplState.roseEl.querySelector('svg');
+  if (!src) { done(null); return; }
+  const clone = src.cloneNode(true);
+  const os = src.querySelectorAll('*');
+  const cs = clone.querySelectorAll('*');
+  for (let i = 0; i < os.length && i < cs.length; i++) {
+    const st = getComputedStyle(os[i]);
+    cs[i].removeAttribute('style');
+    cs[i].removeAttribute('class');
+    cs[i].setAttribute('fill', st.fill);
+    cs[i].setAttribute('opacity', st.opacity);
+  }
+  clone.removeAttribute('style');
+  clone.removeAttribute('class');
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('width', '200');
+  clone.setAttribute('height', '200');
+  const xml = new XMLSerializer().serializeToString(clone);
+  const img = new Image();
+  img.onload = () => done(img);
+  img.onerror = () => done(null);
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+}
+function pplRecFrame(r, t) {
+  const g = r.g, W = r.W, H = r.H, VW = 489, VH = Math.round(H * VW / W);
+  const grd = g.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H / 2, H * 0.7);
+  grd.addColorStop(0, r.tint);
+  grd.addColorStop(1, '#02050a');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = grd;
+  g.fillRect(0, 0, W, H);
+  g.save();
+  g.scale(W / VW, H / VH);
+  pplDrawScene(g, VW, VH, t, !pplState.audio.paused);
+  g.restore();
+  if (r.roseImg) {
+    const b = pplState.bassS || 0, v = pplState.volS || 0;
+    const size = W * 0.6 * (1 + b * 0.07 + v * 0.02);
+    g.save();
+    g.shadowColor = r.main;
+    g.shadowBlur = 3 + b * 12;
+    g.drawImage(r.roseImg, W / 2 - size / 2, H / 2 - size / 2, size, size);
+    g.restore();
+  }
+}
+function pplRecStop() {
+  const r = pplRecObj;
+  if (!r || r.stopped) return;
+  r.stopped = true;
+  pplState.audio.pause();
+  if (r.rec.state !== 'inactive') r.rec.stop();
+}
+function pplRecSave(file) {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function pplRecShare(file) {
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'ChipChat' });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  pplRecSave(file);
+}
+function pplRecStart() {
+  if (pplRecObj) return;
+  const a = pplState.audio;
+  if (!a || !a.src || !pplState.an || !pplState.dest) { pplMsgSet('شغّل الأغنية أولاً ثم اضغط تصوير'); return; }
+  if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) { pplMsgSet('التصوير غير مدعوم في هذا المتصفح'); return; }
+  const mime = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+    .find((m) => MediaRecorder.isTypeSupported(m)) || '';
+  const prevScene = pplState.scene;
+  const recScene = PPL_SCENES[pplState.scene] ? pplState.scene : 'blue';
+  const sc = PPL_SCENES[recScene];
+  const W = 720, H = 1280;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  cv.style.cssText = 'height:80vh;width:auto;max-width:94vw;border-radius:12px;background:#000';
+  const bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center;color:#fff;font-size:14px;text-align:center';
+  const overlay = document.createElement('div');
+  overlay.id = 'pplRec';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:1300;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px;box-sizing:border-box';
+  overlay.append(cv, bar);
+  document.body.append(overlay);
+  const fail = (msg) => { overlay.remove(); pplState.scene = prevScene; pplMsgSet(msg); };
+  let rec, stream;
+  try {
+    stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...pplState.dest.stream.getAudioTracks()]);
+    rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : { videoBitsPerSecond: 2500000 });
+  } catch (e) { fail('تعذّر بدء التصوير على هذا الجهاز'); return; }
+  const chunks = [];
+  const r = { cv, g: cv.getContext('2d'), W, H, rec, chunks, overlay, bar, prevScene, tint: 'rgba(40,60,110,0.6)', main: sc.main, rose: recScene === 'rose', roseImg: null, raf: 0, stopped: false };
+  if (recScene === 'rose') r.tint = 'rgba(120,20,60,0.6)';
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onerror = () => pplRecStop();
+  rec.onstop = () => {
+    cancelAnimationFrame(r.raf);
+    pplState.scene = r.prevScene;
+    pplRecObj = null;
+    const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
+    const ext = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+    const file = new File([new Blob(chunks, { type })], 'chipchat-reel-' + Date.now() + '.' + ext, { type });
+    cv.remove();
+    bar.innerHTML = '';
+    bar.append('تم تجهيز الفيديو ', pplRecBtn('↗ مشاركة', () => pplRecShare(file)), pplRecBtn('⬇ حفظ', () => pplRecSave(file)), pplRecBtn('إغلاق', () => overlay.remove()));
+  };
+  bar.append(pplRecBtn('⏹ إيقاف', () => pplRecStop()));
+  pplRecObj = r;
+  pplRoseImage((img) => { r.roseImg = img; });
+  pplState.scene = recScene;
+  a.currentTime = 0;
+  a.play().then(() => {
+    rec.start(1000);
+    const loop = (t) => {
+      if (r.stopped && rec.state === 'inactive') return;
+      pplRecFrame(r, t);
+      r.raf = requestAnimationFrame(loop);
+    };
+    r.raf = requestAnimationFrame(loop);
+  }).catch(() => fail('اضغط تشغيل ثم تصوير مرة أخرى'));
+}
 function pplOpen() {
   pplBuild();
+  pplAddRecBtn();
   const pp = document.getElementById('pubPlayer');
   pp.hidden = false;
   pplApplyTheme();
