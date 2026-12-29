@@ -34156,7 +34156,7 @@ function pplRecStart() {
   };
   bar.append(pplRecBtn('⏹ إيقاف', () => pplRecStop()));
   pplRecObj = r;
-  pplRoseImage((img) => { r.roseImg = img; });
+  if (r.rose) pplRoseImage((img) => { r.roseImg = img; });
   pplState.scene = recScene;
   a.currentTime = 0;
   a.play().then(() => {
