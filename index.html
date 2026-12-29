@@ -39260,5 +39260,17 @@ async function gcToggleOut() {
     var base = showWelcome;
     showWelcome = function(name){ base(name); bells(); };
   }
-})();</script></body>
+})();</script><script>
+document.addEventListener('click', (e) => {
+  const b = e.target && e.target.closest ? e.target.closest('.pub-tab') : null;
+  if (!b) return;
+  const pp = document.getElementById('pubPlayer');
+  const d = document.createElement('div');
+  d.textContent = 'tab=' + b.dataset.tab + ' | player=' + (pp ? 'موجود hidden=' + pp.hidden : 'غير موجود') + ' | bound=' + (b.dataset.pplBound || 'لا');
+  d.style.cssText = 'position:fixed;left:8px;right:8px;top:110px;z-index:99999;background:#1d4ed8;color:#fff;font:13px sans-serif;padding:8px 10px;border-radius:10px;direction:rtl;word-break:break-word';
+  document.body.append(d);
+  setTimeout(() => d.remove(), 8000);
+}, true);
+</script>
+</body>
 </html>
