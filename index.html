@@ -33409,6 +33409,7 @@ const PPL_SCENES = {
   pink: { main: '#ff50a0', light: '#ffaad2' },
   burgundy: { main: '#c82846', light: '#ff8ca0' },
   purple: { main: '#a05aff', light: '#d2b4ff' },
+  rose: { main: '#e8457a', light: '#ffc2d6', kind: 'rose' },
 };
 const PPL_BUBBLES = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 7, s: 0.15 + Math.random() * 0.5 }));
 const pplDancerImg = new Image();
@@ -33452,6 +33453,11 @@ function pplDrawScene(g, w, h, t, playing) {
   const cx = w / 2, cy = h * 0.5;
   const stageBottom = cy + S / 2;
   const R = 330 * k;
+  const isRose = sc.kind === 'rose';
+  if (isRose && pplState.roseEl) {
+    pplState.roseEl.style.transform = 'scale(' + (1 + b * 0.07 + v * 0.02).toFixed(3) + ')';
+    pplState.roseEl.style.filter = 'drop-shadow(0 0 ' + (3 + b * 12).toFixed(1) + 'px ' + sc.main + ')';
+  }
   // الدائرة المتوهجة
   g.save();
   g.strokeStyle = sc.main;
@@ -33479,6 +33485,7 @@ function pplDrawScene(g, w, h, t, playing) {
     g.stroke();
   }
   g.restore();
+  if (!isRose) {
   // ظل تحت الراقص
   g.save();
   g.globalAlpha = 0.6;
@@ -33514,6 +33521,7 @@ function pplDrawScene(g, w, h, t, playing) {
     g.drawImage(pplDancerImg, -dW / 2, -dH, dW, dH);
     g.restore();
   }
+  }
   // فقاعات صاعدة على الخلفية
   g.strokeStyle = sc.light;
   g.lineWidth = 1.2;
@@ -33531,7 +33539,7 @@ const PPL_THEMES = [
   { id: 'ocean', name: 'الأزرق', price: 0, bg: 'linear-gradient(160deg,#0b3b5c,#06192b)', btn: '#7fd8ff', fg: '#fff' },
   { id: 'pink', name: 'الوردي', price: 20, bg: 'linear-gradient(160deg,#2b1020,#0f0a14)', btn: '#ff9ef5', fg: '#fff' },
   { id: 'mint', name: 'النعناع', price: 20, bg: 'linear-gradient(160deg,#0f4d3e,#062520)', btn: '#9ff0cf', fg: '#fff' },
-  { id: 'rose', name: 'الوردة الراقصة', price: 50, bg: 'radial-gradient(circle at 30% 20%,#ff6fb5,#6b0f3a 70%)', btn: '#ffd1e8', fg: '#fff' },
+  { id: 'rose', name: 'الوردة الراقصة', price: 50, scene: 'rose', deep: '#7a1238', main: '#e8457a', light: '#ffc2d6', bg: 'radial-gradient(circle at 30% 20%,#ff6fb5,#6b0f3a 70%)', btn: '#ffc2d6', fg: '#fff' },
   { id: 'dust', name: 'الغبار', price: 30, bg: 'linear-gradient(160deg,#8c8478,#2e2a26)', btn: '#f3e6c8', fg: '#fff' },
   { id: 'dancer-blue', name: 'الراقص الأزرق', price: 40, scene: 'blue', bg: 'radial-gradient(circle at 50% 42%,#081630,#0e0e12 68%)', btn: '#96cdff', fg: '#fff' },
   { id: 'dancer-pink', name: 'الراقص الوردي', price: 40, scene: 'pink', bg: 'radial-gradient(circle at 50% 42%,#30081e,#0e0e12 68%)', btn: '#ffaad2', fg: '#fff' },
@@ -33559,6 +33567,16 @@ function pplApplyTheme() {
   pp.style.setProperty('--ppl-fg', th.fg);
   pplPushRootVars(th);
   pplState.scene = th.scene || null;
+  const rs = pplState.roseEl;
+  if (rs) {
+    rs.style.display = th.scene === 'rose' ? '' : 'none';
+    if (th.scene === 'rose') {
+      rs.style.setProperty('--rose-1', th.deep);
+      rs.style.setProperty('--rose-2', th.main);
+      rs.style.setProperty('--rose-3', th.light);
+      rs.style.setProperty('--rose-hi', '#fff6fa');
+    }
+  }
   pplRenderThemes();
 }
 function pplMsgSet(t) { const m = document.getElementById('pplMsg'); if (m) m.textContent = t || ''; }
@@ -33687,6 +33705,11 @@ function pplBuild() {
     + '#pubPlayer:not(.ppl-list-open) #pplNow{margin-top:auto}'
     + '#pubPlayer:not(.ppl-list-open) #pplMsg{margin-bottom:auto}'
     + '#pubPlayer.ppl-list-open #pplList{display:flex;background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-radius:16px;padding:6px}';
+  const css3 = document.createElement('style');
+  css3.textContent = '#pubPlayer #pplRose{position:absolute;left:50%;top:50%;width:min(60vw,300px);height:min(60vw,300px);margin-left:calc(min(60vw,300px) / -2);margin-top:calc(min(60vw,300px) / -2);pointer-events:none;z-index:0;display:none}'
+    + '#pubPlayer #pplRose svg{width:100%;height:100%;display:block;overflow:visible}'
+    + '#pubPlayer:not(.ppl-list-open).ppl-idle #pplNow{position:absolute;left:0;right:0;top:calc(50% + min(38vw,185px));margin:0 auto;width:max-content;max-width:88vw;box-sizing:border-box;background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.35);box-shadow:0 6px 18px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.4);border-radius:999px;padding:8px 18px;text-align:center;z-index:2}';
+  document.head.append(css3);
   document.head.append(css2);
   const pp = document.createElement('div');
   pp.id = 'pubPlayer';
@@ -33710,6 +33733,17 @@ function pplBuild() {
     + '<p id="pplMsg" class="ppl-msg"></p>'
     + '<div id="pplList" class="ppl-list"></div></div>';
   document.body.append(pp);
+  const rose = document.createElement('div');
+  rose.id = 'pplRose';
+  if (roseSrc) {
+    const c = roseSrc.cloneNode(true);
+    c.removeAttribute('aria-hidden');
+    c.classList.remove('brand-rose');
+    c.setAttribute('class', 'rose-big');
+    rose.append(c);
+  }
+  pp.insertBefore(rose, pp.querySelector('.ppl-body'));
+  pplState.roseEl = rose;
   const tg = document.createElement('button');
   tg.type = 'button';
   tg.id = 'pplListBtn';
