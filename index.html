@@ -34147,7 +34147,11 @@ async function pplRemux(file) {
   if (!pplFF) {
     const ff0 = new window.FFmpegWASM.FFmpeg();
     const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/';
+    // عامل المكتبة يُحمَّل كنص ثم يُشغَّل من رابط محلي، لأن المتصفح يمنع العامل من نطاق آخر
+    const wTxt = await (await fetch('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js')).text();
+    const classWorkerURL = URL.createObjectURL(new Blob([wTxt], { type: 'text/javascript' }));
     await ff0.load({
+      classWorkerURL,
       coreURL: await window.FFmpegUtil.toBlobURL(base + 'ffmpeg-core.js', 'text/javascript'),
       wasmURL: await window.FFmpegUtil.toBlobURL(base + 'ffmpeg-core.wasm', 'application/wasm'),
     });
@@ -34186,7 +34190,7 @@ function pplRecStart() {
   cv.height = H;
   cv.style.cssText = 'height:80vh;width:auto;max-width:94vw;border-radius:12px;background:#000';
   const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center;color:#fff;font-size:14px;text-align:center';
+  bar.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center;color:#fff;font-size:14px;text-align:center;max-width:94vw;word-break:break-word';
   const overlay = document.createElement('div');
   overlay.id = 'pplRec';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:1300;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px;box-sizing:border-box';
