@@ -33489,6 +33489,12 @@ function pplBuild() {
   + '#pubPlayer #pplList{order:1;flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}'
   + '#pubPlayer .ppl-body > :not(.ppl-head):not(#pplList){order:2}';
   document.head.append(css);
+  const css2 = document.createElement('style');
+  css2.textContent = '#pubPlayer #pplListBtn{align-self:center;flex:none;width:52px;height:26px;border-radius:999px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.4);color:var(--ppl-btn);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:transform .35s ease}'
+    + '#pubPlayer #pplListBtn.open{transform:rotate(180deg)}'
+    + '#pubPlayer #pplList{display:none}'
+    + '#pubPlayer.ppl-list-open #pplList{display:flex;background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-radius:16px;padding:6px}';
+  document.head.append(css2);
   const pp = document.createElement('div');
   pp.id = 'pubPlayer';
   pp.hidden = true;
@@ -33511,6 +33517,19 @@ function pplBuild() {
     + '<p id="pplMsg" class="ppl-msg"></p>'
     + '<div id="pplList" class="ppl-list"></div></div>';
   document.body.append(pp);
+  const tg = document.createElement('button');
+  tg.type = 'button';
+  tg.id = 'pplListBtn';
+  tg.setAttribute('aria-label', 'قائمة الأغاني');
+  tg.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/></svg>';
+  tg.style.order = '0.5';
+  tg.addEventListener('click', () => {
+    const open = !pp.classList.contains('ppl-list-open');
+    pp.classList.toggle('ppl-list-open', open);
+    tg.classList.toggle('open', open);
+    pplWake();
+  });
+  pp.querySelector('.ppl-body').insertBefore(tg, pp.querySelector('#pplList'));
   const a = new Audio();
   a.preload = 'metadata';
   a.crossOrigin = 'anonymous';
