@@ -34349,7 +34349,7 @@ function pplOpen() {
 function pplAddBtn() {
   const old = document.getElementById('pubPlayBtn');
   if (old) old.remove();
-  const tab = pubTabsEl && pubTabsEl.querySelector('.pub-tab[data-tab="player"]');
+  const tab = (pubBox && pubBox.querySelector('.pub-tab[data-tab="player"]')) || (pubTabsEl && pubTabsEl.querySelector('.pub-tab[data-tab="player"]'));
   if (!tab || tab.dataset.pplBound) return;
   tab.dataset.pplBound = '1';
   tab.addEventListener('click', () => {
