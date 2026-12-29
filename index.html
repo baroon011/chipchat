@@ -31963,6 +31963,22 @@ const SB_KEY = 'sb_publishable_VdHobwIJXQy6Yhb74CW0uQ_XoeiHopD';
 const recoveryLink = /type=recovery/.test(location.hash || '');
 let recoveryMode = false;
 const sbClient = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+// تشخيص: أي استدعاء دالة يفشل يُعرض اسمه ورسالته لبضع ثوانٍ
+(function () {
+  const orig = sbClient.rpc.bind(sbClient);
+  sbClient.rpc = (name, args, opts) => orig(name, args, opts).then((r) => {
+    if (r && r.error) {
+      try {
+        const d = document.createElement('div');
+        d.textContent = 'RPC ' + name + ': ' + r.error.message;
+        d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:70px;z-index:99999;background:#7a1238;color:#fff;font:13px sans-serif;padding:8px 10px;border-radius:10px;direction:ltr;text-align:left;word-break:break-word';
+        document.body.append(d);
+        setTimeout(() => d.remove(), 15000);
+      } catch (e) { /* تجاهل */ }
+    }
+    return r;
+  });
+})();
 sbClient.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') recoveryMode = true; });
 // الهدايا المدفوعة تُخصم من الخادم (coin_spend) لا من الرصيد المحلي
 // الخادم هو من يحدد السعر من جدول الأسعار (coin_spend_item)، والتطبيق يرسل المعرّف فقط
