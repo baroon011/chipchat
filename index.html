@@ -34215,9 +34215,10 @@ function pplRecStart() {
     cv.remove();
     bar.innerHTML = '';
     bar.textContent = 'جاري تجهيز الفيديو...';
-    pplRemux(file).catch(() => file).then((f) => {
+    let pplNote = '';
+    pplRemux(file).catch((e) => { pplNote = ' (تعذّر إصلاح المدة: ' + ((e && e.message) || 'خطأ') + ')'; return file; }).then((f) => {
       bar.innerHTML = '';
-      bar.append('تم تجهيز الفيديو ', pplRecBtn('↗ مشاركة', () => pplRecShare(f)), pplRecBtn('⬇ حفظ', () => pplRecSave(f)), pplRecBtn('إغلاق', () => overlay.remove()));
+      bar.append('تم تجهيز الفيديو' + pplNote + ' ', pplRecBtn('↗ مشاركة', () => pplRecShare(f)), pplRecBtn('⬇ حفظ', () => pplRecSave(f)), pplRecBtn('إغلاق', () => overlay.remove()));
     });
   };
   bar.append(pplRecBtn('⏹ إيقاف', () => pplRecStop()));
