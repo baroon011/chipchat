@@ -34042,12 +34042,18 @@ function pplRoseImage(done) {
   const clone = src.cloneNode(true);
   const os = src.querySelectorAll('*');
   const cs = clone.querySelectorAll('*');
+  const rcs = getComputedStyle(pplState.roseEl);
+  const vr = (v) => v.replace(/var\((--[\w-]+)\)/g, (x, n) => rcs.getPropertyValue(n).trim() || x);
   for (let i = 0; i < os.length && i < cs.length; i++) {
-    const st = getComputedStyle(os[i]);
+    const inl = os[i].getAttribute('style');
+    if (!inl) continue;
+    inl.split(';').forEach((d) => {
+      const k = d.indexOf(':');
+      if (k < 0) return;
+      const p = d.slice(0, k).trim();
+      if (p) cs[i].setAttribute(p, vr(d.slice(k + 1).trim()));
+    });
     cs[i].removeAttribute('style');
-    cs[i].removeAttribute('class');
-    cs[i].setAttribute('fill', st.fill);
-    cs[i].setAttribute('opacity', st.opacity);
   }
   clone.removeAttribute('style');
   clone.removeAttribute('class');
@@ -34074,10 +34080,10 @@ function pplRecFrame(r, t) {
   g.restore();
   if (r.roseImg) {
     const b = pplState.bassS || 0, v = pplState.volS || 0;
-    const size = W * 0.6 * (1 + b * 0.07 + v * 0.02);
+    const size = W * 0.6 * (1 + b * 0.16 + v * 0.05);
     g.save();
     g.shadowColor = r.main;
-    g.shadowBlur = 3 + b * 12;
+    g.shadowBlur = 6 + b * 24;
     g.drawImage(r.roseImg, W / 2 - size / 2, H / 2 - size / 2, size, size);
     g.restore();
   }
@@ -34110,6 +34116,12 @@ async function pplRecShare(file) {
   }
   pplRecSave(file);
 }
+function pplHexA(hex, a) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return 'rgba(40,60,110,' + a + ')';
+  const n = parseInt(m[1], 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
 function pplRecStart() {
   if (pplRecObj) return;
   const a = pplState.audio;
@@ -34140,7 +34152,7 @@ function pplRecStart() {
   } catch (e) { fail('تعذّر بدء التصوير على هذا الجهاز'); return; }
   const chunks = [];
   const r = { cv, g: cv.getContext('2d'), W, H, rec, chunks, overlay, bar, prevScene, tint: 'rgba(40,60,110,0.6)', main: sc.main, rose: recScene === 'rose', roseImg: null, raf: 0, stopped: false };
-  if (recScene === 'rose') r.tint = 'rgba(120,20,60,0.6)';
+  r.tint = pplHexA(sc.main, 0.38);
   rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
   rec.onerror = () => pplRecStop();
   rec.onstop = () => {
