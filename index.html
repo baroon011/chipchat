@@ -33493,6 +33493,8 @@ function pplBuild() {
   css2.textContent = '#pubPlayer #pplListBtn{align-self:center;flex:none;width:52px;height:26px;border-radius:999px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.4);color:var(--ppl-btn);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:transform .35s ease}'
     + '#pubPlayer #pplListBtn.open{transform:rotate(180deg)}'
     + '#pubPlayer #pplList{display:none}'
+    + '#pubPlayer:not(.ppl-list-open) #pplNow{margin-top:auto}'
+    + '#pubPlayer:not(.ppl-list-open) #pplMsg{margin-bottom:auto}'
     + '#pubPlayer.ppl-list-open #pplList{display:flex;background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-radius:16px;padding:6px}';
   document.head.append(css2);
   const pp = document.createElement('div');
@@ -33522,7 +33524,7 @@ function pplBuild() {
   tg.id = 'pplListBtn';
   tg.setAttribute('aria-label', 'قائمة الأغاني');
   tg.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/></svg>';
-  tg.style.order = '0.5';
+  tg.style.order = '0';
   tg.addEventListener('click', () => {
     const open = !pp.classList.contains('ppl-list-open');
     pp.classList.toggle('ppl-list-open', open);
