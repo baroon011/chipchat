@@ -5811,6 +5811,15 @@ img.grp-av { display: block; }
     <!-- قائمة الاتصال -->
     <div class="backdrop" id="personMenu" hidden>
       <div class="menu">
+        <button class="pm-x" type="button" aria-label="إغلاق">×</button>
+        <button class="row pm-del" type="button" data-person-act="mod-del-post" hidden>
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+          <span>حذف المنشور</span>
+        </button>
+        <button class="row pm-del" type="button" data-person-act="mod-del-cmt" hidden>
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+          <span>حذف التعليق</span>
+        </button>
         <button class="row" type="button" data-person-act="dm">
           <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
           <span data-i18n="dm.startChat"></span>
@@ -5861,7 +5870,12 @@ img.grp-av { display: block; }
         </button>
       </div>
     </div>
-    <div id="dmWindows"></div>
+    <style id="pmModCss">
+#personMenu .menu { position: relative; }
+#personMenu .pm-x { position: absolute; top: 6px; inset-inline-end: 6px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 24px; line-height: 1; cursor: pointer; z-index: 2; }
+#personMenu .pm-x:active { background: rgba(127,127,127,.2); }
+</style>
+<div id="dmWindows"></div>
     <!-- شاشة المكالمة: تصغير وإغلاق أعلى الشاشة، وفي الأسفل: كتم الصوت (يسار) وإنهاء (وسط) وتبديل الكاميرا (يمين) -->
     <div class="ca-screen" id="callScreen" hidden>
       <div class="ca-top">
@@ -9991,6 +10005,9 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
       row('mod-mute').hidden = true;
       row('mod-move').hidden = true;
     }
+    // حذف المنشور أو التعليق: للمالك والمشرف في قنوات النشر فقط (يمرّره ctx)
+    row('mod-del-post').hidden = !(ctx.canModerate && ctx.postId);
+    row('mod-del-cmt').hidden = !(ctx.canModerate && ctx.cmtId);
     personMenu.hidden = false;
   }
 
@@ -10000,6 +10017,7 @@ function initDm({ onCall = () => {}, onMod = () => {}, onBlock = () => {}, onPer
 
   personMenu.addEventListener('click', (e) => {
     if (e.target === personMenu) return closePersonMenu();
+    if (e.target.closest('.pm-x')) return closePersonMenu();
     const row = e.target.closest('[data-person-act]');
     if (!row || !personCur) return;
     const act = row.dataset.personAct;
@@ -10241,7 +10259,7 @@ function feedCommentRow(c, pid) {
   tx.dataset.id = c.id;
   // الضغط على اسم المعلّق يفتح صفحته، والضغط المطوّل يفتح قائمة الشخص، ولا يصل إلى حذف التعليق
   const who = feedMk('b', '', feedName(c.nick));
-  feedNameHold(who, c.nick);
+  feedNameHold(who, c.nick, () => feedPersonCtx(pid, c.id, c.authorId));
   tx.append(who, ' ', feedMk('small', 'rpTime', timeAgo(c.at)));
   if (c.to) tx.append(` ↩ ${feedName(c.to)}`);
   tx.append(`: ${feedText(c)}`);
@@ -10302,7 +10320,7 @@ function feedPostEl(p) {
   }
   // الضغط المطوّل على اسم صاحب المنشور يفتح قائمة الشخص نفسها، ولا يفتح قائمة المنشور
   const nameEl = feedMk('span', '', `${p.pubName || feedName(p.nick)} • ${timeAgo(p.at)}`);
-  feedNameHold(nameEl, p.nick);
+  feedNameHold(nameEl, p.nick, () => feedPersonCtx(p.id, null, p.authorId));
   hd.append(av, nameEl);
   card.append(hd);
 
@@ -10756,7 +10774,7 @@ function feedOnTap(p, target) {
 
 // اسم شخص داخل منشور أو تعليق: ضغطة = صفحته الشخصية، ضغطة مطوّلة = قائمة الشخص الموحدة
 // stopPropagation يمنع الضغطة المطوّلة من فتح قائمة المنشور أو حذف التعليق
-function feedNameHold(el, nick) {
+function feedNameHold(el, nick, getCtx) {
   let timer = null;
   let fired = false;
   const cancel = () => {
@@ -10770,7 +10788,11 @@ function feedNameHold(el, nick) {
     timer = setTimeout(() => {
       timer = null;
       fired = true;
-      if (window.ccPersonMenu) window.ccPersonMenu({ name: nick }, {});
+      if (window.ccPersonMenu) {
+        const c = (getCtx && getCtx()) || {};
+        const { id, ...rest } = c;
+        window.ccPersonMenu({ id: id || undefined, name: nick }, rest);
+      }
     }, 500);
   });
   el.addEventListener('pointerup', cancel);
@@ -31387,7 +31409,42 @@ async function personAct(act, p, ctx = {}) {
   personNote(msg.replace('{name}', p.name || ''), ctx);
 }
 // المشرف: في القناة الطرد والحظر عبر دوال القناة، وفي الدردشة العامة عبر إجراءات الغرفة
+// صلاحية الإدارة في قناة النشر: المالك أو المشرف (نفس دالة pub_can_publish)
+let pubModOk = false;
+let pubModFor = null;
+async function pubRefreshMod() {
+  const ch = currentChan;
+  if (!ch || !pubIsChan(ch)) return;
+  try {
+    const r = await sbClient.rpc('pub_can_publish', { p_channel: ch.id });
+    pubModOk = !r.error && r.data === true;
+  } catch (e) { pubModOk = false; }
+  pubModFor = ch.id;
+}
+// سياق قائمة الشخص: في قنوات النشر يُضاف المعرّف والصلاحية ومعرّف المنشور/التعليق
+function feedPersonCtx(pid, cid, authorId) {
+  const ctx = { id: authorId || undefined };
+  const post = feedFind('post', pid);
+  if (!post || !post.pub || !currentChan || !pubIsChan(currentChan)) return ctx;
+  ctx.chanId = currentChan.id;
+  ctx.canModerate = pubModOk && pubModFor === currentChan.id;
+  ctx.postId = String(pid);
+  if (cid) ctx.cmtId = String(cid);
+  return ctx;
+}
+// حذف تعليق من قبل المشرف: لا تمرّ عبر feedDeleteComment لأنها تسمح لصاحب المنشور وكاتب التعليق فقط
+async function pubModDelComment(pid, cid) {
+  const post = feedFind('post', pid);
+  if (!post || !confirm(t('feed.confirmDeleteComment'))) return;
+  try {
+    await feedServer.delComment(cid, pid);
+    post.comments = await feedServer.loadComments(pid);
+    feedRender();
+  } catch (e) { pubMsg(t('at.common.failed')); }
+}
 async function modPerson(act, p, ctx = {}) {
+  if (act === 'del-post') return feedDeletePost(ctx.postId);
+  if (act === 'del-cmt') return pubModDelComment(ctx.postId, ctx.cmtId);
   if (ctx.chanId) {
     if (act === 'kick') {
       const { error } = await sbClient.rpc('chan_kick', { cid: ctx.chanId, target: p.id });
@@ -34480,6 +34537,7 @@ async function pubLoadComments(pid) {
     const parent = c.reply_to ? byId.get(c.reply_to) : null;
     return {
       id: c.id,
+      authorId: c.author_id,
       parent: c.reply_to || null,
       nick: c.author_id === meId ? FEED_ME : (names.get(c.author_id) || ''),
       to: parent ? (names.get(parent.author_id) || '') : '',
@@ -34529,6 +34587,7 @@ async function loadPubPosts() {
   if (!currentChan || !pubIsChan(currentChan)) return;
   const chan = currentChan;
   pubLoadedFor = chan.id;
+  pubRefreshMod();
   const list = document.getElementById('chanChatList');
   if (!list) return;
   const { data, error } = await sbClient.from('pub_posts').select('id,body,author_id,media_path,media_kind,media_name,created_at').eq('channel_id', chan.id).order('created_at', { ascending: false }).limit(50);
@@ -34548,7 +34607,7 @@ async function loadPubPosts() {
     const kind = r.media_kind === 'image' || r.media_kind === 'video' || r.media_kind === 'audio' ? r.media_kind : 'file';
     const id = String(r.id);
     return {
-      id, pub: true, channelId: chan.id,
+      id, pub: true, channelId: chan.id, authorId: r.author_id,
       nick: r.author_id === meId ? FEED_ME : (names.get(r.author_id) || ''),
       pubName: chan.name || '', pubAvatar: chan.data && chan.data.avatar ? chanAvatarUrl(chan.data.avatar) : '',
       text: r.body || '', at: new Date(r.created_at).getTime() || Date.now(), bg: '',
