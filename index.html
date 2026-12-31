@@ -5892,6 +5892,8 @@ img.grp-av { display: block; }
 #pubPlayer .ppl-figrow b { min-width:120px; text-align:center; font-size:14px; }
 #pubPlayer .ppl-fig-arrow { width:44px; height:44px; font-size:22px; padding:0; border-radius:50%; }
 #pubPlayer .ppl-fig[hidden] { display:none !important; }
+#pubPlayer .ppl-thumb{width:120px;height:120px;max-width:100%;border-radius:14px;display:block}
+#pubPlayer .ppl-set-top{display:flex;justify-content:flex-start}
 #pubAlbumPick { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 10px; border: 1px solid var(--line, rgba(0,0,0,.15)); background: var(--surface, #fff); color: inherit; font-size: 14px; }
 </style>
 <div id="dmWindows"></div>
@@ -33901,6 +33903,7 @@ function pplBuild() {
     + '<input id="pplSeek" type="range" min="0" max="1000" value="0">'
     + '<div class="ppl-ctl"><span id="pplTime" style="font-size:12px">0:00</span></div>'
     + '<div id="pplSettings" class="ppl-settings" hidden>'
+    + '<div class="ppl-set-top"><button type="button" id="pplSetClose" class="ppl-chip">✕ إغلاق القائمة</button></div>'
     + '<div class="ppl-tools"><button type="button" id="pplFavOnly" class="ppl-chip">♡ المفضلة فقط</button>'
     + '<button type="button" id="pplPlaySel" class="ppl-chip">▶ شغّل المحدد بالتوالي</button>'
     + '<button type="button" id="pplClearSel" class="ppl-chip">إلغاء التحديد</button></div>'
@@ -33987,8 +33990,10 @@ function pplBuild() {
   document.getElementById('pplSetBtn').addEventListener('click', () => {
     const box = document.getElementById('pplSettings');
     box.hidden = !box.hidden;
+    if (!box.hidden) pplFigPaint();
     pplWake();
   });
+  document.getElementById('pplSetClose').addEventListener('click', () => { document.getElementById('pplSettings').hidden = true; });
   pp.addEventListener('pointerdown', (e) => {
     pplWake();
     // لمسة خارج قائمة الإعدادات تغلقها
@@ -34694,6 +34699,38 @@ function pplFigPaint() {
   pk.hidden = pplTheme().scene === 'rose';
   const name = pk.querySelector('b');
   if (name) name.textContent = PPL_FIG_NAME[pplFigKey()];
+  pplFigThumb();
+}
+// صورة معاينة صغيرة: لون الثيم وشكل الحالة المختارة داخله
+function pplFigThumb() {
+  const cv = document.getElementById('pplFigThumb');
+  if (!cv) return;
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const th = pplTheme();
+  const glow = th.btn || '#ffaad2';
+  g.clearRect(0, 0, W, H);
+  const bg = g.createRadialGradient(W / 2, H * 0.42, 10, W / 2, H / 2, W * 0.7);
+  bg.addColorStop(0, glow + '55');
+  bg.addColorStop(1, '#0a0a10');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = glow; g.lineWidth = 4;
+  g.beginPath(); g.arc(W / 2, H / 2, W * 0.42, 0, Math.PI * 2); g.stroke();
+  const key = pplFigKey();
+  if (key === 'none') return;
+  const img = key === 'dancer' ? pplDancerImg : PPL_FIG_IMG[key];
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const src = pplFigTint(key, img, '#000000');
+  if (!src) return;
+  const dH = H * 0.7, dW = dH * (img.naturalWidth / img.naturalHeight);
+  const x = W / 2 - dW / 2, y = H * 0.86 - dH;
+  g.save();
+  g.shadowColor = glow; g.shadowBlur = 16;
+  g.drawImage(src, x, y, dW, dH);
+  g.shadowBlur = 5;
+  g.drawImage(src, x, y, dW, dH);
+  g.restore();
 }
 function pplFigEnsure() {
   const box = document.getElementById('pplThemes');
@@ -34702,7 +34739,7 @@ function pplFigEnsure() {
     const pk = document.createElement('div');
     pk.id = 'pplFigPicker';
     pk.className = 'ppl-fig';
-    pk.innerHTML = '<p class="ppl-sub">الشكل في الثيم</p><div class="ppl-figrow"><button type="button" class="ppl-chip ppl-fig-arrow" data-d="-1" aria-label="الشكل السابق">‹</button><b></b><button type="button" class="ppl-chip ppl-fig-arrow" data-d="1" aria-label="الشكل التالي">›</button></div>';
+    pk.innerHTML = '<p class="ppl-sub">الشكل في الثيم</p><canvas id="pplFigThumb" class="ppl-thumb" width="240" height="240"></canvas><div class="ppl-figrow"><button type="button" class="ppl-chip ppl-fig-arrow" data-d="-1" aria-label="الشكل السابق">‹</button><b></b><button type="button" class="ppl-chip ppl-fig-arrow" data-d="1" aria-label="الشكل التالي">›</button></div>';
     pk.querySelectorAll('.ppl-fig-arrow').forEach((b) => b.addEventListener('click', () => pplFigStep(+b.dataset.d)));
     const lbl = box.previousElementSibling;
     (lbl || box).before(pk);
