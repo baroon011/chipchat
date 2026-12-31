@@ -34128,6 +34128,7 @@ async function pplLoadAlbums() {
   pplAlbums = error ? [] : (data || []);
   pplAlbumsFor = chan.id;
   pplPaintList();
+  pplPaintChanBox();
   pubPaintAlbumPick();
 }
 function pplAlbumTitle(id) { const a = pplAlbums.find((x) => x.id === id); return a ? a.title : ''; }
@@ -34152,7 +34153,6 @@ function pplPaintBar() {
     kids.push(chip('الألبومات', pplView === 'albums', () => { pplView = 'albums'; pplPaintList(); }));
     if (manage && pplView === 'albums') kids.push(chip('＋ ألبوم جديد', false, pplAlbumNew));
   }
-  if (manage) kids.push(chip(pplHeadOn() ? '🖼 هوية القناة في الفيديو: ظاهرة' : '🖼 هوية القناة في الفيديو: مخفية (تظهر العلامة المائية)', false, () => pplSetHead(!pplHeadOn())));
   bar.replaceChildren(...kids);
 }
 function pplPaintAlbums(list) {
@@ -34238,18 +34238,35 @@ function pplMoveSel(t) {
 function pubPaintAlbumPick() {
   if (!pubBox) return;
   let sel = document.getElementById('pubAlbumPick');
-  const ok = pubModOk && currentChan && pubModFor === currentChan.id && pplAlbumsFor === currentChan.id && pplAlbums.length;
+  const ok = pubModOk && currentChan && pubModFor === currentChan.id && pplAlbumsFor === currentChan.id;
   if (!ok) { if (sel) sel.remove(); return; }
   if (!sel) {
     sel = document.createElement('select');
     sel.id = 'pubAlbumPick';
     sel.setAttribute('aria-label', 'الألبوم');
+    sel.addEventListener('change', pubAlbumPickChanged);
     const row = pubBox.querySelector('.pub-row');
     if (row) row.before(sel); else pubBox.append(sel);
   }
   const keep = sel.value;
-  sel.replaceChildren(new Option('بدون ألبوم', ''), ...pplAlbums.map((a) => new Option(a.title, a.id)));
+  sel.replaceChildren(
+    new Option('بدون ألبوم', ''),
+    ...pplAlbums.map((a) => new Option('📀 ' + a.title, a.id)),
+    new Option('＋ ألبوم جديد…', '__new__'));
   sel.value = pplAlbums.some((a) => a.id === keep) ? keep : '';
+}
+async function pubAlbumPickChanged() {
+  const sel = document.getElementById('pubAlbumPick');
+  if (!sel || sel.value !== '__new__') return;
+  const title = (prompt('اسم الألبوم الجديد') || '').trim();
+  sel.value = '';
+  if (!title || !currentChan) return;
+  const { data, error } = await sbClient.rpc('pub_album_create', { p_channel: currentChan.id, p_title: title });
+  if (error) { pubMsg('تعذّر إنشاء الألبوم: ' + error.message); return; }
+  await pplLoadAlbums();
+  const s2 = document.getElementById('pubAlbumPick');
+  if (s2 && data && [...s2.options].some((o) => o.value === String(data))) s2.value = String(data);
+  pubMsg('تم إنشاء الألبوم، وسيُنشر فيه المنشور التالي');
 }
 async function pplSetHead(on) {
   if (!currentChan) return;
@@ -34276,6 +34293,16 @@ function pplPaintChanBox() {
   const b = document.createElement('b');
   b.textContent = c.name || '';
   box.append(b);
+  if (pplCanManage()) {
+    const tg = document.createElement('button');
+    tg.type = 'button';
+    tg.className = 'ppl-chip';
+    tg.style.cssText = 'font-size:12px;padding:3px 10px;margin-inline-start:4px;flex:none';
+    tg.textContent = pplHeadOn() ? 'إخفاء' : 'إظهار';
+    tg.setAttribute('aria-label', pplHeadOn() ? 'إخفاء الصورة والاسم من الفيديو' : 'إظهار الصورة والاسم في الفيديو');
+    tg.addEventListener('click', () => pplSetHead(!pplHeadOn()));
+    box.append(tg);
+  }
 }
 // تهيئة صورة القناة للتصوير (تظهر فقط إذا فعّل المالك الخيار)
 function pplHeadPrep(r) {
