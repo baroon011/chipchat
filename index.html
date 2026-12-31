@@ -34749,6 +34749,25 @@ function pplFigEnsure() {
   }
   pplFigPaint();
 }
+const PPL_FIG_PAD = 40;
+const PPL_FIG_GLOW = {};
+function pplFigGlow(src, glow, dW, dH) {
+  const W = Math.round(dW), H = Math.round(dH);
+  const key = glow + '|' + W + 'x' + H + '|' + (src.__id || (src.__id = Math.random()));
+  if (PPL_FIG_GLOW[key]) return PPL_FIG_GLOW[key];
+  if (Object.keys(PPL_FIG_GLOW).length > 60) Object.keys(PPL_FIG_GLOW).forEach((k) => delete PPL_FIG_GLOW[k]);
+  const c = document.createElement('canvas');
+  c.width = W + PPL_FIG_PAD * 2;
+  c.height = H + PPL_FIG_PAD * 2;
+  const x = c.getContext('2d');
+  x.shadowColor = glow;
+  x.shadowBlur = 22;
+  x.drawImage(src, PPL_FIG_PAD, PPL_FIG_PAD, W, H);
+  x.shadowBlur = 8;
+  x.drawImage(src, PPL_FIG_PAD, PPL_FIG_PAD, W, H);
+  PPL_FIG_GLOW[key] = c;
+  return c;
+}
 // رسم الشكل: القاعدة عند base، وطوله 0.68 من S، ويتحرك حسب حالته
 function pplDrawFig(g, cx, base, S, t, beat, color, glow) {
   const key = pplFigKey();
@@ -34768,15 +34787,14 @@ function pplDrawFig(g, cx, base, S, t, beat, color, glow) {
   else if (kind === 'glow') { sx = sy = 1 + Math.sin(sec * 0.9) * 0.01; blur = 16 + Math.sin(sec * 0.9) * 6 + beat * 10; a = 0.85; }
   const dH = 0.68 * S;
   const dW = dH * (img.naturalWidth / img.naturalHeight);
+  // الوهج يُرسم مرة واحدة ويُخزَّن مؤقتاً، بدل تشويش الصورة كل إطار (أخف على الهاتف)
+  const gl = pplFigGlow(src, glow, dW, dH);
   g.save();
   g.translate(cx, base + dy * S);
   g.rotate(rot);
   g.scale(sx, sy);
-  g.globalAlpha = a;
-  g.shadowColor = glow;
-  g.shadowBlur = blur;
-  g.drawImage(src, -dW / 2, -dH, dW, dH);
-  g.shadowBlur = 4 + beat * 8;
+  g.globalAlpha = a * (0.6 + 0.4 * Math.min(1, beat * 2));
+  g.drawImage(gl, -dW / 2 - PPL_FIG_PAD, -dH - PPL_FIG_PAD, dW + PPL_FIG_PAD * 2, dH + PPL_FIG_PAD * 2);
   g.globalAlpha = 1;
   g.drawImage(src, -dW / 2, -dH, dW, dH);
   g.restore();
