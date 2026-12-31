@@ -34393,7 +34393,7 @@ function pplDrawHead(g, r) {
 }
 // العلامة المائية الإجبارية: شعار التطبيق واسمه بشكل صغير أسفل الفيديو في المنتصف
 function pplDrawWatermark(g, r) {
-  const txt = 'شيبشات';
+  const txt = 'ChipChat';
   g.save();
   g.globalAlpha = 0.85;
   g.shadowColor = 'rgba(0,0,0,.6)';
@@ -34423,7 +34423,7 @@ async function pplRenameTrack(t) {
   pplPaintList();
 }
 // ----- الوردة الراقصة: بتلات تتفاعل كل واحدة مع نطاقها الصوتي -----
-const PPL_ROSE_EDGES = [0.004, 0.012, 0.03, 0.06, 0.12, 0.22, 0.36, 0.55, 0.8];
+const PPL_ROSE_EDGES = [0.0078, 0.0234, 0.0469, 0.094, 0.156, 0.25, 0.375, 0.5625, 1.0];
 const PPL_ROSE_P = {
   A: new Path2D('M0,0 C 0.1512,-0.2 0.27,-0.85 0,-1 C -0.2376,-0.85 -0.1512,-0.2 0,0 Z'),
   B: new Path2D('M0,0 C 0.0924,-0.2 0.165,-0.85 0,-1 C -0.1452,-0.85 -0.0924,-0.2 0,0 Z'),
@@ -34484,8 +34484,8 @@ function pplRoseDraw(g, w, h, t, freq, playing) {
     for (const p of PPL_ROSE_PETALS) {
       if (p.grp !== grp) continue;
       const v = B[p.band];
-      const L = 1 + v * 0.12;
-      const W = 1 - v * 0.03;
+      const L = 1 + v * 0.2;
+      const W = 1 - v * 0.05;
       g.save();
       g.translate(100, 100);
       g.rotate(p.a * Math.PI / 180);
@@ -34568,8 +34568,8 @@ function pplRoseDomLoop(t) {
     svg.querySelectorAll('g[data-grp]').forEach((g) => g.setAttribute('transform', 'rotate(' + (g.dataset.grp === '0' ? sOut : sIn).toFixed(2) + ' 100 100)'));
     svg.querySelectorAll('use[data-band]').forEach((u) => {
       const v = B[+u.dataset.band];
-      const L = 1 + v * 0.12;
-      const W = 1 - v * 0.03;
+      const L = 1 + v * 0.2;
+      const W = 1 - v * 0.05;
       u.setAttribute('transform', 'translate(100 100) rotate(' + u.dataset.a + ') scale(' + (u.dataset.s * W).toFixed(2) + ' ' + (u.dataset.s * L).toFixed(2) + ')');
       u.setAttribute('stroke-opacity', (0.5 + 0.5 * v).toFixed(2));
     });
