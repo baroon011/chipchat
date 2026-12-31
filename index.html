@@ -33549,9 +33549,10 @@ function pplDrawScene(g, w, h, t, playing) {
   const R = 330 * k;
   const isRose = sc.kind === 'rose';
   if (isRose && pplState.roseEl) {
-    pplState.roseEl.style.transform = 'scale(' + (1 + b * 0.07 + v * 0.02).toFixed(3) + ')';
-    pplState.roseEl.style.filter = 'drop-shadow(0 0 ' + (3 + b * 12).toFixed(1) + 'px ' + sc.main + ')';
+    pplState.roseEl.style.transform = 'scale(' + (1 + b * 0.22 + v * 0.08).toFixed(3) + ')';
+    pplState.roseEl.style.filter = 'drop-shadow(0 0 ' + (3 + b * 26).toFixed(1) + 'px ' + sc.main + ')';
   }
+  if (isRose) return;
   // الدائرة المتوهجة
   g.save();
   g.strokeStyle = sc.main;
@@ -34056,6 +34057,13 @@ function pplPaintList() {
       if (pplAlbums.length) mv.append(pplMoveSel(t));
       else { const no = document.createElement('span'); no.style.opacity = '.75'; no.textContent = 'أنشئ ألبوماً أولاً من زر الألبومات'; mv.append(no); }
       mv.addEventListener('click', (e) => e.stopPropagation());
+      const rn = document.createElement('button');
+      rn.type = 'button';
+      rn.className = 'ppl-chip';
+      rn.style.cssText = 'font-size:12px;padding:2px 8px;flex:none';
+      rn.textContent = '✎ اسم الأغنية';
+      rn.addEventListener('click', (e) => { e.stopPropagation(); pplRenameTrack(t); });
+      mv.append(rn);
       tx.append(mv);
     }
     const fv = document.createElement('button');
@@ -34401,6 +34409,17 @@ function pplDrawWatermark(g, r) {
   g.fillText(txt, x + lw + gap, y);
   g.restore();
 }
+// تغيير اسم الأغنية (للمالك والمشرف)
+async function pplRenameTrack(t) {
+  const cur = t.title || '';
+  const title = (prompt('اسم الأغنية', cur) || '').trim();
+  if (!title || title === cur) return;
+  const { error } = await sbClient.rpc('pub_track_rename', { p_post: t.id, p_title: title });
+  if (error) { pplMsgSet('تعذّر تغيير الاسم: ' + error.message); return; }
+  t.title = title;
+  pplMsgSet('تم تغيير اسم الأغنية');
+  pplPaintList();
+}
 let pplRecObj = null;
 function pplRecBtn(label, fn) {
   const b = document.createElement('button');
@@ -34476,7 +34495,7 @@ function pplRecFrame(r, t) {
   pplDrawScene(g, VW, VH, t, !pplState.audio.paused);
   g.restore();
   pplDrawHead(g, r);
-  if (!pplState.scene) pplDrawRing(g, VW, VH, t, !pplState.audio.paused, document.getElementById('pubPlayer'));
+  if (!pplState.scene) pplDrawRing(g, W, H, t, !pplState.audio.paused, document.getElementById('pubPlayer'));
   if (r.rose && pplState.roseEl && !r.roseBusy && t - (r.roseAt || 0) > 120) {
     r.roseAt = t;
     r.roseBusy = true;
@@ -34484,7 +34503,7 @@ function pplRecFrame(r, t) {
   }
   if (r.roseImg) {
     const b = pplState.bassS || 0, v = pplState.volS || 0;
-    const size = W * 0.6 * (1 + b * 0.16 + v * 0.05);
+    const size = W * 0.6 * (1 + b * 0.3 + v * 0.1);
     g.save();
     g.shadowColor = r.main;
     g.shadowBlur = 6 + b * 24;
