@@ -33608,7 +33608,7 @@ function pplDrawScene(g, w, h, t, playing) {
   g.stroke();
   g.restore();
   // الراقص: صورته السوداء بتوهج بلون الثيم، تنبض من قدميه مع البيس
-  pplDrawFig(g, cx, stageBottom - 0.13 * S, S, t, b, sc.main, sc.main);
+  pplDrawFig(g, cx, stageBottom - 0.13 * S, S, t, b, '#000000', sc.main);
   }
   // فقاعات صاعدة على الخلفية
   g.strokeStyle = sc.light;
@@ -33803,7 +33803,7 @@ function pplDrawRing(g, w, h, t, playing, pp) {
   g.fillStyle = pal.light; g.shadowColor = pal.glow; g.shadowBlur = 10 + peak * 18;
   g.beginPath(); g.arc(cx, cy, 5 + peak * 4, 0, Math.PI * 2); g.fill();
   g.restore();
-  pplDrawFig(g, cx, cy + 0.37 * Math.min(w * 0.88, 430), Math.min(w * 0.88, 430), t, peak, pal.mid, pal.glow);
+  pplDrawFig(g, cx, cy + 0.37 * Math.min(w * 0.88, 430), Math.min(w * 0.88, 430), t, peak, '#000000', pal.glow);
 }
 // ربط الصوت بالتحليل: يتم فقط بعد تحميل المقطع بنجاح مع CORS، حتى لا يصمت الصوت
 function pplGraph() {
@@ -33843,6 +33843,7 @@ function pplBuild() {
   '#pubPlayer .ppl-chip{border:1px solid var(--ppl-btn);background:rgba(0,0,0,.2);color:var(--ppl-fg);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}' +
   '#pubPlayer .ppl-chip.on{background:var(--ppl-btn);color:#1a1020}' +
   '#pubPlayer .ppl-settings{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:14px;background:rgba(0,0,0,.35)}' +
+  '#pubPlayer #pplSettings{max-height:55vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}' +
   '#pubPlayer .ppl-tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}' +
   '#pubPlayer .ppl-sub{margin:0;font-size:12px;opacity:.8;text-align:center}' +
   '#pubPlayer .ppl-msg{margin:0;font-size:12px;text-align:center;opacity:.85;min-height:14px}' +
@@ -34702,7 +34703,8 @@ function pplFigEnsure() {
     pk.className = 'ppl-fig';
     pk.innerHTML = '<p class="ppl-sub">الشكل في الثيم</p><div class="ppl-figrow"><button type="button" class="ppl-chip ppl-fig-arrow" data-d="-1" aria-label="الشكل السابق">‹</button><b></b><button type="button" class="ppl-chip ppl-fig-arrow" data-d="1" aria-label="الشكل التالي">›</button></div>';
     pk.querySelectorAll('.ppl-fig-arrow').forEach((b) => b.addEventListener('click', () => pplFigStep(+b.dataset.d)));
-    box.after(pk);
+    const lbl = box.previousElementSibling;
+    (lbl || box).before(pk);
   }
   pplFigPaint();
 }
