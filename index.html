@@ -33561,7 +33561,7 @@ function pplDrawScene(g, w, h, t, playing) {
     pplState.roseEl.style.transform = 'scale(' + (1 + b * 0.22 + v * 0.08).toFixed(3) + ')';
     pplState.roseEl.style.filter = 'drop-shadow(0 0 ' + (3 + b * 26).toFixed(1) + 'px ' + sc.main + ')';
   }
-  if (isRose) { pplRoseDraw(g, w, h, t, freq, playing); return; }
+  if (isRose) { pplNightBg(g, w, h, t); pplRoseDraw(g, w, h, t, freq, playing); return; }
   // الدائرة المتوهجة
   g.save();
   g.strokeStyle = sc.main;
@@ -33705,6 +33705,7 @@ const PPL_NIGHT_PAL = {
   pink: { deep: '#14061a', mid: '#b03a8a', glow: '#ff9ef5', light: '#ffe6fc' },
   mint: { deep: '#031410', mid: '#21a383', glow: '#9ff0cf', light: '#e6fff5' },
   dust: { deep: '#120f0c', mid: '#8c7e6a', glow: '#f3e6c8', light: '#fff8ea' },
+  rose: { deep: '#1e0714', mid: '#c2306a', glow: '#ff7ab5', light: '#ffe0ef' },
 };
 function pplSeeded(seed) { let v = seed; return () => { v = (v * 16807) % 2147483647; return v / 2147483647; }; }
 const PPL_NIGHT_STARS = (() => { const r = pplSeeded(42); return Array.from({ length: 90 }, () => ({ x: r(), y: r(), rr: 0.5 + Math.pow(r(), 3) * 1.8, ph: r() * Math.PI * 2, f: 0.8 + r() * 2.6, cross: r() < 0.12 })); })();
@@ -34793,8 +34794,9 @@ function pplDrawFig(g, cx, base, S, t, beat, color, glow) {
   g.translate(cx, base + dy * S);
   g.rotate(rot);
   g.scale(sx, sy);
-  g.globalAlpha = a * (0.6 + 0.4 * Math.min(1, beat * 2));
-  g.drawImage(gl, -dW / 2 - PPL_FIG_PAD, -dH - PPL_FIG_PAD, dW + PPL_FIG_PAD * 2, dH + PPL_FIG_PAD * 2);
+  const gs = 1 + beat * 0.08;
+  g.globalAlpha = a * (0.45 + 0.55 * Math.min(1, beat * 2.5));
+  g.drawImage(gl, (-dW / 2 - PPL_FIG_PAD) * gs, (-dH - PPL_FIG_PAD) * gs, (dW + PPL_FIG_PAD * 2) * gs, (dH + PPL_FIG_PAD * 2) * gs);
   g.globalAlpha = 1;
   g.drawImage(src, -dW / 2, -dH, dW, dH);
   g.restore();
