@@ -33285,7 +33285,7 @@ function openChanView(c) {
   pubMinChan = null; pubMiniPaint();
   const pubOn = pubIsChan(c);
   document.getElementById('pubTabs').hidden = !pubOn;
-  document.getElementById('pubTabs').classList.add('away');
+  document.getElementById('pubTabs').classList.remove('away');
   document.getElementById('pubOwnerFollow').hidden = !pubOn || c.role === 'owner';
   paintPubVerifyHead(c);
   pubBarPlace();
@@ -34854,8 +34854,8 @@ function pplRecFrame(r, t) {
   g.scale(W / VW, H / VH);
   pplDrawScene(g, VW, VH, t, !pplState.audio.paused);
   g.restore();
-  pplDrawHead(g, r);
   if (!pplState.scene) pplDrawRing(g, W, H, t, !pplState.audio.paused, document.getElementById('pubPlayer'));
+  pplDrawHead(g, r);
   if (r.rose && pplState.roseEl && !r.roseBusy && t - (r.roseAt || 0) > 120) {
     r.roseAt = t;
     r.roseBusy = true;
