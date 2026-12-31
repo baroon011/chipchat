@@ -6052,7 +6052,7 @@ img.grp-av { display: block; }
       <div id="ccOrderStrip" class="cc-order-strip"></div>
       <div class="chan-bar" id="chanBar"></div>
       <div class="race-strip" id="raceStrip" hidden></div>
-      <div class="pub-tabs away" id="pubTabs" hidden>
+      <div class="pub-tabs" id="pubTabs" hidden>
         <button type="button" class="pub-tab on" data-tab="top">⭐ أفضل 10</button>
         <button type="button" class="pub-tab" data-tab="music">🎵 الموسيقى</button>
         <button type="button" class="pub-tab" data-tab="video">🎬 الفيديوهات</button>
@@ -33781,7 +33781,7 @@ function pplDrawRing(g, w, h, t, playing, pp) {
     S[i] += (target - S[i]) * (target > S[i] ? 0.45 : 0.15);
   }
   const peak = Math.max(...S);
-  const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.2;
+  const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.36;
   g.save();
   g.shadowColor = pal.glow; g.shadowBlur = 14 + peak * 22;
   g.strokeStyle = pal.glow; g.lineWidth = 2.5; g.globalAlpha = 0.9;
@@ -33803,7 +33803,7 @@ function pplDrawRing(g, w, h, t, playing, pp) {
   g.fillStyle = pal.light; g.shadowColor = pal.glow; g.shadowBlur = 10 + peak * 18;
   g.beginPath(); g.arc(cx, cy, 5 + peak * 4, 0, Math.PI * 2); g.fill();
   g.restore();
-  pplDrawFig(g, cx, cy + 0.37 * Math.min(w * 0.88, 430), Math.min(w * 0.88, 430), t, peak, '#000000', pal.glow);
+  pplDrawFig(g, cx, cy + 0.85 * R, 1.45 * R / 0.68, t, peak, '#000000', pal.glow);
 }
 // ربط الصوت بالتحليل: يتم فقط بعد تحميل المقطع بنجاح مع CORS، حتى لا يصمت الصوت
 function pplGraph() {
@@ -33843,7 +33843,8 @@ function pplBuild() {
   '#pubPlayer .ppl-chip{border:1px solid var(--ppl-btn);background:rgba(0,0,0,.2);color:var(--ppl-fg);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}' +
   '#pubPlayer .ppl-chip.on{background:var(--ppl-btn);color:#1a1020}' +
   '#pubPlayer .ppl-settings{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:14px;background:rgba(0,0,0,.35)}' +
-  '#pubPlayer #pplSettings{max-height:55vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}' +
+  '#pubPlayer #pplSettings{position:absolute;left:10px;right:10px;top:58px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);z-index:5;box-sizing:border-box;padding:12px;background:rgba(8,6,16,.95);border:1px solid rgba(255,255,255,.14);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}' +
+  '#pubPlayer #pplSettings > *{flex:none}' +
   '#pubPlayer .ppl-tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}' +
   '#pubPlayer .ppl-sub{margin:0;font-size:12px;opacity:.8;text-align:center}' +
   '#pubPlayer .ppl-msg{margin:0;font-size:12px;text-align:center;opacity:.85;min-height:14px}' +
@@ -35576,7 +35577,6 @@ const pubTabsEl = document.getElementById('pubTabs');
 document.getElementById('chanViewBody').addEventListener('scroll', () => {
   const y = document.getElementById('chanViewBody').scrollTop;
   if (y < pubLastY - 2) pubTabsEl.classList.remove('away');
-  else if (y > pubLastY + 2) pubTabsEl.classList.add('away');
   pubLastY = y;
 }, { passive: true });
 pubTabsEl.querySelectorAll('.pub-tab').forEach((b) => b.addEventListener('click', () => {
