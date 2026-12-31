@@ -33781,7 +33781,7 @@ function pplDrawRing(g, w, h, t, playing, pp) {
     } else {
       target = 0.04 + 0.03 * Math.sin(sec * 1.2 + i * 0.4);
     }
-    S[i] += (target - S[i]) * (target > S[i] ? 0.45 : 0.15);
+    S[i] += (target - S[i]) * (target > S[i] ? 0.7 : 0.3);
   }
   const peak = Math.max(...S);
   const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.36;
