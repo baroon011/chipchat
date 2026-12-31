@@ -33768,6 +33768,7 @@ function pplDrawRing(g, w, h, t, playing, pp) {
   pplNightBg(g, w, h, t);
   const N = PPL_RING_N;
   const S = pplState.ringS || (pplState.ringS = new Array(N).fill(0));
+  if (playing && pplState.an && pplState.data) pplState.an.getByteFrequencyData(pplState.data);
   const freq = pplState.data;
   const live = !!(playing && pplState.an && freq);
   let beat = 0.05;
