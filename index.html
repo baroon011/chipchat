@@ -5886,6 +5886,7 @@ img.grp-av { display: block; }
 #pubPlayer .ppl-al { display: flex; align-items: center; gap: 8px; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,.08); }
 #pubPlayer .ppl-al .ppl-t { flex: 1; min-width: 0; cursor: pointer; }
 #pubPlayer .ppl-mv { font-size: 12px; max-width: 150px; background: rgba(0,0,0,.3); color: var(--ppl-fg); border: 1px solid rgba(255,255,255,.3); border-radius: 8px; padding: 2px; }
+#pubPlayer .ppl-mv option { color: #000; background: #fff; }
 #pubAlbumPick { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 10px; border: 1px solid var(--line, rgba(0,0,0,.15)); background: var(--surface, #fff); color: inherit; font-size: 14px; }
 </style>
 <div id="dmWindows"></div>
@@ -34041,8 +34042,18 @@ function pplPaintList() {
     av.className = 'ppl-avg';
     av.textContent = r.count ? (r.sum / r.count).toFixed(1) + ' (' + r.count + ')' : 'بلا تقييم';
     st.append(av);
-    if (pplCanManage()) st.append(pplMoveSel(t));
     tx.append(st);
+    if (pplCanManage()) {
+      const mv = document.createElement('div');
+      mv.style.cssText = 'margin-top:4px;display:flex;align-items:center;gap:6px;font-size:12px';
+      const lab = document.createElement('span');
+      lab.textContent = '📀 الألبوم:';
+      lab.style.flex = 'none';
+      mv.append(lab);
+      if (pplAlbums.length) mv.append(pplMoveSel(t));
+      else { const no = document.createElement('span'); no.style.opacity = '.75'; no.textContent = 'أنشئ ألبوماً أولاً من زر الألبومات'; mv.append(no); }
+      tx.append(mv);
+    }
     const fv = document.createElement('button');
     fv.type = 'button';
     fv.className = 'ppl-fv' + (pplState.fav.has(t.id) ? ' on' : '');
