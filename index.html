@@ -33700,6 +33700,9 @@ function pplDraw(t) {
   const a = pplState.audio;
   const playing = !!a && !a.paused;
   if (pplState.scene) { pplDrawScene(g, w, h, t, playing); return; }
+  pplDrawRing(g, w, h, t, playing, pp);
+}
+function pplDrawRing(g, w, h, t, playing, pp) {
   const N = 56;
   const vals = [];
   if (pplState.an && playing) {
@@ -34052,6 +34055,7 @@ function pplPaintList() {
       mv.append(lab);
       if (pplAlbums.length) mv.append(pplMoveSel(t));
       else { const no = document.createElement('span'); no.style.opacity = '.75'; no.textContent = 'أنشئ ألبوماً أولاً من زر الألبومات'; mv.append(no); }
+      mv.addEventListener('click', (e) => e.stopPropagation());
       tx.append(mv);
     }
     const fv = document.createElement('button');
@@ -34235,6 +34239,7 @@ function pplMoveSel(t) {
   sel.setAttribute('aria-label', 'الألبوم');
   sel.append(new Option('بدون ألبوم', ''), ...pplAlbums.map((a) => new Option(a.title, a.id)));
   sel.value = t.albumId || '';
+  ['click', 'pointerdown', 'touchstart'].forEach((ev) => sel.addEventListener(ev, (e) => e.stopPropagation()));
   sel.addEventListener('change', async () => {
     const v = sel.value || null;
     const { error } = await sbClient.rpc('pub_post_set_album', { p_post: t.id, p_album: v });
@@ -34471,6 +34476,12 @@ function pplRecFrame(r, t) {
   pplDrawScene(g, VW, VH, t, !pplState.audio.paused);
   g.restore();
   pplDrawHead(g, r);
+  if (!pplState.scene) pplDrawRing(g, VW, VH, t, !pplState.audio.paused, document.getElementById('pubPlayer'));
+  if (r.rose && pplState.roseEl && !r.roseBusy && t - (r.roseAt || 0) > 120) {
+    r.roseAt = t;
+    r.roseBusy = true;
+    pplRoseImage((img) => { if (img) r.roseImg = img; r.roseBusy = false; });
+  }
   if (r.roseImg) {
     const b = pplState.bassS || 0, v = pplState.volS || 0;
     const size = W * 0.6 * (1 + b * 0.16 + v * 0.05);
@@ -34651,8 +34662,8 @@ function pplRecStart() {
   const mime = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
     .find((m) => MediaRecorder.isTypeSupported(m)) || '';
   const prevScene = pplState.scene;
-  const recScene = PPL_SCENES[pplState.scene] ? pplState.scene : 'blue';
-  const sc = PPL_SCENES[recScene];
+  const recScene = PPL_SCENES[pplState.scene] ? pplState.scene : null;
+  const sc = PPL_SCENES[recScene] || PPL_SCENES.blue;
   const W = 720, H = 1280;
   const cv = document.createElement('canvas');
   cv.width = W;
