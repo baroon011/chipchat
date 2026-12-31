@@ -17251,6 +17251,7 @@ function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null
     const playing = source ? !!(src && src.playing) : !!(musicCtx && musicAudio && !musicAudio.paused);
     readAudio(playing, source ? (src && src.analyser) : musicAnalyser, source ? (src && src.data) : musicData);
     if (alt && vaActive(anchor.id)) { vaDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing, vaCur()); return; }
+    pplRoseDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing); return;
     const idle = 0.12 + 0.12 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.6), 2);
     const beat = playing ? Math.min(1, kick * 1.0 + level * 0.6) : idle;
     const sway = Math.sin(t * 0.9) * 0.16 + (playing ? Math.sin(t * 1.7) * 0.06 * (0.5 + beat) : 0);
@@ -32928,13 +32929,14 @@ function cvBgCss(th, bg) {
 // تطبيق الثيم والخلفية على شاشة القناة
 function cvPaintStyle(c) {
   if (!chanView) return;
-  if (!pubIsChan(c)) { delete chanView.dataset.cvTheme; delete chanView.dataset.cvBg; delete chanView.dataset.cvDark; chanView.style.background = ''; return; }
+  if (!pubIsChan(c)) { delete chanView.dataset.cvTheme; delete chanView.dataset.cvBg; delete chanView.dataset.cvDark; chanView.style.background = ''; cvRoseSync(false); return; }
   const d = c.data || {};
   const th = cvTheme(d);
   chanView.dataset.cvTheme = th;
   chanView.dataset.cvBg = d.bg || 'theme';
   if (['c1', 'c2', 'c3'].includes(d.bg)) chanView.dataset.cvDark = '1'; else delete chanView.dataset.cvDark;
-  chanView.style.background = cvBgCss(th, d.bg);
+  chanView.style.background = d.bg === 'rose' ? 'var(--page)' : cvBgCss(th, d.bg);
+  cvRoseSync(d.bg === 'rose');
 }
 // قسم المظهر في إعدادات قناة النشر: الثيم والخلفية، للمالك فقط
 function pubStyleSection(c) {
@@ -33552,7 +33554,7 @@ function pplDrawScene(g, w, h, t, playing) {
     pplState.roseEl.style.transform = 'scale(' + (1 + b * 0.22 + v * 0.08).toFixed(3) + ')';
     pplState.roseEl.style.filter = 'drop-shadow(0 0 ' + (3 + b * 26).toFixed(1) + 'px ' + sc.main + ')';
   }
-  if (isRose) return;
+  if (isRose) { pplRoseDraw(g, w, h, t, freq, playing); return; }
   // الدائرة المتوهجة
   g.save();
   g.strokeStyle = sc.main;
@@ -33664,7 +33666,7 @@ function pplApplyTheme() {
   pplState.scene = th.scene || null;
   const rs = pplState.roseEl;
   if (rs) {
-    rs.style.display = th.scene === 'rose' ? '' : 'none';
+    rs.style.display = 'none';
     if (th.scene === 'rose') {
       rs.style.setProperty('--rose-1', th.deep);
       rs.style.setProperty('--rose-2', th.main);
@@ -34420,6 +34422,161 @@ async function pplRenameTrack(t) {
   pplMsgSet('تم تغيير اسم الأغنية');
   pplPaintList();
 }
+// ----- الوردة الراقصة: بتلات تتفاعل كل واحدة مع نطاقها الصوتي -----
+const PPL_ROSE_EDGES = [0.004, 0.012, 0.03, 0.06, 0.12, 0.22, 0.36, 0.55, 0.8];
+const PPL_ROSE_P = {
+  A: new Path2D('M0,0 C 0.1512,-0.2 0.27,-0.85 0,-1 C -0.2376,-0.85 -0.1512,-0.2 0,0 Z'),
+  B: new Path2D('M0,0 C 0.0924,-0.2 0.165,-0.85 0,-1 C -0.1452,-0.85 -0.0924,-0.2 0,0 Z'),
+  C: new Path2D('M0,0 C 0.0504,-0.2 0.09,-0.85 0,-1 C -0.0792,-0.85 -0.0504,-0.2 0,0 Z'),
+};
+const PPL_ROSE_COL = { A: '#7a1238', B: '#e8457a', C: '#ffc2d6' };
+const PPL_ROSE_PETALS = [
+  ...[90, 141.43, 192.86, 244.29, 295.71, 347.14, 38.57].map((a, i) => ({ p: 'A', grp: 0, a, s: 90, band: Math.floor(i / 7 * 3) })),
+  ...[120, 180, 240, 300, 0, 60].map((a, i) => ({ p: 'B', grp: 0, a, s: 55.8, band: 3 + Math.floor(i / 6 * 3) })),
+  ...[104.4, 176.4, 248.4, 320.4, 32.4].map((a, i) => ({ p: 'C', grp: 1, a, s: 27, band: 6 + Math.floor(i / 5 * 2) })),
+];
+function pplRoseBandsTick(freq, playing, t) {
+  const B = pplState.rB || (pplState.rB = new Array(8).fill(0));
+  for (let k = 0; k < 8; k++) {
+    let target;
+    if (freq && playing) {
+      const lo = Math.floor(freq.length * PPL_ROSE_EDGES[k]);
+      const hi = Math.max(lo + 1, Math.floor(freq.length * PPL_ROSE_EDGES[k + 1]));
+      let sum = 0;
+      for (let i = lo; i < hi; i++) sum += freq[i];
+      target = Math.min(1, (sum / (hi - lo)) / 255 * 1.35);
+    } else {
+      target = 0.06 + 0.04 * Math.sin(t / 500 + k);
+    }
+    B[k] += (target - B[k]) * (target > B[k] ? 0.5 : 0.15);
+  }
+  return B;
+}
+// الوردة على لوحة أي كانفاس: المشغل، التصوير، الدردشة
+function pplRoseDraw(g, w, h, t, freq, playing) {
+  const B = pplRoseBandsTick(freq, playing, t);
+  const S = Math.min(w * 0.62, h * 0.62, 340);
+  const cx = w / 2, cy = h / 2, k = S / 200;
+  const peak = Math.max(...B);
+  g.save();
+  if (peak > 0.05) {
+    const R = S * 0.75;
+    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, R);
+    gr.addColorStop(0, 'rgba(255,240,248,' + (0.55 * peak).toFixed(3) + ')');
+    gr.addColorStop(0.45, 'rgba(255,120,175,' + (0.3 * peak).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(232,69,122,0)');
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(cx, cy, R, 0, Math.PI * 2);
+    g.fill();
+    g.globalCompositeOperation = 'source-over';
+  }
+  g.translate(cx - S / 2, cy - S / 2);
+  g.scale(k, k);
+  const sOut = -5 * Math.cos(2 * Math.PI * t / 6000);
+  const sIn = 4 * Math.cos(2 * Math.PI * t / 4200);
+  for (let grp = 0; grp < 2; grp++) {
+    g.save();
+    g.translate(100, 100);
+    g.rotate((grp === 0 ? sOut : sIn) * Math.PI / 180);
+    g.translate(-100, -100);
+    for (const p of PPL_ROSE_PETALS) {
+      if (p.grp !== grp) continue;
+      const v = B[p.band];
+      const L = 1 + v * 0.12;
+      const W = 1 - v * 0.03;
+      g.save();
+      g.translate(100, 100);
+      g.rotate(p.a * Math.PI / 180);
+      g.scale(p.s * W, p.s * L);
+      g.fillStyle = PPL_ROSE_COL[p.p];
+      g.shadowColor = 'rgba(255,194,214,0.9)';
+      g.shadowBlur = 14 * v;
+      g.fill(PPL_ROSE_P[p.p]);
+      g.shadowBlur = 0;
+      g.strokeStyle = 'rgba(255,235,255,' + (0.5 + 0.5 * v).toFixed(2) + ')';
+      g.lineWidth = 1.2 / (k * p.s);
+      g.stroke(PPL_ROSE_P[p.p]);
+      g.restore();
+    }
+    g.restore();
+  }
+  g.beginPath();
+  g.arc(100, 100, 6, 0, Math.PI * 2);
+  g.fillStyle = '#fff6fa';
+  g.fill();
+  g.restore();
+}
+let cvRoseCv = null;
+let cvRoseRaf = 0;
+function cvRoseSync(on) {
+  if (!chanView) return;
+  if (!on) { if (cvRoseCv) cvRoseCv.hidden = true; cancelAnimationFrame(cvRoseRaf); cvRoseRaf = 0; return; }
+  if (!cvRoseCv) {
+    cvRoseCv = document.createElement('canvas');
+    cvRoseCv.className = 'cv-rose-cv';
+    cvRoseCv.setAttribute('aria-hidden', 'true');
+    cvRoseCv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0';
+    chanView.prepend(cvRoseCv);
+  }
+  cvRoseCv.hidden = false;
+  if (cvRoseRaf) return;
+  const loop = (t) => {
+    cvRoseRaf = requestAnimationFrame(loop);
+    if (!cvRoseCv || cvRoseCv.hidden) return;
+    const W = chanView.clientWidth, H = chanView.clientHeight;
+    if (!W || !H) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cvRoseCv.width !== Math.round(W * dpr) || cvRoseCv.height !== Math.round(H * dpr)) {
+      cvRoseCv.width = Math.round(W * dpr);
+      cvRoseCv.height = Math.round(H * dpr);
+    }
+    const g = cvRoseCv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const playing = !!(pplState.an && pplState.audio && !pplState.audio.paused);
+    pplRoseDraw(g, W, H, t / 1000, playing ? pplState.data : null, playing);
+  };
+  cvRoseRaf = requestAnimationFrame(loop);
+}
+// الوردات الـSVG (الترويسة، الترحيب، الغلاف): تتبع نفس النطاقات وتتفاعل مع البتلات
+function pplRoseDomLoop(t) {
+  requestAnimationFrame(pplRoseDomLoop);
+  const svgs = document.querySelectorAll('svg.brand-rose, svg.rose-big');
+  if (!svgs.length) return;
+  const playing = !!(pplState.an && pplState.audio && !pplState.audio.paused);
+  const B = pplRoseBandsTick(playing ? pplState.data : null, playing, t);
+  const peak = Math.max(...B);
+  const sOut = -5 * Math.cos(2 * Math.PI * t / 6000);
+  const sIn = 4 * Math.cos(2 * Math.PI * t / 4200);
+  svgs.forEach((svg) => {
+    if (!svg.dataset.rd) {
+      svg.dataset.rd = '1';
+      svg.querySelectorAll('.brand-rose-outer, .brand-rose-inner').forEach((g) => {
+        g.setAttribute('data-grp', g.classList.contains('brand-rose-inner') ? '1' : '0');
+        g.classList.remove('brand-rose-outer', 'brand-rose-inner');
+      });
+      svg.querySelectorAll('use').forEach((u, i) => {
+        const m = (u.getAttribute('transform') || '').match(/rotate\(([\d.-]+)\) scale\(([\d.]+)\)/);
+        if (!m) return;
+        u.dataset.a = m[1];
+        u.dataset.s = m[2];
+        u.dataset.band = String(i < 7 ? Math.floor(i / 7 * 3) : i < 13 ? 3 + Math.floor((i - 7) / 6 * 3) : 6 + Math.floor((i - 13) / 5 * 2));
+      });
+    }
+    svg.querySelectorAll('g[data-grp]').forEach((g) => g.setAttribute('transform', 'rotate(' + (g.dataset.grp === '0' ? sOut : sIn).toFixed(2) + ' 100 100)'));
+    svg.querySelectorAll('use[data-band]').forEach((u) => {
+      const v = B[+u.dataset.band];
+      const L = 1 + v * 0.12;
+      const W = 1 - v * 0.03;
+      u.setAttribute('transform', 'translate(100 100) rotate(' + u.dataset.a + ') scale(' + (u.dataset.s * W).toFixed(2) + ' ' + (u.dataset.s * L).toFixed(2) + ')');
+      u.setAttribute('stroke-opacity', (0.5 + 0.5 * v).toFixed(2));
+    });
+    svg.style.filter = 'drop-shadow(0 0 ' + (3 + peak * 14).toFixed(1) + 'px #ffc2d6) brightness(' + (1 + peak * 0.25).toFixed(2) + ')';
+  });
+}
+requestAnimationFrame(pplRoseDomLoop);
 let pplRecObj = null;
 function pplRecBtn(label, fn) {
   const b = document.createElement('button');
@@ -34702,7 +34859,7 @@ function pplRecStart() {
     rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : { videoBitsPerSecond: 2500000 });
   } catch (e) { fail('تعذّر بدء التصوير على هذا الجهاز'); return; }
   const chunks = [];
-  const r = { cv, g: cv.getContext('2d'), W, H, rec, chunks, overlay, bar, prevScene, tint: 'rgba(40,60,110,0.6)', main: sc.main, rose: recScene === 'rose', roseImg: null, raf: 0, stopped: false };
+  const r = { cv, g: cv.getContext('2d'), W, H, rec, chunks, overlay, bar, prevScene, tint: 'rgba(40,60,110,0.6)', main: sc.main, rose: false, roseImg: null, raf: 0, stopped: false };
   pplHeadPrep(r);
   { const ps = document.getElementById('pplSettings'); if (ps) ps.hidden = true; }
   const th = pplTheme();
