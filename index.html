@@ -37303,14 +37303,8 @@ async function loadFeaturedDiscover() {
       sm.textContent = (x.owner_nick ? x.owner_nick + ' • ' : '') + (x.mcount || 0) + ' ' + t('disc.followers');
       tx.append(nm, sm);
       b.append(ic, tx);
-      b.addEventListener('click', async () => {
-        featSay('…');
-        const { data: found, error } = await sbClient.from('chans').select('id,code,data').eq('id', x.cid).maybeSingle();
-        if (error || !found || !found.code) { featSay(error ? error.message : t('chan.badCode')); return; }
-        const r = await chanJoinServer(found, found.code);
-        if (r.error) { featSay(/banned/i.test(r.error.message || '') ? t('chan.banned') : t('chan.badCode') + ': ' + r.error.message); return; }
-        if (r.data === 'member') { featSay(t('chan.joined')); loadMyChannels(); } else featSay(t('chan.pending'));
-      });
+      // الضغط يفتح ملف القناة: متابعة ثم زيارة، بدل محاولة الانضمام بالرمز
+      b.addEventListener('click', () => { chanProfileOpenId(x.cid); });
       discFeat.append(b);
     });
     discFeat.append(featMsg);
