@@ -33691,6 +33691,7 @@ function openChanView(c) {
 function closeChanView() {
   chanChat.close();
   chanPresenceStop();
+  cvRoseSync(false);
   chanView.classList.remove('open');
   setTimeout(() => {
     if (!chanView.classList.contains('open')) chanView.hidden = true;
@@ -34936,8 +34937,26 @@ function pplRoseBandsTick(freq, playing, t) {
   return B;
 }
 // الوردة على لوحة أي كانفاس: المشغل، التصوير، الدردشة
+// ألوان الوردة الراقصة تتبع ثيم المشاهد نفسه (ليست ثابتة)
+const PPL_ROSE_PAL = {
+  rose: { A: '#7a1238', B: '#e8457a', C: '#ffc2d6' },
+  ocean: { A: '#0b3b5c', B: '#3fb6f0', C: '#bfeaff' },
+  pink: { A: '#5a1740', B: '#ff5fc8', C: '#ffc2f0' },
+  mint: { A: '#0f4d3e', B: '#3fd9a0', C: '#c8fbe6' },
+  dust: { A: '#4a4238', B: '#c9b48a', C: '#f3e6c8' },
+  'dancer-blue': { A: '#0b2a55', B: '#4aa8ff', C: '#96cdff' },
+  'dancer-pink': { A: '#5a0f3a', B: '#ff5ca8', C: '#ffaad2' },
+  'dancer-burgundy': { A: '#5a0a1e', B: '#e0405a', C: '#ff8ca0' },
+  'dancer-purple': { A: '#3a1a6e', B: '#a070ff', C: '#d2b4ff' },
+};
+function pplRosePal() {
+  let id = 'rose';
+  try { id = pplTheme().id; } catch (e) { /* افتراضي */ }
+  return PPL_ROSE_PAL[id] || PPL_ROSE_PAL.rose;
+}
 function pplRoseDraw(g, w, h, t, freq, playing) {
   const B = pplRoseBandsTick(freq, playing, t);
+  const PAL = pplRosePal();
   const S = Math.min(w * 0.62, h * 0.62, 340);
   const cx = w / 2, cy = h / 2, k = S / 200;
   const peak = Math.max(...B);
@@ -34973,7 +34992,7 @@ function pplRoseDraw(g, w, h, t, freq, playing) {
       g.translate(100, 100);
       g.rotate(p.a * Math.PI / 180);
       g.scale(p.s * W, p.s * L);
-      g.fillStyle = PPL_ROSE_COL[p.p];
+      g.fillStyle = PAL[p.p];
       g.shadowColor = 'rgba(255,150,195,0.35)';
       g.shadowBlur = 9 * v;
       g.fill(PPL_ROSE_P[p.p]);
@@ -35924,6 +35943,7 @@ setInterval(() => document.querySelectorAll('.pub-time[data-at]').forEach((el) =
 let pubMinChan = null;
 function pubMinimize() {
   pubMinChan = currentChan;
+  cvRoseSync(false);
   chanView.classList.remove('open');
   setTimeout(() => { if (!chanView.classList.contains('open')) chanView.hidden = true; }, 300);
   pubMiniPaint();
