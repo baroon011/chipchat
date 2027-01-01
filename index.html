@@ -33204,7 +33204,7 @@ function pubNameBtn(c) {
   const b = document.createElement('button');
   b.type = 'button';
   b.style.cssText = PUB_BTN_CSS;
-  b.textContent = '✏ تغيير الاسم والوصف';
+  b.textContent = '✏ الاسم والوصف';
   b.addEventListener('click', () => pubRenameChan(c));
   return b;
 }
@@ -33317,14 +33317,19 @@ function chanSettingsSheet() {
   if (!pubIsChan(c)) {
     wrap.append(btn, hint, ...(window.ccOwnerButtons ? window.ccOwnerButtons() : []));
   } else {
-    // قناة النشر: كل ميزة بقسمها، وزر المال فقط من أزرار المالك
+    // قناة النشر: أزرار بحجم واحد، وكل ميزة تفتح نافذتها الخاصة بداخلها
     const fin = (window.ccOwnerButtons ? window.ccOwnerButtons() : []).filter((b) => b.textContent === t('cown.finance'));
-    const sec = (title, node) => { const d = document.createElement('div'); d.className = 'pub-set-sec'; d.style.cssText = 'margin:10px 0'; const h = document.createElement('div'); h.style.cssText = 'font-weight:800;margin:6px 0;color:var(--purple,#8e2440)'; h.textContent = title; d.append(h, node); return d; };
-    const box = document.createElement('div');
-    const vb = pubVerifyBtn(c);
-    vb.style.cssText = PUB_BTN_CSS;
-    box.append(vb);
-    wrap.append(btn, hint, sec('الشارة', box), sec('الظهور', pubFeaturedBtn(c)), sec('الاسم والوصف', pubNameBtn(c)), pubStyleSection(c), pubStaffSection(c), ...fin);
+    const big = (label, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.style.cssText = PUB_BTN_CSS; b.textContent = label; b.addEventListener('click', onClick); return b; };
+    const styled = (el) => { el.style.cssText = PUB_BTN_CSS; return el; };
+    const subSheet = (title, build) => () => { const w = document.createElement('div'); w.className = 'chan-settings'; w.append(...build()); appSettings.openSheet(title, w); };
+    const noHead = (node) => { const h = node.querySelector && node.querySelector('.pub-v-h'); if (h) h.remove(); return node; };
+    wrap.append(btn, hint,
+      big('🏷 الشارة (التوثيق)', subSheet('الشارة', () => [styled(pubVerifyBtn(c))])),
+      big('⭐ الظهور في البحث', subSheet('الظهور في البحث', () => [pubFeaturedBtn(c)])),
+      styled(pubNameBtn(c)),
+      big('🎨 المظهر والثيمات', subSheet('المظهر والثيمات', () => [noHead(pubStyleSection(c))])),
+      big('👥 المسؤولون', subSheet('المسؤولون', () => [noHead(pubStaffSection(c))])),
+      ...fin.map(styled));
   }
   appSettings.openSheet(t('chan.settings'), wrap);
 }
