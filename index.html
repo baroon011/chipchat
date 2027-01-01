@@ -31091,6 +31091,9 @@ function cvFigBox() {
   const cap = document.createElement('span');
   cap.textContent = 'الشكل في الثيم';
   cap.style.cssText = 'font-size:12px;opacity:.75;text-align:center';
+  const thumb = document.createElement('canvas');
+  thumb.width = 240; thumb.height = 240;
+  thumb.style.cssText = 'display:block;width:120px;height:120px;margin:0 auto;border-radius:12px';
   const row = document.createElement('div');
   row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
   const nm = document.createElement('span');
@@ -31105,13 +31108,63 @@ function cvFigBox() {
       const i = list.indexOf(cvFigKey());
       cvFigSet(list[(i + d + list.length) % list.length]);
       nm.textContent = PPL_FIG_NAME[cvFigKey()];
+      cvFigThumb(thumb);
     });
     return b;
   };
   nm.textContent = PPL_FIG_NAME[cvFigKey()];
   row.append(step('›', -1), nm, step('‹', 1));
-  box.append(cap, row);
+  box.append(cap, thumb, row);
+  cvFigThumb(thumb);
   return box;
+}
+// معاينة الشكل داخل الثيم: نفس الرسم المستخدم في الغلاف
+function cvFigThumb(cv) {
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const glow = cvThemeObj().btn || '#ffaad2';
+  g.clearRect(0, 0, W, H);
+  const bg = g.createRadialGradient(W / 2, H * 0.42, 10, W / 2, H / 2, W * 0.7);
+  bg.addColorStop(0, glow + '55');
+  bg.addColorStop(1, '#0a0a10');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  const fig = cvFigKey();
+  if (fig !== 'none') pplDrawFig(g, W / 2, H * 0.9, H * 0.8, 0, 0.05, '#000000', glow, fig);
+}
+// تصوير الغلاف: لوحة الغلاف + صوت الأغنية المشغّلة فقط (لا يمس المشغل ولا المشاركة)
+let cvRecObj = null;
+function cvRecPaint() {
+  const b = document.getElementById('cvRecBtn');
+  if (!b) return;
+  b.textContent = cvRecObj ? '⏹' : '⏺';
+  b.classList.toggle('rec', !!cvRecObj);
+}
+function cvRecToggle() {
+  if (cvRecObj) { cvRecObj.rec.stop(); return; }
+  const el = (cvFr && cvFr.audio && !cvFr.audio.paused) ? cvFr.audio : (musicAudio && !musicAudio.paused ? musicAudio : null);
+  const cv = document.querySelector('#pfCover .rs-cv');
+  if (!el) { pplMsgSet('شغّل أغنية أولاً ثم اضغط التصوير'); return; }
+  if (!cv || !cv.captureStream || !el.captureStream || typeof MediaRecorder === 'undefined') { pplMsgSet('التصوير غير مدعوم في هذا المتصفح'); return; }
+  const mime = ['video/webm;codecs=vp8,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+  let stream, rec;
+  try {
+    stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...el.captureStream().getAudioTracks()]);
+    rec = new MediaRecorder(stream, mime ? { mimeType: mime } : {});
+  } catch (e) { pplMsgSet('تعذّر بدء التصوير على هذا الجهاز'); return; }
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    cvRecObj = null;
+    cvRecPaint();
+    const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' });
+    if (blob.size) pplRecSave(new File([blob], 'chipchat-cover-' + Date.now() + '.webm', { type: blob.type }));
+    else pplMsgSet('لم يُلتقط شيء');
+  };
+  rec.start(1000);
+  cvRecObj = { rec };
+  cvRecPaint();
 }
 // مغادرة الصفحة الشخصية تصغّر الغلاف المكبّر حتى لا يبقى ظاهراً فوق الصفحات الأخرى
 new MutationObserver(() => {
@@ -31590,6 +31643,20 @@ function openCoverSheet() {
 }
 // زر الخلفية: يصغّر الغلاف أولاً حتى تظهر قائمة الخلفيات فوقه لا خلفه
 document.getElementById('pfCoverBtn').addEventListener('click', () => { cvSetState('small'); openCoverSheet(); });
+{
+  const pb = document.getElementById('pfCoverBtn');
+  const rb = document.createElement('button');
+  rb.type = 'button';
+  rb.id = 'cvRecBtn';
+  rb.className = pb.className;
+  rb.title = 'تصوير الغلاف';
+  rb.textContent = '⏺';
+  rb.addEventListener('click', cvRecToggle);
+  pb.after(rb);
+  const st = document.createElement('style');
+  st.textContent = '#cvRecBtn{display:none}.pf-cover-full #cvRecBtn{display:inline-flex}#cvRecBtn.rec{background:#e11d48;color:#fff}';
+  document.head.append(st);
+}
 document.getElementById('pfCoverFile').addEventListener('change', (e) => {
   const f = e.target.files && e.target.files[0];
   if (!f) return;
