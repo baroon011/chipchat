@@ -10337,23 +10337,30 @@ const feedVidObs = new IntersectionObserver((entries) => {
     }
   });
 }, { threshold: [0, 0.6] });
+function feedVidIcon() {
+  const body = '<path d="M3 9h4l5-4v14l-5-4H3z" fill="#fff"/>';
+  const waves = feedVidMuted
+    ? '<path d="M16 9l6 6M22 9l-6 6" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/>'
+    : '<path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/>';
+  return '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">' + body + waves + '</svg>';
+}
 function feedVidMuteBtn() {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'ppVidMute';
-  b.textContent = feedVidMuted ? '🔇' : '🔊';
+  b.innerHTML = feedVidIcon();
   b.setAttribute('aria-label', 'الصوت');
   b.addEventListener('click', (e) => {
     e.stopPropagation();
     feedVidMuted = !feedVidMuted;
     document.querySelectorAll('video[data-feed-auto]').forEach((v) => { v.muted = feedVidMuted; });
-    document.querySelectorAll('.ppVidMute').forEach((x) => { x.textContent = feedVidMuted ? '🔇' : '🔊'; });
+    document.querySelectorAll('.ppVidMute').forEach((x) => { x.innerHTML = feedVidIcon(); });
   });
   return b;
 }
 (() => {
   const st = document.createElement('style');
-  st.textContent = '.ppVidWrap{position:relative}.ppVidMute{position:absolute;left:10px;bottom:10px;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 4px 14px rgba(0,0,0,.25);color:#fff;font-size:16px;line-height:1;display:grid;place-items:center;padding:0;cursor:pointer;z-index:2}';
+  st.textContent = '.ppVidWrap{position:relative}.ppVidMute{position:absolute;left:8px;bottom:8px;width:34px;height:34px;border:0;background:none;padding:0;display:grid;place-items:center;cursor:pointer;z-index:2;filter:drop-shadow(0 1px 3px rgba(0,0,0,.75))}';
   document.head.append(st);
 })();
 function feedPostEl(p) {
@@ -10376,6 +10383,15 @@ function feedPostEl(p) {
   // الضغط المطوّل على اسم صاحب المنشور يفتح قائمة الشخص نفسها، ولا يفتح قائمة المنشور
   const nameEl = feedMk('span', '', `${p.pubName || feedName(p.nick)} • ${timeAgo(p.at)}`);
   feedNameHold(nameEl, p.nick, () => feedPersonCtx(p.id, null, p.authorId));
+  if (p.pub && p.channelId) {
+    nameEl.style.cursor = 'pointer';
+    nameEl.addEventListener('pointerdown', () => { nameEl.dataset.dn = String(Date.now()); });
+    nameEl.addEventListener('click', (e) => {
+      if (Date.now() - Number(nameEl.dataset.dn || 0) > 500) return;
+      e.stopPropagation();
+      chanProfileOpenId(p.channelId);
+    });
+  }
   hd.append(av, nameEl);
   card.append(hd);
 
@@ -33443,42 +33459,150 @@ async function paintChanOwner(c) {
   } catch (e) { /* تبقى الصورة الافتراضية */ }
 }
 // ورقة معلومات القناة: تفتح عند الضغط على اسم القناة في الأعلى
+// ---- ملف القناة: يراه كل مشترك أو متابع عند الضغط على اسم القناة ----
+function chanLinkify(text) {
+  const frag = document.createDocumentFragment();
+  const s = String(text || '');
+  const re = /(https?:\/\/[^\s<]+|www\.[^\s<]+)/gi;
+  let last = 0, m;
+  while ((m = re.exec(s))) {
+    if (m.index > last) frag.append(s.slice(last, m.index));
+    let raw = m[0], tail = '';
+    const tm = raw.match(/[.,;:!?)]+$/);
+    if (tm) { tail = tm[0]; raw = raw.slice(0, -tail.length); }
+    const a = document.createElement('a');
+    a.href = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = raw;
+    a.style.cssText = 'color:var(--purple,#7b2cff);text-decoration:underline;word-break:break-all';
+    frag.append(a);
+    if (tail) frag.append(tail);
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) frag.append(s.slice(last));
+  return frag;
+}
+// أزرار المالك: الصفحة الشخصية، والمتابعة (دون صداقة)، والصداقة
+async function chanOwnerActs(box, ownerId, ownerNick, returnChan) {
+  box.replaceChildren();
+  if (!ownerId || ownerId === pubMyId) return;
+  const again = () => chanOwnerActs(box, ownerId, ownerNick, returnChan);
+  const fail = () => { const p = document.createElement('p'); p.style.cssText = 'margin:0;font-size:14px;color:#7a2a2a'; p.textContent = 'تعذّر تنفيذ الطلب، حاول مرة أخرى'; box.append(p); };
+  const mk = (label, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.style.cssText = PUB_BTN_CSS; b.textContent = label; b.addEventListener('click', onClick); return b; };
+  let r = await sbClient.rpc('pf_profile_safe', { p_user: ownerId });
+  if (r.error) r = await sbClient.rpc('pf_profile', { p_user: ownerId });
+  if (r.error) { fail(); return; }
+  const d = r.data || {};
+  box.append(mk('👤 زيارة الصفحة الشخصية للمالك', () => { appSettings.closeSheet(); if (returnChan) chanBackBar(returnChan); dm.openPerson({ id: ownerId, name: ownerNick }); }));
+  box.append(mk(d.following ? '✓ متابَع' : '+ متابعة', async () => {
+    const { error } = await sbClient.rpc('pf_toggle', { p_user: ownerId });
+    if (error) fail(); else again();
+  }));
+  const fstate = d.fstate || 'none';
+  const label = { none: '+ إضافة صديق', out: '⏳ إلغاء طلب الصداقة', in: '✔ قبول طلب الصداقة', friend: '✖ إلغاء الصداقة' }[fstate] || '+ إضافة صديق';
+  box.append(mk(label, async () => {
+    let res = null;
+    if (fstate === 'none') {
+      res = await sbClient.rpc('fr_send', { fid: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), target: ownerId });
+    } else if (fstate === 'out') {
+      if (!confirm('إلغاء طلب الصداقة؟')) return;
+      res = await sbClient.rpc('fr_delete', { fid: d.fid });
+    } else if (fstate === 'in') {
+      res = await sbClient.rpc('fr_answer', { fid: d.fid, ok: true });
+    } else if (fstate === 'friend') {
+      if (!confirm('إلغاء الصداقة؟')) return;
+      res = await sbClient.rpc('fr_delete', { fid: d.fid });
+    }
+    if (res && res.error) fail(); else again();
+  }));
+}
+// فتح ملف القناة: معلومات حديثة من الخادم، ثم الصورة والاسم والشارات والوصف والروابط
+async function chanProfileOpen(c, opts = {}) {
+  let me = null;
+  try { const { data: { user } } = await sbClient.auth.getUser(); me = user ? user.id : null; } catch (e) { me = null; }
+  let row = null;
+  try { const { data } = await sbClient.from('chans').select('owner,name,data,icon').eq('id', c.id).maybeSingle(); row = data; } catch (e) { row = null; }
+  const cur = { ...c, name: (row && row.name) || c.name, data: (row && row.data) || c.data || {}, icon: (row && row.icon) || c.icon, owner: row ? row.owner : null };
+  let ownerNick = '';
+  if (cur.owner) {
+    try { const { data: p } = await sbClient.from('profiles').select('nick').eq('id', cur.owner).maybeSingle(); ownerNick = (p && p.nick) || ''; } catch (e) { ownerNick = ''; }
+  }
+  const d = cur.data || {};
+  const kindLabel = d.type === 'stars' ? '⭐ قناة نجوم' : (d.type === 'publishing' || d.type === 'pub' || d.kind === 'publish') ? '📣 قناة نشر' : '';
+  const wrap = document.createElement('div');
+  wrap.className = 'chan-info';
+  wrap.style.cssText = 'display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center;padding:6px 4px 16px';
+  const av = document.createElement('div');
+  av.style.cssText = 'width:104px;height:104px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:rgba(127,127,127,.15);font-size:44px';
+  if (d.avatar) { const im = document.createElement('img'); im.src = chanAvatarUrl(d.avatar); im.alt = ''; im.style.cssText = 'width:100%;height:100%;object-fit:cover'; av.append(im); }
+  else av.textContent = cur.icon && !/^(data:|https?:)/.test(cur.icon) ? cur.icon : '📣';
+  const nm = document.createElement('b');
+  nm.style.cssText = 'font-size:19px;display:inline-flex;align-items:center;gap:6px';
+  nm.textContent = cur.name || '';
+  if (vbIsChan(cur.id)) nm.append(vbEl());
+  wrap.append(av, nm);
+  if (kindLabel) { const k = document.createElement('small'); k.textContent = kindLabel; k.style.cssText = 'opacity:.8'; wrap.append(k); }
+  if (d.desc) {
+    const bio = document.createElement('div');
+    bio.style.cssText = 'font-size:15px;line-height:1.9;max-width:100%;word-break:break-word;white-space:pre-wrap';
+    bio.append(chanLinkify(d.desc));
+    wrap.append(bio);
+  }
+  if (ownerNick) { const own = document.createElement('small'); own.textContent = t('chan.ownerLabel') + ' ' + ownerNick; own.style.cssText = 'opacity:.85'; wrap.append(own); }
+  const chanObj = { id: cur.id, name: cur.name, icon: cur.icon, data: cur.data, type: d.type === 'stars' ? 'stars' : undefined, owner: cur.owner, me, role: (me && me === cur.owner) ? 'owner' : 'viewer' };
+  const visit = document.createElement('div');
+  visit.style.cssText = 'display:flex;flex-direction:column;gap:8px;width:100%;max-width:360px';
+  const acts = document.createElement('div');
+  acts.style.cssText = 'display:flex;flex-direction:column;gap:8px;width:100%;max-width:360px';
+  wrap.append(visit, acts);
+  appSettings.openSheet(t('chan.info'), wrap);
+  // من داخل القناة: لا زيارة (نحن فيها)، ومن مكان آخر: زيارة بعد المتابعة
+  if (!opts.fromChan) chanVisitActs(visit, chanObj);
+  if (cur.owner) chanOwnerActs(acts, cur.owner, ownerNick, opts.fromChan ? chanObj : null);
+}
+function chanProfileOpenId(id) { if (id) chanProfileOpen({ id }, { fromChan: false }); }
+// زر زيارة القناة: يظهر بعد المتابعة إن لم يكن الشخص عضواً
+async function chanVisitActs(box, chanObj) {
+  box.replaceChildren();
+  const mk = (label, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.style.cssText = PUB_BTN_CSS; b.textContent = label; b.addEventListener('click', onClick); return b; };
+  let member = chanObj.role === 'owner';
+  if (!member && chanObj.me) {
+    try { const { data } = await sbClient.from('chan_members').select('chan_id').eq('chan_id', chanObj.id).eq('user_id', chanObj.me).maybeSingle(); member = !!data; } catch (e) { member = false; }
+  }
+  if (member) { box.append(mk('▶ زيارة القناة', () => { appSettings.closeSheet(); openChanView(chanObj); })); return; }
+  box.append(mk('+ متابعة القناة', async () => {
+    let res = await sbClient.rpc('follow_pub', { cid: chanObj.id });
+    if (res.error) res = await sbClient.rpc('stars_follow', { p_chan: chanObj.id });
+    if (res.error) { const p = document.createElement('p'); p.style.cssText = 'margin:0;font-size:14px;color:#7a2a2a'; p.textContent = 'تعذّر تنفيذ الطلب، حاول مرة أخرى'; box.append(p); return; }
+    chanVisitActs(box, chanObj);
+  }));
+}
+// زر العودة للقناة يظهر أعلى صفحة الشخص إن دخلها المستخدم من القناة
+function chanBackBar(chanObj) {
+  document.getElementById('pvChanBackBar')?.remove();
+  const bar = document.createElement('div');
+  bar.id = 'pvChanBackBar';
+  bar.style.cssText = 'position:fixed;left:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:100002';
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.style.cssText = PUB_BTN2_CSS + ';min-height:44px;font-size:15px;box-shadow:0 2px 10px rgba(0,0,0,.25)';
+  b.textContent = '→ العودة للقناة';
+  b.addEventListener('click', () => {
+    bar.remove();
+    const pb = document.getElementById('personBack');
+    if (pb) pb.click();
+    openChanView(chanObj);
+  });
+  bar.append(b);
+  document.body.append(bar);
+  const pb = document.getElementById('personBack');
+  if (pb) pb.addEventListener('click', () => bar.remove(), { once: true });
+}
 function chanInfoSheet() {
   const c = currentChan;
   if (!c) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'chan-info';
-  const nameRow = document.createElement('p');
-  nameRow.className = 'chan-info-row';
-  const nl = document.createElement('b');
-  nl.textContent = c.name || '';
-  nameRow.append(nl);
-  if (vbIsChan(c.id)) nameRow.append(vbEl());
-  const ownerRow = document.createElement('p');
-  ownerRow.className = 'chan-info-row';
-  const ol = document.createElement('small');
-  ol.textContent = t('chan.ownerLabel') + ' ';
-  const on = document.createElement('span');
-  on.textContent = '…';
-  ownerRow.append(ol, on);
-  wrap.append(nameRow);
-  if (c.data && c.data.desc) {
-    const descRow = document.createElement('p');
-    descRow.className = 'chan-info-row cown-desc';
-    descRow.textContent = c.data.desc;
-    wrap.append(descRow);
-  }
-  wrap.append(ownerRow);
-  appSettings.openSheet(t('chan.info'), wrap);
-  (async () => {
-    try {
-      const { data: ch } = await sbClient.from('chans').select('owner').eq('id', c.id).maybeSingle();
-      if (!ch || !ch.owner) { on.textContent = '—'; return; }
-      const { data: p } = await sbClient.from('profiles').select('nick').eq('id', ch.owner).maybeSingle();
-      on.textContent = (p && p.nick) || '—';
-      if (typeof vbScan === 'function') vbScan(ownerRow);
-    } catch (e) { on.textContent = '—'; }
-  })();
+  chanProfileOpen(c, { fromChan: true });
 }
 document.getElementById('chanViewTitle').addEventListener('click', chanInfoSheet);
 // المالك يغيّر صورة القناة من زر الصورة في الأعلى
