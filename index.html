@@ -65,8 +65,8 @@ body {
 
 /* ألوان الوردة والانترو: تتغير مع الثيم */
 :root {
-  --rose-1: hsl(268, 95%, 62%);
-  --rose-2: hsl(274, 95%, 70%);
+  --rose-1: hsl(325, 95%, 58%);
+  --rose-2: hsl(330, 95%, 70%);
   --rose-3: hsl(286, 95%, 80%);
   --rose-hi: #ffd6fa;
   --intro-hi: #2a0a4a;
@@ -5436,6 +5436,10 @@ img.grp-av { display: block; }
 /* أيقونات الشريط العلوي والسفلي بلون الثيم دائما (ما عدا زر النشر) */
 .topbar .ibtn { color: var(--purple, #7b2cff) !important; }
 .tab:not([data-key="post"]) svg { stroke: var(--purple, #7b2cff) !important; }
+:root:not([data-theme]) .topbar .ibtn { color: var(--pink, #ff2bd6) !important; }
+:root:not([data-theme]) .tab:not([data-key="post"]) svg { stroke: var(--pink, #ff2bd6) !important; }
+/* زر الصوت على غلاف الصفحة الشخصية: بدون خلفية، مثل زر الفيديوهات */
+.pf-cover .cv-mute { background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; padding: 0 !important; width: 34px !important; height: 34px !important; display: grid !important; place-items: center; font-size: 0 !important; color: var(--pink, #ff2bd6) !important; }
 
   html, body { overscroll-behavior-y: none; }
 </style>
@@ -31032,6 +31036,13 @@ document.getElementById('pfExpandBtn').addEventListener('click', () => {
   cvSetState(document.getElementById('pfCover').classList.contains('pf-cover-full') ? 'small' : 'full');
 });
 document.getElementById('cvMin').addEventListener('click', () => cvSetState('min'));
+function cvMuteIcon(silent) {
+  const body = '<path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>';
+  const waves = silent
+    ? '<path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>'
+    : '<path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>';
+  return '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">' + body + waves + '</svg>';
+}
 document.getElementById('cvMute').addEventListener('click', () => document.getElementById('mbMute').click());
 // المزامنة مع المشغل: الكتم وعنوان الأغنية يبقيان ظاهرين على الغلاف الصغير ما دامت الموسيقى تعمل
 // ===== إعجاب وتعليقات الأغنية الحالية (جدولا song_likes و song_comments) =====
@@ -31314,7 +31325,7 @@ document.addEventListener('musicchange', () => {
   const silent = document.getElementById('mbMute').classList.contains('on');
   const cm = document.getElementById('cvMini');
   cm.hidden = bar.hidden;
-  document.getElementById('cvMute').textContent = silent ? '🔇' : '🔊';
+  document.getElementById('cvMute').innerHTML = cvMuteIcon(silent);
   document.getElementById('cvMute').classList.toggle('on', silent);
   if (cvFr && localPlaying && !cvFr.audio.paused) { cvFr.audio.pause(); cvPaintFriends(); }
   cvLikeRefresh();
@@ -35029,7 +35040,7 @@ const PPL_ROSE_PAL = {
   'dancer-pink': { A: '#5a0f3a', B: '#ff5ca8', C: '#ffaad2' },
   'dancer-burgundy': { A: '#5a0a1e', B: '#e0405a', C: '#ff8ca0' },
   'dancer-purple': { A: '#3a1a6e', B: '#a070ff', C: '#d2b4ff' },
-  white: { A: '#7a1238', B: '#e8457a', C: '#ffc2d6' },
+  white: { A: '#b0157f', B: '#ff2bd6', C: '#ffc2f0' },
   purple: { A: '#5c0f26', B: '#8e2440', C: '#e8a0b5' },
   green: { A: '#0f4d3e', B: '#15a66a', C: '#9ff0cf' },
   blue: { A: '#0b2a55', B: '#1d4ed8', C: '#96cdff' },
