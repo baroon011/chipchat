@@ -5438,7 +5438,6 @@ img.grp-av { display: block; }
 .tab:not([data-key="post"]) svg { stroke: var(--purple) !important; }
 :root:not([data-theme]) .topbar .ibtn { color: var(--pink, #ff2bd6) !important; }
 :root:not([data-theme]) .tab:not([data-key="post"]) svg { stroke: var(--pink, #ff2bd6) !important; }
-.pf-cover[data-cv-theme] { background: var(--cv-bg) !important; }
 /* إخفاء الزر المتحرك على الغلاف: يبقى زر الكتم الوردي فقط */
 #flMute { display: none !important; }
 /* زر الصوت على غلاف الصفحة الشخصية: بدون خلفية، مثل زر الفيديوهات */
@@ -5659,7 +5658,6 @@ img.grp-av { display: block; }
           <button class="pf-round pf-mini pf-star" id="pfCoverBtn" type="button" data-i18n-aria="cover.title"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg></button>
           <button class="pf-round pf-mini pf-wrench" id="pfSettingsBtn" type="button" data-i18n-aria="topbar.settings"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg></button>
           <button class="pf-round pf-mini pf-people" id="pfFriendsBtn" type="button" data-i18n-aria="topbar.friends"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.2-5 6.5-5s5.7 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 15c1.5.6 2.5 2 3 4.5"/></svg></button>
-          <button class="pf-round pf-mini" id="pfCoverThemeBtn" type="button" aria-label="ثيم الغلاف">🎨</button>
           <input type="file" id="pfCoverFile" accept="image/*" hidden>
           <div class="cv-top">
             <span class="cv-av"><img id="cvAvImg" alt=""></span>
@@ -17449,7 +17447,8 @@ function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null
     const playing = source ? !!(src && src.playing) : !!(musicCtx && musicAudio && !musicAudio.paused);
     readAudio(playing, source ? (src && src.analyser) : musicAnalyser, source ? (src && src.data) : musicData);
     if (alt && vaActive(anchor.id)) { vaDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing, vaCur()); return; }
-    pplRoseForce = PPL_ROSE_PAL[anchor.id === 'pfCover' ? cvThemeId() : appRosePalKey()];
+    if (anchor.id === 'pfCover') { cvDrawVisual(ctx, W, H, t, playing, source ? (src && src.data) : musicData, source ? (src && src.analyser) : musicAnalyser); return; }
+    pplRoseForce = PPL_ROSE_PAL[appRosePalKey()];
     pplRoseDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing);
     pplRoseForce = null;
     return;
@@ -31046,10 +31045,6 @@ function cvThemeId() {
   return PPL_THEMES.some((x) => x.id === id) ? id : 'ocean';
 }
 function cvApplyTheme() {
-  const cov = document.getElementById('pfCover');
-  const th = PPL_THEMES.find((x) => x.id === cvThemeId()) || PPL_THEMES[0];
-  cov.dataset.cvTheme = th.id;
-  cov.style.setProperty('--cv-bg', th.bg);
 }
 function cvThemePaint(wrap) {
   const cur = cvThemeId();
@@ -31066,19 +31061,58 @@ function cvThemeSheet() {
     b.style.cssText = 'border:2px solid transparent;border-radius:12px;padding:12px 6px;color:#fff;font-size:12px;cursor:pointer;background:' + th.bg;
     b.addEventListener('click', () => {
       try { localStorage.setItem('coverTheme', th.id); } catch (e) { /* لا شيء */ }
-      cvApplyTheme();
+      setCover(th.bg, true);
       cvThemePaint(wrap);
     });
     wrap.append(b);
   });
-  return wrap;
+  const outer = document.createElement('div');
+  outer.append(cvFigBox(), wrap);
+  return outer;
 }
-setTimeout(cvApplyTheme, 0); // PPL_THEMES يُعرّف لاحقاً في الملف
-document.getElementById('pfCoverThemeBtn').addEventListener('click', () => {
-  const w = cvThemeSheet();
-  appSettings.openSheet('ثيم الغلاف', w);
-  cvThemePaint(w);
-});
+const cvVis = { an: null, data: null, ringS: null, bassS: 0, volS: 0 };
+function cvThemeObj() { return PPL_THEMES.find((x) => x.id === cvThemeId()) || PPL_THEMES[0]; }
+function cvFigKey() {
+  let k = null;
+  try { k = localStorage.getItem('coverFig'); } catch (e) { /* لا شيء */ }
+  if (k && (k === 'none' || PPL_FIG_NAME[k])) return k;
+  return cvThemeObj().scene ? 'dancer' : 'none';
+}
+function cvFigSet(k) { try { localStorage.setItem('coverFig', k); } catch (e) { /* لا شيء */ } }
+function cvDrawVisual(g, w, h, t, playing, data, an) {
+  const th = cvThemeObj();
+  cvVis.an = an; cvVis.data = data;
+  if (th.scene === 'rose') { pplRoseForce = PPL_ROSE_PAL[th.id]; pplRoseDraw(g, w, h, t, data, playing); pplRoseForce = null; return; }
+  pplDrawVisual(g, w, h, t, playing, { scene: th.scene || null, th, fig: cvFigKey(), src: cvVis });
+}
+function cvFigBox() {
+  const box = document.createElement('div');
+  box.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:8px;margin:0 8px 8px';
+  const cap = document.createElement('span');
+  cap.textContent = 'الشكل في الثيم';
+  cap.style.cssText = 'font-size:12px;opacity:.75;text-align:center';
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
+  const nm = document.createElement('span');
+  nm.style.cssText = 'flex:1;text-align:center;font-weight:700';
+  const step = (txt, d) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = txt;
+    b.style.cssText = 'width:44px;height:44px;border-radius:12px;border:0;background:var(--purple);color:#fff;font-size:18px;cursor:pointer';
+    b.addEventListener('click', () => {
+      const list = ['none'].concat(PPL_FIG_ORDER);
+      const i = list.indexOf(cvFigKey());
+      cvFigSet(list[(i + d + list.length) % list.length]);
+      nm.textContent = PPL_FIG_NAME[cvFigKey()];
+    });
+    return b;
+  };
+  nm.textContent = PPL_FIG_NAME[cvFigKey()];
+  row.append(step('›', -1), nm, step('‹', 1));
+  box.append(cap, row);
+  return box;
+}
 // مغادرة الصفحة الشخصية تصغّر الغلاف المكبّر حتى لا يبقى ظاهراً فوق الصفحات الأخرى
 new MutationObserver(() => {
   const cov = document.getElementById('pfCover');
@@ -31494,7 +31528,16 @@ function openCoverSheet() {
   const h = document.createElement('h4');
   h.className = 'shop-h';
   h.textContent = t('cover.ready');
-  wrap.append(h);
+  const themeBtn = document.createElement('button');
+  themeBtn.type = 'button';
+  themeBtn.textContent = '🎨 ثيم الغلاف';
+  themeBtn.style.cssText = 'display:block;width:100%;padding:12px;margin:0 0 12px;border-radius:999px;border:0;background:linear-gradient(90deg,#ff2bd6,#7b2cff);color:#fff;font-weight:700;font-size:14px;cursor:pointer';
+  themeBtn.addEventListener('click', () => {
+    const w = cvThemeSheet();
+    appSettings.openSheet('ثيم الغلاف', w);
+    cvThemePaint(w);
+  });
+  wrap.append(themeBtn, h);
   // خلفية بيضاء واحدة ضمن الخلفيات (لا تتكرر لكل ثيم)
   const whiteGroup = document.createElement('div');
   whiteGroup.className = 'cov-group';
@@ -34082,23 +34125,23 @@ function pplDancerTint(color) {
   pplTintCache[color] = c;
   return c;
 }
-function pplDrawScene(g, w, h, t, playing) {
-  const sc = PPL_SCENES[pplState.scene];
+function pplDrawScene(g, w, h, t, playing, vis) {
+  const sc = PPL_SCENES[vis.scene];
   if (!sc) return;
-  const an = pplState.an;
+  const an = vis.src.an;
   let bass, vol, freq = null;
   if (an && playing) {
-    an.getByteFrequencyData(pplState.data);
-    freq = pplState.data;
+    an.getByteFrequencyData(vis.src.data);
+    freq = vis.src.data;
     bass = freq.slice(1, 10).reduce((p, q) => p + q, 0) / 9 / 255;
     vol = freq.reduce((p, q) => p + q, 0) / freq.length / 255;
   } else {
     bass = 0.12 + 0.08 * Math.sin(t / 700);
     vol = 0.08;
   }
-  pplState.bassS = (pplState.bassS || 0) + (bass - (pplState.bassS || 0)) * 0.35;
-  pplState.volS = (pplState.volS || 0) + (vol - (pplState.volS || 0)) * 0.2;
-  const b = pplState.bassS, v = pplState.volS;
+  vis.src.bassS = (vis.src.bassS || 0) + (bass - (vis.src.bassS || 0)) * 0.35;
+  vis.src.volS = (vis.src.volS || 0) + (vol - (vis.src.volS || 0)) * 0.2;
+  const b = vis.src.bassS, v = vis.src.volS;
   // المسرح بنفس تناسب التصميم الأصلي (860 وحدة): الدائرة والراقص داخلها
   const S = Math.min(w * 0.88, 430);
   const k = S / 860;
@@ -34110,7 +34153,7 @@ function pplDrawScene(g, w, h, t, playing) {
     pplState.roseEl.style.transform = 'scale(' + (1 + b * 0.22 + v * 0.08).toFixed(3) + ')';
     pplState.roseEl.style.filter = 'drop-shadow(0 0 ' + (3 + b * 26).toFixed(1) + 'px ' + sc.main + ')';
   }
-  if (isRose) { pplNightBg(g, w, h, t); pplRoseDraw(g, w, h, t, freq, playing); return; }
+  if (isRose) { pplNightBg(g, w, h, t, vis.th); pplRoseDraw(g, w, h, t, freq, playing); return; }
   // الدائرة المتوهجة
   g.save();
   g.strokeStyle = sc.main;
@@ -34159,7 +34202,7 @@ function pplDrawScene(g, w, h, t, playing) {
   g.stroke();
   g.restore();
   // الراقص: صورته السوداء بتوهج بلون الثيم، تنبض من قدميه مع البيس
-  pplDrawFig(g, cx, stageBottom - 0.13 * S, S, t, b, '#000000', sc.main);
+  pplDrawFig(g, cx, stageBottom - 0.13 * S, S, t, b, '#000000', sc.main, vis.fig);
   }
   // فقاعات صاعدة على الخلفية
   g.strokeStyle = sc.light;
@@ -34245,8 +34288,11 @@ function pplDraw(t) {
   g.clearRect(0, 0, w, h);
   const a = pplState.audio;
   const playing = !!a && !a.paused;
-  if (pplState.scene) { pplDrawScene(g, w, h, t, playing); return; }
-  pplDrawRing(g, w, h, t, playing, pp);
+  pplDrawVisual(g, w, h, t, playing, pplPlayerVis());
+}
+function pplPlayerVis() { return { scene: pplState.scene, th: pplTheme(), fig: pplFigKey(), src: pplState }; }
+function pplDrawVisual(g, w, h, t, playing, vis) {
+  if (vis.scene) pplDrawScene(g, w, h, t, playing, vis); else pplDrawRing(g, w, h, t, playing, vis);
 }
 // ----- ثيمات الدائرة: ليل ناعم بنجوم متلألئة وغبار كوني والدائرة المتفاعلة في المقدمة -----
 const PPL_NIGHT_PAL = {
@@ -34260,8 +34306,8 @@ function pplSeeded(seed) { let v = seed; return () => { v = (v * 16807) % 214748
 const PPL_NIGHT_STARS = (() => { const r = pplSeeded(42); return Array.from({ length: 90 }, () => ({ x: r(), y: r(), rr: 0.5 + Math.pow(r(), 3) * 1.8, ph: r() * Math.PI * 2, f: 0.8 + r() * 2.6, cross: r() < 0.12 })); })();
 const PPL_NIGHT_DUST = (() => { const r = pplSeeded(7); return Array.from({ length: 9 }, () => ({ x: r(), y: r(), r: 0.18 + r() * 0.22, vx: (r() - 0.5) * 0.004, vy: (r() - 0.5) * 0.004, a: 0.05 + r() * 0.07, c: r() < 0.5 ? 'mid' : 'glow' })); })();
 const PPL_RING_N = 48;
-function pplNightBg(g, w, h, t) {
-  const pal = PPL_NIGHT_PAL[pplTheme().id] || PPL_NIGHT_PAL.ocean;
+function pplNightBg(g, w, h, t, th) {
+  const pal = PPL_NIGHT_PAL[th.id] || PPL_NIGHT_PAL.ocean;
   const sec = t / 1000;
   const bg = g.createLinearGradient(0, 0, 0, h);
   bg.addColorStop(0, pal.deep);
@@ -34312,15 +34358,15 @@ function pplNightBg(g, w, h, t) {
   }
   g.restore();
 }
-function pplDrawRing(g, w, h, t, playing, pp) {
-  const pal = PPL_NIGHT_PAL[pplTheme().id] || PPL_NIGHT_PAL.ocean;
+function pplDrawRing(g, w, h, t, playing, vis) {
+  const pal = PPL_NIGHT_PAL[vis.th.id] || PPL_NIGHT_PAL.ocean;
   const sec = t / 1000;
-  pplNightBg(g, w, h, t);
+  pplNightBg(g, w, h, t, vis.th);
   const N = PPL_RING_N;
-  const S = pplState.ringS || (pplState.ringS = new Array(N).fill(0));
-  if (playing && pplState.an && pplState.data) pplState.an.getByteFrequencyData(pplState.data);
-  const freq = pplState.data;
-  const live = !!(playing && pplState.an && freq);
+  const S = vis.src.ringS || (vis.src.ringS = new Array(N).fill(0));
+  if (playing && vis.src.an && vis.src.data) vis.src.an.getByteFrequencyData(vis.src.data);
+  const freq = vis.src.data;
+  const live = !!(playing && vis.src.an && freq);
   let beat = 0.05;
   if (!live) beat = 0.05;
   for (let i = 0; i < N; i++) {
@@ -34356,7 +34402,7 @@ function pplDrawRing(g, w, h, t, playing, pp) {
   g.fillStyle = pal.light; g.shadowColor = pal.glow; g.shadowBlur = 10 + peak * 18;
   g.beginPath(); g.arc(cx, cy, 5 + peak * 4, 0, Math.PI * 2); g.fill();
   g.restore();
-  pplDrawFig(g, cx, cy + 0.85 * R, 1.45 * R / 0.68, t, peak, '#000000', pal.glow);
+  pplDrawFig(g, cx, cy + 0.85 * R, 1.45 * R / 0.68, t, peak, '#000000', pal.glow, vis.fig);
 }
 // ربط الصوت بالتحليل: يتم فقط بعد تحميل المقطع بنجاح مع CORS، حتى لا يصمت الصوت
 function pplGraph() {
@@ -35349,8 +35395,8 @@ function pplFigGlow(src, glow, dW, dH) {
   return c;
 }
 // رسم الشكل: القاعدة عند base، وطوله 0.68 من S، ويتحرك حسب حالته
-function pplDrawFig(g, cx, base, S, t, beat, color, glow) {
-  const key = pplFigKey();
+function pplDrawFig(g, cx, base, S, t, beat, color, glow, fig) {
+  const key = fig;
   if (key === 'none') return;
   const img = key === 'dancer' ? pplDancerImg : PPL_FIG_IMG[key];
   if (!img || !img.complete || !img.naturalWidth) return;
@@ -35451,9 +35497,9 @@ function pplRecFrame(r, t) {
   g.fillRect(0, 0, W, H);
   g.save();
   g.scale(W / VW, H / VH);
-  pplDrawScene(g, VW, VH, t, !pplState.audio.paused);
+  pplDrawScene(g, VW, VH, t, !pplState.audio.paused, pplPlayerVis());
   g.restore();
-  if (!pplState.scene) pplDrawRing(g, W, H, t, !pplState.audio.paused, document.getElementById('pubPlayer'));
+  if (!pplState.scene) pplDrawRing(g, W, H, t, !pplState.audio.paused, pplPlayerVis());
   pplDrawHead(g, r);
   if (r.rose && pplState.roseEl && !r.roseBusy && t - (r.roseAt || 0) > 120) {
     r.roseAt = t;
