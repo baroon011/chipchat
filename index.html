@@ -17352,7 +17352,9 @@ function rsPetal(ctx, cx, cy, ang, L, hw, r0, fill, stroke) {
 // يقرأ الصوت من محلل الموسيقى المشترك. ringR: حجم الوردة نسبة لأصغر بُعد
 // ألوان الوردة تتبع ثيم التطبيق المختار (أزرق، أخضر، عنابي، أسود، أو الافتراضي)
 function appRosePalKey() {
-  const d = document.documentElement.dataset.theme || '';
+  // نقرأ الثيم المحفوظ من اختيار المستخدم مباشرة، لا من سمة الصفحة وحدها
+  let d = '';
+  try { d = localStorage.getItem('theme') || localStorage.getItem('cc_default_theme') || 'green'; } catch (e) { d = 'green'; }
   return ({ blue: 'blue', green: 'green', purple: 'purple', black: 'black', dark: 'black' })[d] || 'white';
 }
 function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null, alt = false }) {
