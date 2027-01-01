@@ -33488,16 +33488,16 @@ async function chanOwnerActs(box, ownerId, ownerNick, returnChan) {
   box.replaceChildren();
   if (!ownerId || ownerId === pubMyId) return;
   const again = () => chanOwnerActs(box, ownerId, ownerNick, returnChan);
-  const fail = () => { const p = document.createElement('p'); p.style.cssText = 'margin:0;font-size:14px;color:#7a2a2a'; p.textContent = 'تعذّر تنفيذ الطلب، حاول مرة أخرى'; box.append(p); };
+  const fail = (err) => { const p = document.createElement('p'); p.style.cssText = 'margin:0;font-size:14px;color:#7a2a2a;word-break:break-word'; p.textContent = 'تعذّر تنفيذ الطلب' + (err && err.message ? ': ' + err.message : ''); box.append(p); };
   const mk = (label, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.style.cssText = PUB_BTN_CSS; b.textContent = label; b.addEventListener('click', onClick); return b; };
   let r = await sbClient.rpc('pf_profile_safe', { p_user: ownerId });
   if (r.error) r = await sbClient.rpc('pf_profile', { p_user: ownerId });
-  if (r.error) { fail(); return; }
+  if (r.error) { fail(r.error); return; }
   const d = r.data || {};
   box.append(mk('👤 زيارة الصفحة الشخصية للمالك', () => { appSettings.closeSheet(); if (returnChan) chanBackBar(returnChan); dm.openPerson({ id: ownerId, name: ownerNick }); }));
   box.append(mk(d.following ? '✓ متابَع' : '+ متابعة', async () => {
     const { error } = await sbClient.rpc('pf_toggle', { p_user: ownerId });
-    if (error) fail(); else again();
+    if (error) fail(error); else again();
   }));
   const fstate = d.fstate || 'none';
   const label = { none: '+ إضافة صديق', out: '⏳ إلغاء طلب الصداقة', in: '✔ قبول طلب الصداقة', friend: '✖ إلغاء الصداقة' }[fstate] || '+ إضافة صديق';
@@ -33514,7 +33514,7 @@ async function chanOwnerActs(box, ownerId, ownerNick, returnChan) {
       if (!confirm('إلغاء الصداقة؟')) return;
       res = await sbClient.rpc('fr_delete', { fid: d.fid });
     }
-    if (res && res.error) fail(); else again();
+    if (res && res.error) fail(res.error); else again();
   }));
 }
 // فتح ملف القناة: معلومات حديثة من الخادم، ثم الصورة والاسم والشارات والوصف والروابط
@@ -33574,7 +33574,7 @@ async function chanVisitActs(box, chanObj) {
   box.append(mk('+ متابعة القناة', async () => {
     let res = await sbClient.rpc('follow_pub', { cid: chanObj.id });
     if (res.error) res = await sbClient.rpc('stars_follow', { p_chan: chanObj.id });
-    if (res.error) { const p = document.createElement('p'); p.style.cssText = 'margin:0;font-size:14px;color:#7a2a2a'; p.textContent = 'تعذّر تنفيذ الطلب، حاول مرة أخرى'; box.append(p); return; }
+    if (res.error) { const p = document.createElement('p'); p.style.cssText = 'margin:0;font-size:14px;color:#7a2a2a;word-break:break-word'; p.textContent = 'تعذّر تنفيذ الطلب: ' + (res.error.message || ''); box.append(p); return; }
     chanVisitActs(box, chanObj);
   }));
 }
