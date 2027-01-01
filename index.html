@@ -33154,6 +33154,106 @@ async function pubVerifyRequest(c) {
     note.textContent = t('inst.verifyErr');
   }
 }
+// طلب الظهور المميز وتغيير اسم قناة النشر من داخل الإعدادات
+function pubNameErr(e) {
+  const m = String((e && e.message) || e || '');
+  if (m.indexOf('name_taken') > -1) return 'هذا الاسم مستخدم، اختر من الاقتراحات';
+  if (m.indexOf('bad_name') > -1) return 'الاسم يجب أن يكون بين حرفين و40 حرفاً';
+  if (m.indexOf('already_pending') > -1) return 'لديك طلب قيد المراجعة بالفعل';
+  if (m.indexOf('not_owner') > -1) return 'هذا الإجراء للمالك فقط';
+  return 'تعذّر تنفيذ الطلب، حاول مرة أخرى';
+}
+function pubFeaturedBtn(c) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'inst-btn inst-btn-ghost';
+  b.textContent = '⭐ طلب الظهور المميز في البحث';
+  b.addEventListener('click', async () => {
+    const r = await sbClient.rpc('chan_featured_request', { p_chan: c.id });
+    if (r.error) { pubMsg(pubNameErr(r.error)); return; }
+    pubMsg('تم إرسال طلب الظهور المميز، بانتظار مراجعة الإدارة');
+  });
+  return b;
+}
+function pubNameBtn(c) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'inst-btn inst-btn-ghost';
+  b.textContent = '✏ تغيير اسم القناة';
+  b.addEventListener('click', () => pubRenameChan(c));
+  return b;
+}
+function pubRenameChan(c) {
+  const ov = document.createElement('div');
+  ov.className = 'inst-ov';
+  const card = document.createElement('div');
+  card.className = 'inst-sheet';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.maxLength = 40;
+  input.value = c.name || '';
+  input.autocomplete = 'off';
+  const warn = pubEl('p', 'inst-note', 'تنبيه: تغيير الاسم يُلغي علامة التوثيق إن وُجدت.');
+  const msg = pubEl('p', 'inst-note', '');
+  const sugWrap = document.createElement('div');
+  sugWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'inst-btn inst-btn-ghost';
+  cancel.textContent = 'إلغاء';
+  cancel.addEventListener('click', () => ov.remove());
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'inst-btn';
+  save.textContent = 'حفظ الاسم';
+  const actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+  actions.append(cancel, save);
+  card.append(pubEl('b', 'inst-sheet-title', 'تغيير اسم القناة'), warn, input, msg, sugWrap, actions);
+  ov.append(card);
+  ov.addEventListener('click', (ev) => { if (ev.target === ov) ov.remove(); });
+  document.body.append(ov);
+
+  const applyName = async (nm) => {
+    const r = await sbClient.rpc('chan_set_name', { p_chan: c.id, p_name: nm });
+    if (r.error) { msg.textContent = pubNameErr(r.error); return; }
+    const removed = !!(r.data && r.data.verification_removed);
+    c.name = nm;
+    if (removed && typeof vbChanIds !== 'undefined' && vbChanIds) vbChanIds.delete(c.id);
+    if (currentChan === c) paintChanName(nm);
+    ov.remove();
+    chanSay(removed ? 'تم تغيير الاسم، وأُلغيت علامة التوثيق' : 'تم تغيير اسم القناة');
+  };
+
+  const showSuggest = (list) => {
+    sugWrap.replaceChildren();
+    (list || []).forEach((s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'inst-btn inst-btn-ghost';
+      b.textContent = s;
+      b.addEventListener('click', () => { input.value = s; applyName(s); });
+      sugWrap.append(b);
+    });
+  };
+
+  save.addEventListener('click', async () => {
+    const nm = input.value.trim();
+    msg.textContent = '';
+    sugWrap.replaceChildren();
+    if (nm.length < 2) { msg.textContent = pubNameErr({ message: 'bad_name' }); return; }
+    if (nm === (c.name || '')) { ov.remove(); return; }
+    const chk = await sbClient.rpc('chan_name_suggest', { p_chan: c.id, p_name: nm });
+    if (chk.error) { msg.textContent = pubNameErr(chk.error); return; }
+    const d = chk.data || {};
+    if (d.available === false) {
+      msg.textContent = 'الاسم "' + nm + '" مستخدم. اختر أحد الاقتراحات المتاحة:';
+      showSuggest(d.suggestions);
+      return;
+    }
+    await applyName(nm);
+  });
+}
 function chanSettingsSheet() {
   const c = currentChan;
   if (!c || c.role !== 'owner') return;
@@ -33169,7 +33269,7 @@ function chanSettingsSheet() {
   hint.className = 'chan-set-hint';
   hint.textContent = t('chan.settingsHint');
   wrap.append(btn, hint, ...(window.ccOwnerButtons ? window.ccOwnerButtons() : []));
-  if (pubIsChan(c)) wrap.append(pubVerifyBtn(c), pubStyleSection(c), pubStaffSection(c));
+  if (pubIsChan(c)) wrap.append(pubVerifyBtn(c), pubFeaturedBtn(c), pubNameBtn(c), pubStyleSection(c), pubStaffSection(c));
   appSettings.openSheet(t('chan.settings'), wrap);
 }
 // ترويسة القناة: الصورة والاسم فقط، واسم المالك لم يعد يظهر هنا
