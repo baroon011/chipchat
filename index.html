@@ -10322,6 +10322,40 @@ function feedComposer(p) {
   return wrap;
 }
 
+// ---- فيديو الموجز: تشغيل تلقائي عند الظهور وإيقاف عند الخروج، مع زر صوت ----
+let feedVidMuted = true;
+const feedVidObs = new IntersectionObserver((entries) => {
+  entries.forEach((en) => {
+    const v = en.target;
+    if (!v.isConnected) { feedVidObs.unobserve(v); return; }
+    if (en.isIntersecting && en.intersectionRatio >= 0.6) {
+      document.querySelectorAll('video[data-feed-auto]').forEach((o) => { if (o !== v && !o.paused) o.pause(); });
+      v.muted = feedVidMuted;
+      v.play().catch(() => {});
+    } else {
+      v.pause();
+    }
+  });
+}, { threshold: [0, 0.6] });
+function feedVidMuteBtn() {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'ppVidMute';
+  b.textContent = feedVidMuted ? '🔇' : '🔊';
+  b.setAttribute('aria-label', 'الصوت');
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    feedVidMuted = !feedVidMuted;
+    document.querySelectorAll('video[data-feed-auto]').forEach((v) => { v.muted = feedVidMuted; });
+    document.querySelectorAll('.ppVidMute').forEach((x) => { x.textContent = feedVidMuted ? '🔇' : '🔊'; });
+  });
+  return b;
+}
+(() => {
+  const st = document.createElement('style');
+  st.textContent = '.ppVidWrap{position:relative}.ppVidMute{position:absolute;left:8px;bottom:8px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:16px;cursor:pointer;z-index:2}';
+  document.head.append(st);
+})();
 function feedPostEl(p) {
   const card = feedMk('article', 'ppCard');
   card.dataset.swipe = '';
@@ -10386,7 +10420,18 @@ function feedPostEl(p) {
     } else {
       node.alt = '';
     }
-    (mwrap || box).append(node);
+    if (m.type === 'video') {
+      // فيديو الموجز: يعمل تلقائياً عند ظهوره، وزر الصوت يسكته أو يعيده
+      const vw = feedMk('div', 'ppVidWrap');
+      vw.append(node, feedVidMuteBtn());
+      (mwrap || box).append(vw);
+      node.muted = feedVidMuted;
+      node.loop = true;
+      node.dataset.feedAuto = '1';
+      feedVidObs.observe(node);
+    } else {
+      (mwrap || box).append(node);
+    }
   }
   if (mwrap) box.append(mwrap);
   // عدد المشاهدات لكل المنشورات: الصور والفيديو والنص
@@ -10937,9 +10982,10 @@ function feedRenderInto(root, posts) {
 }
 
 let feedExtra = [];
+let feedPubRows = [];
 // إعلانات القنوات تدخل القائمة الزمنية نفسها
 function feedRender() {
-  if (feedList) feedRenderInto(feedList, feedPosts.concat(feedExtra).sort((a, b) => b.at - a.at));
+  if (feedList) feedRenderInto(feedList, feedPosts.concat(feedExtra, feedPubRows).sort((a, b) => b.at - a.at));
   feedSideRedraw();
   pubFeedRedraw();
 }
@@ -33507,6 +33553,30 @@ async function loadChanAnnFeed() {
     return items.filter((a) => a.audience === 'all').map((a) => ({ ...a, chanName: c.name || '' }));
   }));
   const rows = lists.flat().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 30);
+  // منشورات قنوات النشر التي أملكها أو أتابعها تظهر في الموجز (من الدالة pub_feed_list)
+  let pubRows = [];
+  try {
+    const { data: pd, error: pe } = await sbClient.rpc('pub_feed_list', { lim: 30 });
+    if (!pe && Array.isArray(pd) && pd.length) {
+      const byId = new Map(publicChans.map((c) => [c.id, c]));
+      const names = await pubNicks([...new Set(pd.map((r) => r.author_id))]);
+      pubRows = pd.map((r) => {
+        const ch = byId.get(r.channel_id) || {};
+        const kind = r.media_kind === 'image' || r.media_kind === 'video' || r.media_kind === 'audio' ? r.media_kind : 'file';
+        return {
+          id: String(r.id), pub: true, channelId: r.channel_id, authorId: r.author_id,
+          nick: r.author_id === user.id ? FEED_ME : (names.get(r.author_id) || ''),
+          pubName: ch.name || '', pubAvatar: ch.data && ch.data.avatar ? chanAvatarUrl(ch.data.avatar) : '',
+          text: r.body || '', at: new Date(r.created_at).getTime() || Date.now(), bg: '',
+          media: r.media_path ? [{ type: kind, url: pubUrl(r.media_path), name: r.media_name || '' }] : [],
+          likes: 0, dislikes: 0, mine: 0, comments: [], cLoaded: false, cc: 0,
+        };
+      });
+      await pubStatsLoad(pubRows);
+      pubRows.forEach((p) => feedSide.set(p.id, p));
+    }
+  } catch (e) { pubRows = []; }
+  feedPubRows = pubRows;
   refreshMyPostsCount();
   feedSetExtra(rows.map((x) => ({
     id: 'ann-' + x.id, nick: x.chanName || '', wall: '', text: x.body || '',
