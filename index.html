@@ -31648,13 +31648,13 @@ document.getElementById('pfCoverBtn').addEventListener('click', () => { cvSetSta
   const rb = document.createElement('button');
   rb.type = 'button';
   rb.id = 'cvRecBtn';
-  rb.className = pb.className;
+  rb.className = 'pf-round pf-mini';
   rb.title = 'تصوير الغلاف';
   rb.textContent = '⏺';
   rb.addEventListener('click', cvRecToggle);
   pb.after(rb);
   const st = document.createElement('style');
-  st.textContent = '#cvRecBtn{display:none}.pf-cover-full #cvRecBtn{display:inline-flex}#cvRecBtn.rec{background:#e11d48;color:#fff}';
+  st.textContent = '#cvRecBtn{display:none}.pf-cover-full #cvRecBtn{display:inline-flex;position:absolute;top:14px;inset-inline-end:104px}#cvRecBtn.rec{background:#e11d48;color:#fff}';
   document.head.append(st);
 }
 document.getElementById('pfCoverFile').addEventListener('change', (e) => {
