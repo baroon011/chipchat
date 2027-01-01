@@ -5438,6 +5438,7 @@ img.grp-av { display: block; }
 .tab:not([data-key="post"]) svg { stroke: var(--purple) !important; }
 :root:not([data-theme]) .topbar .ibtn { color: var(--pink, #ff2bd6) !important; }
 :root:not([data-theme]) .tab:not([data-key="post"]) svg { stroke: var(--pink, #ff2bd6) !important; }
+.pf-cover[data-cv-theme] { background: var(--cv-bg) !important; }
 /* إخفاء الزر المتحرك على الغلاف: يبقى زر الكتم الوردي فقط */
 #flMute { display: none !important; }
 /* زر الصوت على غلاف الصفحة الشخصية: بدون خلفية، مثل زر الفيديوهات */
@@ -5658,6 +5659,7 @@ img.grp-av { display: block; }
           <button class="pf-round pf-mini pf-star" id="pfCoverBtn" type="button" data-i18n-aria="cover.title"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg></button>
           <button class="pf-round pf-mini pf-wrench" id="pfSettingsBtn" type="button" data-i18n-aria="topbar.settings"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg></button>
           <button class="pf-round pf-mini pf-people" id="pfFriendsBtn" type="button" data-i18n-aria="topbar.friends"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.2-5 6.5-5s5.7 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 15c1.5.6 2.5 2 3 4.5"/></svg></button>
+          <button class="pf-round pf-mini" id="pfCoverThemeBtn" type="button" aria-label="ثيم الغلاف">🎨</button>
           <input type="file" id="pfCoverFile" accept="image/*" hidden>
           <div class="cv-top">
             <span class="cv-av"><img id="cvAvImg" alt=""></span>
@@ -17447,7 +17449,7 @@ function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null
     const playing = source ? !!(src && src.playing) : !!(musicCtx && musicAudio && !musicAudio.paused);
     readAudio(playing, source ? (src && src.analyser) : musicAnalyser, source ? (src && src.data) : musicData);
     if (alt && vaActive(anchor.id)) { vaDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing, vaCur()); return; }
-    pplRoseForce = PPL_ROSE_PAL[appRosePalKey()];
+    pplRoseForce = PPL_ROSE_PAL[anchor.id === 'pfCover' ? cvThemeId() : appRosePalKey()];
     pplRoseDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing);
     pplRoseForce = null;
     return;
@@ -31024,8 +31026,11 @@ function setCover(bg, save) {
 }
 // تكبير الغلاف لملء الشاشة وتصغيره: يبقى الغلاف كما هو بدون ضغط الزر
 // حالات الغلاف: صغير (مع زر الكتم وعنوان ما يُشغَّل)، ومكبّر (ملء الشاشة)، ومصغّر (بحجم الغلاف مع المشغل كاملًا)
+let cvHomeSpot = null;
 function cvSetState(st) {
   const cov = document.getElementById('pfCover');
+  if (st === 'full' && cov.parentNode !== document.body) { cvHomeSpot = { parent: cov.parentNode, next: cov.nextSibling }; document.body.appendChild(cov); }
+  if (st !== 'full' && cvHomeSpot && cov.parentNode === document.body) { const s = cvHomeSpot; cvHomeSpot = null; s.parent.insertBefore(cov, s.next && s.next.parentNode === s.parent ? s.next : null); }
   cov.classList.toggle('pf-cover-full', st === 'full');
   cov.classList.toggle('pf-cover-min', st === 'min');
   if (st === 'full') { document.getElementById('cvAvImg').src = document.getElementById('pfAvatarImg').src || ''; cvPaintFriends(); cvBarWake(); }
@@ -31034,6 +31039,51 @@ function cvSetState(st) {
   if (st === 'min') { clearTimeout(cvBarTimer); document.getElementById('musicBar').classList.add('cv-faded'); }
   else cvBarWake();
 }
+// ثيم الغلاف مستقل تماماً: يُحفظ باسمه ولا يتأثر بثيم المشغّل ولا بثيم التطبيق
+function cvThemeId() {
+  let id = 'ocean';
+  try { id = localStorage.getItem('coverTheme') || 'ocean'; } catch (e) { /* افتراضي */ }
+  return PPL_THEMES.some((x) => x.id === id) ? id : 'ocean';
+}
+function cvApplyTheme() {
+  const cov = document.getElementById('pfCover');
+  const th = PPL_THEMES.find((x) => x.id === cvThemeId()) || PPL_THEMES[0];
+  cov.dataset.cvTheme = th.id;
+  cov.style.setProperty('--cv-bg', th.bg);
+}
+function cvThemePaint(wrap) {
+  const cur = cvThemeId();
+  wrap.querySelectorAll('button').forEach((b) => { b.style.borderColor = b.dataset.id === cur ? '#ff2bd6' : 'transparent'; });
+}
+function cvThemeSheet() {
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px';
+  PPL_THEMES.forEach((th) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.id = th.id;
+    b.textContent = th.name;
+    b.style.cssText = 'border:2px solid transparent;border-radius:12px;padding:12px 6px;color:#fff;font-size:12px;cursor:pointer;background:' + th.bg;
+    b.addEventListener('click', () => {
+      try { localStorage.setItem('coverTheme', th.id); } catch (e) { /* لا شيء */ }
+      cvApplyTheme();
+      cvThemePaint(wrap);
+    });
+    wrap.append(b);
+  });
+  return wrap;
+}
+setTimeout(cvApplyTheme, 0); // PPL_THEMES يُعرّف لاحقاً في الملف
+document.getElementById('pfCoverThemeBtn').addEventListener('click', () => {
+  const w = cvThemeSheet();
+  appSettings.openSheet('ثيم الغلاف', w);
+  cvThemePaint(w);
+});
+// مغادرة الصفحة الشخصية تصغّر الغلاف المكبّر حتى لا يبقى ظاهراً فوق الصفحات الأخرى
+new MutationObserver(() => {
+  const cov = document.getElementById('pfCover');
+  if (cov && document.getElementById('pfPage').hidden && cov.classList.contains('pf-cover-full')) cvSetState('small');
+}).observe(document.getElementById('pfPage'), { attributes: true, attributeFilter: ['hidden'] });
 document.getElementById('pfExpandBtn').addEventListener('click', () => {
   cvSetState(document.getElementById('pfCover').classList.contains('pf-cover-full') ? 'small' : 'full');
 });
