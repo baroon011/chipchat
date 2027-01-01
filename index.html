@@ -10325,6 +10325,19 @@ function feedComposer(p) {
   return wrap;
 }
 
+// ---- صوت واحد في الموجز: أي مقطع يبدأ يسكت البقية، وأي مقطع يخرج من الشاشة يسكت ----
+const feedMediaEls = new Set();
+document.addEventListener('play', (e) => {
+  const el = e.target;
+  if (!feedMediaEls.has(el)) return;
+  feedMediaEls.forEach((o) => {
+    if (o.tagName === 'VIDEO' && !o.isConnected) { feedMediaEls.delete(o); return; }
+    if (o !== el && !o.paused) o.pause();
+  });
+}, true);
+const feedAudioObs = new IntersectionObserver((ens) => {
+  ens.forEach((en) => { if (!en.isIntersecting && en.target.__aud) en.target.__aud.pause(); });
+}, { threshold: 0 });
 // ---- فيديو الموجز: تشغيل تلقائي عند الظهور وإيقاف عند الخروج، مع زر صوت ----
 let feedVidMuted = true;
 const feedVidObs = new IntersectionObserver((entries) => {
@@ -10447,6 +10460,7 @@ function feedPostEl(p) {
       node.muted = feedVidMuted;
       node.loop = true;
       node.dataset.feedAuto = '1';
+      feedMediaEls.add(node);
       feedVidObs.observe(node);
     } else {
       (mwrap || box).append(node);
@@ -25278,6 +25292,9 @@ async function reelsLoadMore() {
 function reelsOpen(post) {
   if (!(post.media || []).some((m) => m.type === 'video')) return;
   reelsClose();
+  // صوت واحد فقط: الفيديو بملء الشاشة يبدأ من جديد، فنُسكت كل ما في الموجز
+  feedMediaEls.forEach((o) => { if (!o.paused) o.pause(); });
+  if (typeof pplMiniCur !== 'undefined' && pplMiniCur && !pplMiniCur.paused) pplMiniCur.pause();
   const ov = document.createElement('div');
   ov.className = 'reels';
   const scroller = document.createElement('div');
@@ -33921,6 +33938,9 @@ function pplMiniAudio(url) {
   const a = new Audio();
   a.preload = 'metadata';
   a.src = url;
+  feedMediaEls.add(a);
+  wrap.__aud = a;
+  feedAudioObs.observe(wrap);
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'ppMiniBtn';
