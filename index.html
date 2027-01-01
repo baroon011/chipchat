@@ -10353,7 +10353,7 @@ function feedVidMuteBtn() {
 }
 (() => {
   const st = document.createElement('style');
-  st.textContent = '.ppVidWrap{position:relative}.ppVidMute{position:absolute;left:8px;bottom:8px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:16px;cursor:pointer;z-index:2}';
+  st.textContent = '.ppVidWrap{position:relative}.ppVidMute{position:absolute;left:10px;bottom:10px;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 4px 14px rgba(0,0,0,.25);color:#fff;font-size:16px;line-height:1;display:grid;place-items:center;padding:0;cursor:pointer;z-index:2}';
   document.head.append(st);
 })();
 function feedPostEl(p) {
@@ -10972,13 +10972,62 @@ function feedClick(e) {
   feedRender();
 }
 
+// بصمة المنشور: إن لم تتغير لا تُعاد بناء بطاقته (فلا تتوقف الفيديوهات ولا تقفز الشاشة)
+function feedSig(p) {
+  const media = (p.media || []).map((m) => m.url).join(',');
+  return [p.text || '', p.likes || 0, p.dislikes || 0, p.mine || 0, p.cc || 0, (p.comments || []).length,
+    media, p.sharedBy || '', p.shareNote || '', feedOpenPosts.has(String(p.id)) ? 1 : 0, feedViews.get(String(p.id)) || 0].join('\u0001');
+}
+// الشاشة المرئية: يُحفظ المنشور الأعلى الظاهر وموضعه، ثم يُعاد الموضع بعد التحديث
+function feedScroller(el) {
+  let n = el;
+  while (n && n !== document.body) {
+    const st = getComputedStyle(n);
+    if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight) return n;
+    n = n.parentElement;
+  }
+  return document.scrollingElement || document.documentElement;
+}
 function feedRenderInto(root, posts) {
-  root.replaceChildren();
+  const sc = feedScroller(root);
+  const top = sc.getBoundingClientRect().top;
+  const anchor = [...root.children].find((el) => el.dataset && el.dataset.pid && el.getBoundingClientRect().bottom > top + 8) || null;
+  const aPid = anchor ? anchor.dataset.pid : null;
+  const aOff = anchor ? anchor.getBoundingClientRect().top - top : 0;
+  const before = sc.scrollTop;
+
   if (!posts.length) {
-    root.append(feedMk('p', 'feed-empty', t('feed.empty')));
+    root.replaceChildren(feedMk('p', 'feed-empty', t('feed.empty')));
     return;
   }
-  for (const p of posts) root.append(feedPostEl(p));
+  const old = new Map();
+  [...root.children].forEach((el) => { if (el.dataset && el.dataset.pid) old.set(el.dataset.pid, el); });
+  const nodes = posts.map((p) => {
+    const key = String(p.id);
+    const sig = feedSig(p);
+    const prev = old.get(key);
+    if (prev && prev.dataset.sig === sig) { old.delete(key); return prev; }
+    old.delete(key);
+    const el = feedPostEl(p);
+    el.dataset.sig = sig;
+    return el;
+  });
+  // إزالة البطاقات المحذوفة فقط
+  old.forEach((el) => el.remove());
+  // ترتيب بأقل تحريك: لا تُنقل إلا البطاقة الخارجة عن مكانها
+  let cursor = root.firstElementChild;
+  for (const el of nodes) {
+    if (el === cursor) { cursor = cursor.nextElementSibling; continue; }
+    root.insertBefore(el, cursor);
+  }
+  // إعادة الموضع إلى المنشور الذي كان يقرؤه المستخدم
+  const again = aPid ? [...root.children].find((el) => el.dataset && el.dataset.pid === aPid) : null;
+  if (again) {
+    const nowOff = again.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+    sc.scrollTop += nowOff - aOff;
+  } else {
+    sc.scrollTop = before;
+  }
 }
 
 let feedExtra = [];
