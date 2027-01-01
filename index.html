@@ -17350,6 +17350,11 @@ function rsPetal(ctx, cx, cy, ang, L, hw, r0, fill, stroke) {
 
 // يركّب وردة فوق عنصر (anchor) داخل حاوية (parent)، وتظهر فقط حين تكون الشاشة (page) مفتوحة.
 // يقرأ الصوت من محلل الموسيقى المشترك. ringR: حجم الوردة نسبة لأصغر بُعد
+// ألوان الوردة تتبع ثيم التطبيق المختار (أزرق، أخضر، عنابي، أسود، أو الافتراضي)
+function appRosePalKey() {
+  const d = document.documentElement.dataset.theme || '';
+  return ({ blue: 'blue', green: 'green', purple: 'purple', black: 'black', dark: 'black' })[d] || 'white';
+}
 function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null, alt = false }) {
   if (!anchor || !parent || !page) return;
   if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
@@ -17434,7 +17439,10 @@ function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null
     const playing = source ? !!(src && src.playing) : !!(musicCtx && musicAudio && !musicAudio.paused);
     readAudio(playing, source ? (src && src.analyser) : musicAnalyser, source ? (src && src.data) : musicData);
     if (alt && vaActive(anchor.id)) { vaDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing, vaCur()); return; }
-    pplRoseDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing); return;
+    pplRoseForce = PPL_ROSE_PAL[appRosePalKey()];
+    pplRoseDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing);
+    pplRoseForce = null;
+    return;
     const idle = 0.12 + 0.12 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.6), 2);
     const beat = playing ? Math.min(1, kick * 1.0 + level * 0.6) : idle;
     const sway = Math.sin(t * 0.9) * 0.16 + (playing ? Math.sin(t * 1.7) * 0.06 * (0.5 + beat) : 0);
@@ -35019,8 +35027,16 @@ const PPL_ROSE_PAL = {
   'dancer-pink': { A: '#5a0f3a', B: '#ff5ca8', C: '#ffaad2' },
   'dancer-burgundy': { A: '#5a0a1e', B: '#e0405a', C: '#ff8ca0' },
   'dancer-purple': { A: '#3a1a6e', B: '#a070ff', C: '#d2b4ff' },
+  white: { A: '#7a1238', B: '#e8457a', C: '#ffc2d6' },
+  purple: { A: '#5c0f26', B: '#8e2440', C: '#e8a0b5' },
+  green: { A: '#0f4d3e', B: '#15a66a', C: '#9ff0cf' },
+  blue: { A: '#0b2a55', B: '#1d4ed8', C: '#96cdff' },
+  black: { A: '#5a0a1e', B: '#e8457a', C: '#ffc2d6' },
 };
+// عند رسم غلاف القناة تأخذ الوردة ألوان ثيم القناة لا ثيم المشغّل
+let pplRoseForce = null;
 function pplRosePal() {
+  if (pplRoseForce) return pplRoseForce;
   let id = 'rose';
   try { id = pplTheme().id; } catch (e) { /* افتراضي */ }
   return PPL_ROSE_PAL[id] || PPL_ROSE_PAL.rose;
@@ -35109,7 +35125,9 @@ function cvRoseSync(on) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     const playing = !!(pplState.an && pplState.audio && !pplState.audio.paused);
+    pplRoseForce = PPL_ROSE_PAL[chanView.dataset.cvTheme || 'white'] || PPL_ROSE_PAL.rose;
     pplRoseDraw(g, W, H, t / 1000, playing ? pplState.data : null, playing);
+    pplRoseForce = null;
   };
   cvRoseRaf = requestAnimationFrame(loop);
 }
