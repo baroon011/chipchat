@@ -17447,7 +17447,7 @@ function mountRose({ anchor, parent, page, ringR = 0.34, sens = 1, source = null
     const playing = source ? !!(src && src.playing) : !!(musicCtx && musicAudio && !musicAudio.paused);
     readAudio(playing, source ? (src && src.analyser) : musicAnalyser, source ? (src && src.data) : musicData);
     if (alt && vaActive(anchor.id)) { vaDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing, vaCur()); return; }
-    if (anchor.id === 'pfCover') { cvDrawVisual(ctx, W, H, t, playing, source ? (src && src.data) : musicData, source ? (src && src.analyser) : musicAnalyser); return; }
+    if (anchor.id === 'pfCover') { cvDrawVisual(ctx, W, H, performance.now(), playing, source ? (src && src.data) : musicData, source ? (src && src.analyser) : musicAnalyser); return; }
     pplRoseForce = PPL_ROSE_PAL[appRosePalKey()];
     pplRoseDraw(ctx, W, H, t, source ? (src && src.data) : musicData, playing);
     pplRoseForce = null;
@@ -31089,7 +31089,7 @@ function cvFigSet(k) { try { localStorage.setItem('coverFig', k); } catch (e) { 
 function cvDrawVisual(g, w, h, t, playing, data, an) {
   const th = cvThemeObj();
   cvVis.an = an; cvVis.data = data;
-  if (th.scene === 'rose') { pplRoseForce = PPL_ROSE_PAL[th.id]; pplRoseDraw(g, w, h, t, data, playing); pplRoseForce = null; return; }
+  if (th.scene === 'rose') { pplRoseForce = PPL_ROSE_PAL[th.id]; pplRoseDraw(g, w, h, t / 1000, data, playing); pplRoseForce = null; return; }
   pplDrawVisual(g, w, h, t, playing, { scene: th.scene || null, th, fig: cvFigKey(), src: cvVis });
 }
 function cvFigBox() {
@@ -31227,7 +31227,8 @@ function cvRecStart() {
   const nameEl = document.getElementById('pfName');
   const avEl = document.getElementById('pfAvatarImg');
   const r = { cv, g: cv.getContext('2d'), W, H, rec, chunks: [], overlay, bar, stream, stopped: false, raf: 0, t0: Date.now(),
-    head: cvHeadOn(), name: nameEl ? nameEl.textContent.trim() : '', img: null, bg: { radial: /radial/.test(th.bg), c1: cols[0], c2: cols[1] || cols[0] } };
+    head: cvHeadOn(), name: nameEl ? nameEl.textContent.trim() : '', img: null,
+    verified: !!(nameEl && nameEl.parentNode && nameEl.parentNode.querySelector('.' + VB_CLS)), bg: { radial: /radial/.test(th.bg), c1: cols[0], c2: cols[1] || cols[0] } };
   if (r.head && avEl && avEl.src) {
     const im = new Image();
     im.crossOrigin = 'anonymous';
@@ -31257,7 +31258,7 @@ function cvRecStart() {
     g.fillStyle = pplRecBg(g, W, H, r.bg);
     g.fillRect(0, 0, W, H);
     const src = cvSourceNow();
-    cvDrawVisual(g, W, H, t / 1000, !el.paused, src.data, src.analyser);
+    cvDrawVisual(g, W, H, t, !el.paused, src.data, src.analyser);
     if (r.head) {
       g.save();
       const cx = W / 2, cy = 170;
@@ -31269,6 +31270,13 @@ function cvRecStart() {
       g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 8;
       g.fillText(r.name, W / 2, cy + 130);
       g.shadowBlur = 0;
+      if (r.verified) {
+        const tw = Math.min(g.measureText(r.name).width, W - 120);
+        const bx = W / 2 + tw / 2 + 34, by = cy + 130 - 15;
+        g.beginPath(); g.arc(bx, by, 22, 0, Math.PI * 2); g.fillStyle = '#1d9bf0'; g.fill();
+        g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(bx - 9, by + 1); g.lineTo(bx - 3, by + 7); g.lineTo(bx + 9, by - 6); g.stroke();
+      }
     } else {
       g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = '600 34px sans-serif'; g.textAlign = 'center';
       g.fillText('ChipChat', W / 2, H - 40);
@@ -31294,8 +31302,11 @@ function cvRecStart() {
   };
   cvRecObj = r;
   cvRecBtnPaint();
-  rec.start(1000);
-  r.raf = requestAnimationFrame(drawFrame);
+  el.currentTime = 0;
+  el.play().catch(() => {}).then(() => {
+    rec.start(1000);
+    r.raf = requestAnimationFrame(drawFrame);
+  });
 }
 // مغادرة الصفحة الشخصية تصغّر الغلاف المكبّر حتى لا يبقى ظاهراً فوق الصفحات الأخرى
 new MutationObserver(() => {
