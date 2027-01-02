@@ -31070,7 +31070,7 @@ function cvThemeSheet() {
     wrap.append(b);
   });
   const outer = document.createElement('div');
-  outer.append(cvFigBox(), cvHeadBtn(), wrap);
+  outer.append(cvFigBox(), wrap);
   return outer;
 }
 const cvVis = { an: null, data: null, ringS: null, bassS: 0, volS: 0 };
@@ -31162,18 +31162,39 @@ function cvRecAudioEl() {
 }
 function cvRecIcon(stop) {
   return stop
-    ? '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>'
-    : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor"/></svg>';
+    ? '<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.5" fill="currentColor"/></svg>'
+    : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".55"/><circle cx="12" cy="12" r="4.6" fill="currentColor"/></svg>';
 }
 function cvRecBtnPaint() {
   const b = document.getElementById('cvRecBtn');
   if (!b) return;
+  b.style.setProperty('--cv-rec', cvThemeObj().btn || '#7b2cff');
   b.innerHTML = cvRecIcon(!!cvRecObj);
   b.classList.toggle('rec', !!cvRecObj);
 }
 function cvRecToggle() {
   if (cvRecObj) { cvRecStop(); return; }
-  cvRecStart();
+  if (!cvRecAudioEl()) { pplMsgSet('شغّل أغنية أولاً ثم اضغط التصوير'); return; }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:1300;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+  const card = document.createElement('div');
+  card.style.cssText = 'background:#fff;color:#1b1b1f;border-radius:18px;padding:16px;width:min(340px,92vw);display:flex;flex-direction:column;gap:12px;text-align:center';
+  const title = document.createElement('div');
+  title.textContent = 'تصوير الغلاف';
+  title.style.cssText = 'font-weight:800;font-size:17px';
+  const go = document.createElement('button');
+  go.type = 'button';
+  go.textContent = 'ابدأ التسجيل';
+  go.style.cssText = 'height:44px;border-radius:12px;border:0;background:var(--purple);color:#fff;font-weight:700;font-size:15px;cursor:pointer';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'إلغاء';
+  cancel.style.cssText = 'height:44px;border-radius:12px;border:0;background:#e5e5ea;color:#1b1b1f;font-weight:700;font-size:15px;cursor:pointer';
+  go.addEventListener('click', () => { box.remove(); cvRecStart(); });
+  cancel.addEventListener('click', () => box.remove());
+  card.append(title, cvHeadBtn(), go, cancel);
+  box.append(card);
+  document.body.append(box);
 }
 function cvRecStop() {
   const r = cvRecObj;
@@ -31239,13 +31260,14 @@ function cvRecStart() {
     cvDrawVisual(g, W, H, t / 1000, !el.paused, src.data, src.analyser);
     if (r.head) {
       g.save();
-      g.beginPath(); g.arc(110, 120, 70, 0, Math.PI * 2); g.closePath(); g.clip();
-      g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(40, 50, 140, 140);
-      if (r.img) g.drawImage(r.img, 40, 50, 140, 140);
+      const cx = W / 2, cy = 170;
+      g.beginPath(); g.arc(cx, cy, 80, 0, Math.PI * 2); g.closePath(); g.clip();
+      g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(cx - 80, cy - 80, 160, 160);
+      if (r.img) g.drawImage(r.img, cx - 80, cy - 80, 160, 160);
       g.restore();
-      g.fillStyle = '#ffffff'; g.font = '700 44px sans-serif'; g.textAlign = 'start';
+      g.fillStyle = '#ffffff'; g.font = '700 42px sans-serif'; g.textAlign = 'center';
       g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 8;
-      g.fillText(r.name, 210, 140);
+      g.fillText(r.name, W / 2, cy + 130);
       g.shadowBlur = 0;
     } else {
       g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = '600 34px sans-serif'; g.textAlign = 'center';
@@ -31763,7 +31785,7 @@ document.getElementById('pfCoverBtn').addEventListener('click', () => { cvSetSta
   rb.addEventListener('click', cvRecToggle);
   pb.after(rb);
   const st = document.createElement('style');
-  st.textContent = '#cvRecBtn{display:none}.pf-cover-full #cvRecBtn{display:inline-flex !important;position:absolute;top:10px;inset-inline-end:50px;width:30px;height:30px;padding:0;border:0 !important;background:transparent !important;box-shadow:none !important;align-items:center;justify-content:center;color:var(--purple)}#cvRecBtn svg{width:22px;height:22px}@keyframes cvPulse{50%{opacity:.35}}#cvRecBtn.rec{animation:cvPulse 1s infinite}';
+  st.textContent = '#cvRecBtn{display:none}.pf-cover-full #cvRecBtn{display:inline-flex !important;position:absolute;top:10px;inset-inline-end:50px;width:30px;height:30px;padding:0;border-radius:50% !important;align-items:center;justify-content:center;background:rgba(255,255,255,.22) !important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.6) !important;box-shadow:0 2px 10px rgba(0,0,0,.18) !important;color:var(--cv-rec,#7b2cff)}#cvRecBtn svg{width:20px;height:20px}@keyframes cvPulse{50%{opacity:.35}}#cvRecBtn.rec{animation:cvPulse 1s infinite}';
   document.head.append(st);
 }
 document.getElementById('pfCoverFile').addEventListener('change', (e) => {
