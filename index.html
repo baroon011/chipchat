@@ -15797,6 +15797,7 @@ function musicGraph() {
     musicCtx = new AC();
     const src = musicCtx.createMediaElementSource(musicAudioEl());
     musicAnalyser = musicCtx.createAnalyser();
+    musicAnalyser.smoothingTimeConstant = 0.35;
     musicAnalyser.fftSize = 128;
     musicData = new Uint8Array(musicAnalyser.frequencyBinCount);
     src.connect(musicAnalyser);
@@ -17294,6 +17295,7 @@ function cvFrGraph(f) {
       const AC = window.AudioContext || window.webkitAudioContext;
       cvACtx = new AC();
       cvAn = cvACtx.createAnalyser();
+      cvAn.smoothingTimeConstant = 0.35;
       cvAn.fftSize = 128;
       cvAData = new Uint8Array(cvAn.frequencyBinCount);
       cvAn.connect(cvACtx.destination);
@@ -31235,6 +31237,12 @@ function cvRecStart() {
     im.onload = () => { r.img = im; };
     im.src = avEl.src;
   }
+  const logoSvg = document.querySelector('#introLogo svg');
+  if (logoSvg) {
+    const li = new Image();
+    li.onload = () => { r.logo = li; };
+    li.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(logoSvg));
+  }
   rec.ondataavailable = (e) => { if (e.data && e.data.size) r.chunks.push(e.data); };
   rec.onerror = () => cvRecStop();
   const timer = setInterval(() => {
@@ -31265,25 +31273,30 @@ function cvRecStart() {
     g.restore();
     if (r.head) {
       g.save();
-      const cx = W / 2, cy = 170;
-      g.beginPath(); g.arc(cx, cy, 80, 0, Math.PI * 2); g.closePath(); g.clip();
-      g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(cx - 80, cy - 80, 160, 160);
-      if (r.img) g.drawImage(r.img, cx - 80, cy - 80, 160, 160);
+      const cx = W / 2, cy = 120;
+      g.beginPath(); g.arc(cx, cy, 50, 0, Math.PI * 2); g.closePath(); g.clip();
+      g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(cx - 50, cy - 50, 100, 100);
+      if (r.img) g.drawImage(r.img, cx - 50, cy - 50, 100, 100);
       g.restore();
-      g.fillStyle = '#ffffff'; g.font = '700 42px sans-serif'; g.textAlign = 'center';
+      g.fillStyle = '#ffffff'; g.font = '700 30px sans-serif'; g.textAlign = 'center';
       g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 8;
-      g.fillText(r.name, W / 2, cy + 130);
+      g.fillText(r.name, W / 2, cy + 92);
       g.shadowBlur = 0;
       if (r.verified) {
         const tw = Math.min(g.measureText(r.name).width, W - 120);
-        const bx = W / 2 - tw / 2 - 34, by = cy + 130 - 15;
-        g.beginPath(); g.arc(bx, by, 22, 0, Math.PI * 2); g.fillStyle = '#1d9bf0'; g.fill();
+        const bx = W / 2 - tw / 2 - 24, by = cy + 92 - 10;
+        g.beginPath(); g.arc(bx, by, 16, 0, Math.PI * 2); g.fillStyle = '#1d9bf0'; g.fill();
         g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
         g.beginPath(); g.moveTo(bx - 9, by + 1); g.lineTo(bx - 3, by + 7); g.lineTo(bx + 9, by - 6); g.stroke();
       }
     } else {
-      g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = '600 34px sans-serif'; g.textAlign = 'center';
+      g.font = '600 34px sans-serif'; g.textAlign = 'center';
+      const wtw = g.measureText('ChipChat').width;
+      g.globalAlpha = 0.75;
+      if (r.logo) g.drawImage(r.logo, W / 2 - wtw / 2 - 66, H - 40 - 46, 52, 52);
+      g.fillStyle = '#ffffff';
       g.fillText('ChipChat', W / 2, H - 40);
+      g.globalAlpha = 1;
     }
     r.raf = requestAnimationFrame(drawFrame);
   };
