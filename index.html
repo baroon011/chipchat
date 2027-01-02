@@ -15798,6 +15798,8 @@ function musicGraph() {
     const src = musicCtx.createMediaElementSource(musicAudioEl());
     musicAnalyser = musicCtx.createAnalyser();
     musicAnalyser.smoothingTimeConstant = 0.35;
+    musicAnalyser.cvDest = musicCtx.createMediaStreamDestination();
+    musicAnalyser.connect(musicAnalyser.cvDest);
     musicAnalyser.fftSize = 128;
     musicData = new Uint8Array(musicAnalyser.frequencyBinCount);
     src.connect(musicAnalyser);
@@ -17296,6 +17298,8 @@ function cvFrGraph(f) {
       cvACtx = new AC();
       cvAn = cvACtx.createAnalyser();
       cvAn.smoothingTimeConstant = 0.35;
+      cvAn.cvDest = cvACtx.createMediaStreamDestination();
+      cvAn.connect(cvAn.cvDest);
       cvAn.fftSize = 128;
       cvAData = new Uint8Array(cvAn.frequencyBinCount);
       cvAn.connect(cvACtx.destination);
@@ -31182,7 +31186,7 @@ function cvRecToggle() {
   const card = document.createElement('div');
   card.style.cssText = 'background:#fff;color:#1b1b1f;border-radius:18px;padding:16px;width:min(340px,92vw);display:flex;flex-direction:column;gap:12px;text-align:center';
   const title = document.createElement('div');
-  title.textContent = 'تصوير الغلاف · نسخة 269';
+  title.textContent = 'تصوير الغلاف · نسخة 270';
   title.style.cssText = 'font-weight:800;font-size:17px';
   const go = document.createElement('button');
   go.type = 'button';
@@ -31221,7 +31225,11 @@ function cvRecStart() {
   document.body.append(overlay);
   let stream, rec;
   try {
-    stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...el.captureStream().getAudioTracks()]);
+    const node = (cvFr && cvFr.audio === el && cvFr.an) ? cvFr.an : musicAnalyser;
+    if (musicCtx && musicCtx.state !== 'running') musicCtx.resume().catch(() => {});
+    if (cvACtx && cvACtx.state !== 'running') cvACtx.resume().catch(() => {});
+    const aTracks = node && node.cvDest ? node.cvDest.stream.getAudioTracks() : [];
+    stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...(aTracks.length ? aTracks : el.captureStream().getAudioTracks())]);
     rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : { videoBitsPerSecond: 2500000 });
   } catch (e) { overlay.remove(); pplMsgSet('تعذّر بدء التصوير على هذا الجهاز'); return; }
   const th = cvThemeObj();
